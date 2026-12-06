@@ -59,11 +59,14 @@ export const FindReplaceBar: React.FC<{
   query: string;
   replacement: string;
   caseSensitive: boolean;
+  regexMode: boolean;
+  error: string | null;
   matchCount: number;
   activeMatch: number;
   onQueryChange: (q: string) => void;
   onReplacementChange: (r: string) => void;
   onToggleCase: () => void;
+  onToggleRegex: () => void;
   onToggleReplace: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -108,6 +111,19 @@ export const FindReplaceBar: React.FC<{
       </button>
       <button
         type="button"
+        onClick={p.onToggleRegex}
+        className={`w-7 h-7 rounded text-[11px] font-semibold border ${
+          p.regexMode
+            ? 'border-accent bg-accent-soft text-accent'
+            : 'border-transparent text-muted hover:bg-surface-subtle'
+        }`}
+        title="Use regular expressions"
+        aria-pressed={p.regexMode}
+      >
+        .*
+      </button>
+      <button
+        type="button"
         onClick={p.onPrev}
         disabled={p.matchCount === 0}
         className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-35"
@@ -133,6 +149,16 @@ export const FindReplaceBar: React.FC<{
         <X className="w-3.5 h-3.5" />
       </button>
     </div>
+
+    {p.error ? (
+      <div role="alert" className="text-[11px] text-danger px-1">
+        Invalid regular expression: {p.error}
+      </div>
+    ) : p.regexMode ? (
+      <div className="text-[10.5px] text-muted px-1">
+        Regex enabled · use patterns such as <code>\bword\b</code> or <code>foo|bar</code>
+      </div>
+    ) : null}
 
     {p.showReplace ? (
       <div className="flex items-center gap-1.5">
