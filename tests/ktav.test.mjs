@@ -269,6 +269,19 @@ test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XM
   assert.match(xml, /רמב״ם/);
 });
 
+test('Ctrl+S exports the active document in its existing format instead of only saving workspace state', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  const shortcut = appSrc.match(/if \(k === 's'\) \{[\s\S]*?\} else if \(k === 'o'\)/)?.[0] || '';
+
+  assert.match(shortcut, /handleExport\(format, !activeDoc\.filePath\)/);
+  assert.match(shortcut, /extension === 'ktav'/);
+  assert.match(shortcut, /extension === 'txt'/);
+  assert.match(shortcut, /extension === 'htm'/);
+  assert.doesNotMatch(shortcut, /persistNow\(\)/);
+  assert.match(mainSrc, /format === 'html' && checked\.ext === 'htm'/);
+});
+
 test('Windows release workflow uses the Bun lockfile and verifies separate installer artifacts', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
   const builder = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf-8');
