@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('ktavElectron', {
   isElectron: true,
   platform: process.platform,
-  appVersion: '2.0.0',
+  appVersion: require('../package.json').version,
 
   loadWorkspace: () => ipcRenderer.invoke('ktav:loadWorkspace'),
   saveWorkspace: (data) => ipcRenderer.invoke('ktav:saveWorkspace', data),
