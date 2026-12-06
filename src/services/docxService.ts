@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import type { DocDirection, MarginPreset, PageSize } from '../types/ktav';
-import { resolveWordFontPair } from './fonts';
+import { findFontByCss, resolveWordFontPair } from './fonts';
 
 export interface DocxExportOptions {
   title: string;
@@ -660,33 +660,118 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 
+function unescXml(str: string): string {
+  return str
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
+
+function escHtmlText(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+interface XmlParaMeta {
+  dir: DocDirection | null;
+  align: 'left' | 'right' | 'center' | 'justify' | null;
+  fontCss: string | null;
+  headingLevel: 1 | 2 | 3 | null;
+}
+
+function extractXmlParaMeta(pm: string): XmlParaMeta {
+  const pPr = /<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(pm)?.[1] || '';
+  let dir: DocDirection | null = null;
+  if (/<w:bidi\s+w:val="(?:0|false)"/.test(pPr)) dir = 'ltr';
+  else if (/<w:bidi(?:\s|\/|>)/.test(pPr)) dir = 'rtl';
+
+  let align: XmlParaMeta['align'] = null;
+  const jc = /<w:jc\s+w:val="([^"]+)"/.exec(pPr)?.[1]?.toLowerCase();
+  if (jc === 'center') align = 'center';
+  else if (jc === 'both' || jc === 'distribute') align = 'justify';
+  else if (jc === 'left' || jc === 'start') align = 'left';
+  else if (jc === 'right' || jc === 'end') align = 'right';
+
+  let headingLevel: XmlParaMeta['headingLevel'] = null;
+  const styleVal = /<w:pStyle\s+w:val="([^"]+)"/.exec(pPr)?.[1] || '';
+  if (/^Heading1$/i.test(styleVal) || /^Title$/i.test(styleVal)) headingLevel = 1;
+  else if (/^Heading2$/i.test(styleVal)) headingLevel = 2;
+  else if (/^Heading3$/i.test(styleVal)) headingLevel = 3;
+
+  // Detect primary font from first explicit w:rFonts inside the paragraph
+  let fontCss: string | null = null;
+  const rFontsTag = /<w:rFonts\s+([^/>]+)/.exec(pm)?.[1];
+  if (rFontsTag) {
+    const csFont = /w:cs="([^"]+)"/.exec(rFontsTag)?.[1];
+    const asciiFont = /w:ascii="([^"]+)"/.exec(rFontsTag)?.[1];
+    const preferred = dir === 'ltr' ? asciiFont || csFont : csFont || asciiFont;
+    if (preferred) {
+      const unescaped = unescXml(preferred);
+      fontCss = findFontByCss(unescaped)?.cssStack || `"${unescaped.replace(/"/g, '')}"`;
+    }
+  }
+
+  return { dir, align, fontCss, headingLevel };
+}
+
+function parseRunXmlToHtml(runXml: string): string {
+  if (/<w:br(?:\s|\/|>)/.test(runXml) && !/<w:t/.test(runXml)) return '<br>';
+  const texts = Array.from(runXml.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)).map((m) =>
+    unescXml(m[1])
+  );
+  if (texts.length === 0) return '';
+  let out = escHtmlText(texts.join(''));
+  const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(runXml)?.[1] || '';
+  if (/<w:u\s+w:val="(?!none)[^"]+"/.test(rPr)) out = `<u>${out}</u>`;
+  if (/<w:i(?:\s|\/|>)/.test(rPr) || /<w:iCs(?:\s|\/|>)/.test(rPr)) {
+    if (!/<w:i\s+w:val="(?:0|false)"/.test(rPr)) out = `<em>${out}</em>`;
+  }
+  if (/<w:b(?:\s|\/|>)/.test(rPr) || /<w:bCs(?:\s|\/|>)/.test(rPr)) {
+    if (!/<w:b\s+w:val="(?:0|false)"/.test(rPr)) out = `<strong>${out}</strong>`;
+  }
+  const rFontsTag = /<w:rFonts\s+([^/>]+)/.exec(rPr)?.[1];
+  if (rFontsTag) {
+    const isRtl = /<w:rtl(?:\s|\/|>)/.test(rPr);
+    const csFont = /w:cs="([^"]+)"/.exec(rFontsTag)?.[1];
+    const asciiFont = /w:ascii="([^"]+)"/.exec(rFontsTag)?.[1];
+    const chosen = isRtl ? csFont || asciiFont : asciiFont || csFont;
+    if (chosen) {
+      const clean = unescXml(chosen).replace(/"/g, '');
+      const stack = findFontByCss(clean)?.cssStack || `"${clean}"`;
+      out = `<span style="font-family:${stack.replace(/"/g, '&quot;')}">${out}</span>`;
+    }
+  }
+  return out;
+}
+
 /**
- * Imports a .docx binary offline using bundled Mammoth.js + JSZip RTL inspection
- * so Hebrew bidi direction and mixed RTL/LTR paragraphs are faithfully preserved.
+ * Imports a .docx binary offline using bundled Mammoth.js + JSZip OpenXML inspection
+ * so Hebrew bidi direction, alignment, dual-script fonts, headings, and inline formatting
+ * are faithfully preserved on round-trip.
  */
 export async function importDocxBytes(
   bytes: Uint8Array
 ): Promise<{ html: string; direction: DocDirection; warnings: string[] }> {
   const warnings: string[] = [];
   let docDirection: DocDirection = 'rtl';
-  const xmlParaDirs: Array<DocDirection | null> = [];
+  const nonEmptyMeta: XmlParaMeta[] = [];
+  let rawDocXml = '';
 
-  // Inspect raw word/document.xml for explicit w:bidi section and paragraph flags
+  // Inspect raw word/document.xml for explicit w:bidi, alignment, styles, and fonts
   try {
     const zip = await JSZip.loadAsync(bytes);
-    const docXml = await zip.file('word/document.xml')?.async('string');
-    if (docXml) {
-      const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(docXml);
+    rawDocXml = (await zip.file('word/document.xml')?.async('string')) || '';
+    if (rawDocXml) {
+      const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(rawDocXml);
       if (hasSectBidi) docDirection = 'rtl';
-      const paraMatches = docXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
+      else if (/<w:sectPr/.test(rawDocXml)) docDirection = 'ltr';
+
+      const paraMatches = rawDocXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
       for (const pm of paraMatches) {
-        const pPr = /<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(pm)?.[1] || '';
-        if (/<w:bidi\s+w:val="(?:0|false)"/.test(pPr)) {
-          xmlParaDirs.push('ltr');
-        } else if (/<w:bidi(?:\s|\/|>)/.test(pPr)) {
-          xmlParaDirs.push('rtl');
-        } else {
-          xmlParaDirs.push(null);
+        const hasContent = /<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>/.test(pm) || /<w:drawing/.test(pm);
+        if (hasContent) {
+          nonEmptyMeta.push(extractXmlParaMeta(pm));
         }
       }
     }
@@ -709,6 +794,7 @@ export async function importDocxBytes(
           "p[style-name='Heading 2'] => h2:fresh",
           "p[style-name='Heading 3'] => h3:fresh",
           "p[style-name='Title'] => h1:fresh",
+          'u => u',
         ],
       }
     );
@@ -717,34 +803,52 @@ export async function importDocxBytes(
       if (m.type === 'warning') warnings.push(m.message);
     });
   } else {
-    // Offline fallback parser using JSZip + XML text extraction (also works in Node tests)
-    const zip = await JSZip.loadAsync(bytes);
-    const docXml = (await zip.file('word/document.xml')?.async('string')) || '';
-    const paras = docXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
+    // Offline fallback parser using JSZip + OpenXML run/style parsing (also works in Node tests)
+    const paras = rawDocXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
     html = paras
       .map((p) => {
-        const texts = Array.from(p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)).map((m) => m[1]);
-        const joined = texts.join('');
-        if (!joined && p.includes('w:type="page"')) return '<hr class="ktav-page-break" />';
-        return `<p>${joined || '<br>'}</p>`;
+        if (p.includes('w:type="page"') && !/<w:t/.test(p)) {
+          return '<hr class="ktav-page-break" />';
+        }
+        const meta = extractXmlParaMeta(p);
+        const runs = p.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
+        const inner = runs.map(parseRunXmlToHtml).join('');
+        const plain = inner.replace(/<[^>]+>/g, '');
+        const dir = meta.dir || detectTextDirection(plain, docDirection);
+        const tag = meta.headingLevel ? `h${meta.headingLevel}` : 'p';
+        const styles: string[] = [];
+        if (meta.align) styles.push(`text-align:${meta.align}`);
+        if (meta.fontCss && !inner.includes('font-family:')) {
+          styles.push(`font-family:${meta.fontCss.replace(/"/g, '&quot;')}`);
+        }
+        const styleAttr = styles.length ? ` style="${styles.join(';')}"` : '';
+        return `<${tag} dir="${dir}"${styleAttr}>${inner || '<br>'}</${tag}>`;
       })
       .join('');
   }
 
-  // Post-process HTML blocks with per-paragraph RTL/LTR directionality
+  // Post-process HTML blocks with aligned per-paragraph RTL/LTR directionality, alignment & font
   if (typeof DOMParser !== 'undefined') {
     const parser = new DOMParser();
     const parsed = parser.parseFromString(`<div>${html}</div>`, 'text/html');
     const root = parsed.body.firstElementChild as HTMLElement;
-    const blocks = Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, blockquote'));
+    const blocks = Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, blockquote')) as HTMLElement[];
     let rtlCount = 0;
     let ltrCount = 0;
+    let metaIdx = 0;
 
-    blocks.forEach((b, idx) => {
+    blocks.forEach((b) => {
       const text = b.textContent || '';
-      const xmlDir = xmlParaDirs[idx] ?? null;
-      const inferred = xmlDir || detectTextDirection(text, docDirection);
+      const hasMedia = Boolean(b.querySelector('img'));
+      const meta = (text.length > 0 || hasMedia) ? nonEmptyMeta[metaIdx++] : undefined;
+      const inferred = meta?.dir || detectTextDirection(text, docDirection);
       b.setAttribute('dir', inferred);
+      if (meta?.align && !b.style.textAlign) {
+        b.style.textAlign = meta.align;
+      }
+      if (meta?.fontCss && !b.style.fontFamily) {
+        b.style.fontFamily = meta.fontCss;
+      }
       if (inferred === 'rtl') rtlCount++;
       else ltrCount++;
     });

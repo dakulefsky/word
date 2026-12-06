@@ -1,5 +1,30 @@
 # Changelog — Ktav (כתב)
 
+## v2.2.0 — Reliability, Hebrew & Aramaic Spell-Checking Accuracy & Windows Packaging Fixes
+
+### Windows Build, Packaging & File Associations
+- Fixed GitHub Actions Windows workflow (`.github/workflows/build-windows.yml`) to use `oven-sh/setup-bun@v2` and `bun install --frozen-lockfile` matching `bun.lock` instead of failing `npm ci`, added lint/syntax/test checks before packaging, and verified both installer and portable `.exe` outputs.
+- Generated a real 6-layer Windows application icon (`build/icon.ico`: 256, 128, 64, 48, 32, and 16 px RGBA) plus `public/icon.png` (256×256) and fixed Electron's runtime icon path resolution in `electron/main.cjs`.
+- Updated `electron-builder.yml` with separate `artifactName` templates (`Ktav-Setup-${version}-${arch}.${ext}` and `Ktav-Portable-${version}-${arch}.${ext}`) so portable builds no longer overwrite the NSIS installer.
+- Scoped Windows default file associations exclusively to `.ktav` (removed `.docx` takeover by default; `.docx` remains fully supported via File → Open, drag-and-drop, and export).
+- Note: Auto-updater publishing and Windows code signing are not yet configured, and the Windows `.exe` installer must be built on a Windows runner (`windows-latest` GitHub Actions or local Windows machine).
+
+### Hebrew & Rabbinic Aramaic Spell-Checking Accuracy
+- Fixed Unicode Hebrew tokenizer bug where `\u05BE` (maqaf `־`), `\u05C0` (paseq `׀`), and `\u05C3` (sof pasuq `׃`) were swallowed inside `\u0591-\u05C7`, gluing pointed Tanakh words together.
+- Fixed trailing-geresh rabbinic abbreviations (`תוס'`, `סי'`, etc.) so they are recognized before trailing apostrophe stripping.
+- Added orthographic rejection for invalid Hebrew/Aramaic combinations (misplaced medial final letters, triple identical letters, invalid trailing double `הה`), expanded compound Hebrew prefix chains and suffixes (including Mishnaic `-ין` → `-ים` and feminine `-ת` → `-ה`), and added niqqud-guided defective → plene lookup for pointed holam/qubuts.
+- Upgraded `getHebrewOrAramaicSuggestions()` with scored ranking (medial final repair, final-letter fix, doubled-letter collapse, Aramaic `-א`/`-ה`, transposition, deletion, phonetic Hebrew groups, SI-1452 keyboard adjacency, and primary-language lexicon bonus).
+- Expanded `src/services/aramaicLexicon.ts` with ~230+ authentic Babylonian/Palestinian Talmudic terms, filtered ~46 stray modern Israeli Hebrew forms out of the Aramaic lexicon, added `matchAramaicBinyan()` inflectional recognition, tightened conservative variant checks, and refined `looksAramaicToken()` so Hebrew is not misclassified as Aramaic.
+- Added a real Torah & Talmud Bavli spell-check evaluation suite (`tests/spell-eval.test.mjs`) covering ordinary Hebrew, pointed & unpointed Tanakh, Rabbinic Hebrew, pure Aramaic Gemara dialogue, interleaved Bavli passages, abbreviations, mixed Hebrew/English, uncommon valid Torah words, and genuine errors with ranked suggestions.
+
+### Document Compatibility & Maintainability
+- Upgraded `importDocxBytes()` in `src/services/docxService.ts` to align per-paragraph metadata (`dir`, `text-align`, dual-script `font-family`, headings) across non-empty paragraphs when Mammoth strips empty ones, added `'u => u'` underline preservation, and enhanced the offline OpenXML fallback parser.
+- Preserved `spellMode` and `ignoredWords` when saving and reopening native `.ktav` files via extracted `serializeKtavDocument` / `parseKtavDocument`.
+- Added automated tests for Windows packaging config, `.ktav` round-trip, and `.docx` import round-trip (both XML fallback and bundled `mammoth.min.js`) in `tests/ktav.test.mjs`.
+- Extracted `src/utils/editorDom.ts`, `src/components/TabBar.tsx`, `src/components/StatusBar.tsx`, and `src/components/ContextMenu.tsx` from `src/App.tsx` with zero UX changes.
+
+---
+
 ## v2.1.0 — Typography, 3-Language Offline Spell-Checking & UX Polish
 
 ### Offline Typography & Searchable Font Selector

@@ -1,7 +1,7 @@
 {
   "name": "ktav-word-processor",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Standalone offline-first Windows and web word processor for Hebrew and Torah writing (Ktav / כתב)",
   "type": "module",
   "main": "electron/main.cjs",
@@ -11,9 +11,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist release server.js",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/ktav.test.mjs",
-    "electron:start": "npm run build && electron .",
-    "electron:build:win": "npm run build && electron-builder --config electron-builder.yml --win"
+    "test": "node --test tests/*.test.mjs",
+    "electron:start": "vite build && electron .",
+    "electron:build:win": "vite build && electron-builder --config electron-builder.yml --win"
   },
   "dependencies": {
     "@fontsource/alef": "^5.3.1",

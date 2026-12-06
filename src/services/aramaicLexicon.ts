@@ -65,17 +65,116 @@ const ARAMAIC_ABBREVIATIONS = [
   'וס"ל', 'פליג\'', 'תני\'', 'איתמ\'', 'אבעי\'', 'לה\'', 'שפיר\'', 'הלכ\'', 'מס\'', 'ד\'',
 ];
 
-export const ARAMAIC_LEXICON: Set<string> = new Set([
-  ...ARAMAIC_WORDS_RAW.trim().split(/\s+/).filter(Boolean),
-  ...ARAMAIC_ABBREVIATIONS,
+/** Additional authentic Babylonian & Palestinian Talmudic Aramaic vocabulary,
+ *  Targum Onkelos, Midrash & Zohar expressions, Amoraic/Tannaic names,
+ *  and verb+object forms. */
+const ARAMAIC_TALMUDIC_EXPANSION = `
+יוחנן זירא אסי פפא אשי ששת נחמן הונא חסדא ינאי שילא זביד עולא אמימר מרימר
+אושעיא רבין דימי ספרא שימי יימר ביבי גידל חביבא טביומי תנחומא אבהו זעירא
+עקיבא אליעזר יהושע טרפון גמליאל אלעזר שמעון מאיר יהודה יוסי רבינא לקיש
+אקרא איקרי איתמר דאיקרי דקתני דשכיבה דשחרית דערבית בערבית דאמרי דעביד דאית מדרבי
+נגהי לילי תרוייהו בגווה בגוויה בגווייהו אתאי אימת אימתי גמירי פריש תפשוט תיפשוט
+זיל אלא מתקיף מתיב מותיב איירי סברוה למידק דעתך כרחך אטו איתותב תבעיון בעיו דאתיוה מצויין
+בקדמין הות צדיא ריקניא אפי מנשבא אפריש בריך אסתכל מהימנותא אתגליא אתכסיא דסייען כען יי
+אשכחינהו אוקמיה אוקמוה אוקימנא אוקימתא שבקיה שבקוה שקליה שקלוה שדריה שדרוה
+קטליה קטלוה איתיביה איתיבוה זבניה זבנוה רמינהו רמינהי תנינהו אמרינהו אמרוה
+עבדיה עבדוה יהביה יהבוה חזייה חזוהו שמעיה שמעוה דחייה דחוה שרייה אסריה בטליה
+פסליה אכשריה חייביה פטריה פרקיה פלגיה קרייה כתביה תרגמיה סבריה לאוקומי לאפוקי
+לאסוקי לאיתויי לאתויי לאהדורי לאשמועינן לאשכוחי לאקשויי לאקנויי לאגמורי לאכשורי
+לאחזוקי לאחלופי לאפרושי לאצטרוכי לשנויי לשוויי לתרוצי לתקוני לברורי לזבוני לגלויי
+לסלוקי לסיועי לקבולי לקדושי לקיומי לבטולי לשדורי לשלומי לפתוחי לנטורי לצלויי לפלוגי
+לחשובי לכסויי לדמויי לרבויי למעוטי למחויי לפרוקי לספוקי לעכובי לערובי לשרויי
+אספקלריא גושפנקא הורמנא אושפיזא אכסניא אמגושא ביסתרקי אפותיקי דייתיקי דוכסוסטוס
+מורייס כורכמא כשותא אילפא אנטלר אודנא איגרא איזמל אילנא אימרא איצטבא איצטלא
+איקלעו אישתא אישתמיט אישתעי אישתכח בוצינא גוהרקא גולגלתא גיסטרא גירדאי גלידא
+גלילאה דולא דורונא דיינא דיסקרתא דיקולא דרדקי דרדקא דרומא דרומאה דרעא זיבורא
+זיבורית זיהרא זנגבילא חביתא חוצפא חורתא חזזיתא חיורא חיויא חילפא חלדא חליטא
+חצדא חציבא חריצא חרצנא חשלא חתולא טבחא טיהרא טייעא טינופא טלופחי טלפא טנינא
+טפשא יאות יניקא ינוקא כודנא כודנתא כוורא כוורתא כוזא כוכבא כומרא כומתא כוסברתא
+כופרא כופתא כורא כורסיא כותחא כיתנא כמהי כרבלא כרישא כרכשתא כתפא לבושא לביבתא
+לבינתא לוגמא ליפתא מגופא מגלא מדוכא מדורא מדנחא מדנחאה מחטא מישחא מכתשתא מלאחא
+מלגזא מלוגא מסאנא מסאני מסרקא מעזלא מעילא מעצרתא מפולתא מצודתא מצרנא מרגניתא
+מרדעא מרירתא משיכלא משרוקיתא מתיבתא מתניתא נהורא נוונא נוכראה נוכראי נזידא
+ניגרא ניטופתא ניירא נמלא נרגא נתרא סבתא סגיא סומקא סוראה סטוא סיבכתא סיגלא
+סיכתא סימפונא סיעתא ספסלא סקיפא סרבלא סריסא עובדא עובדי עוזא עוקבא עורבא
+עזקתא עיבורא עיגלא עידנא עיזא עיזי עילאה עילוי עירבוביא עירובא עכברא עללא
+עלעא עמודא עמירא עמרא ענבא ענבי ענייא עננא עפצא עציצא עקילס עקרבא ערבאה
+ערגלא ערודא עריסא עריסתא ערסא עשבא עשיתא עשרין עתיקא עתירא
+`;
+
+/** Closed set of genuinely attested 2-letter Aramaic/Torah words.
+ *  Filters out ~120 synthetic 2-letter consonant pairs (e.g. תפ, צט, פג, פד, תס)
+ *  that previously caused high false-negative rates via prefix/suffix matching. */
+const VALID_TWO_LETTER_ARAMAIC = new Set([
+  'אב', 'או', 'אי', 'אך', 'אל', 'אם', 'אף', 'את', 'בא', 'בד', 'בה', 'בי', 'בן', 'בר', 'בת',
+  'גב', 'גו', 'גט', 'גר', 'דא', 'די', 'דם', 'דף', 'הא', 'הב', 'הו', 'הי', 'הם', 'הן', 'זל',
+  'חב', 'חד', 'חי', 'חם', 'חן', 'חס', 'טב', 'יד', 'יי', 'ים', 'יש', 'ית', 'כד', 'כי', 'כך',
+  'כל', 'כן', 'כף', 'כר', 'כת', 'לא', 'לב', 'לה', 'לו', 'לי', 'לך', 'לן', 'מד', 'מה', 'מי',
+  'מן', 'מר', 'נא', 'נס', 'נר', 'סב', 'סך', 'עד', 'עז', 'על', 'עם', 'עץ', 'ער', 'עת', 'פה',
+  'פז', 'פח', 'פי', 'פך', 'פן', 'פס', 'פת', 'צא', 'צב', 'צד', 'צו', 'צח', 'צל', 'צם', 'צר',
+  'קא', 'קב', 'קו', 'קל', 'קם', 'קן', 'קץ', 'קש', 'רב', 'רז', 'רח', 'רי', 'רך', 'רם', 'רע',
+  'רק', 'רש', 'שא', 'שב', 'שד', 'שה', 'שו', 'שם', 'שן', 'שס', 'שר', 'שש', 'שת', 'תא', 'תו',
+  'תם', 'תן',
 ]);
 
-/** Aramaic proclitic prefix chains (ordered longest-first) */
+/** Closed set of genuinely attested 3-letter -א Aramaic words.
+ *  Prevents synthetic XX+א entries (e.g. פגא, צטא, תסא, פדא) from leaking into ARAMAIC_LEXICON. */
+const VALID_THREE_LETTER_ALEF_ARAMAIC = new Set([
+  'אבא', 'אדא', 'אכא', 'אלא', 'אמא', 'אסא', 'ארא', 'אתא', 'בדא', 'ביא', 'בנא', 'בעא', 'ברא',
+  'בתא', 'גבא', 'גוא', 'גלא', 'גסא', 'גפא', 'גרא', 'דכא', 'דמא', 'דנא', 'דרא', 'דשא', 'הדא',
+  'הוא', 'היא', 'הכא', 'זכא', 'זקא', 'זרא', 'חבא', 'חדא', 'חזא', 'חטא', 'חיא', 'חלא', 'חמא',
+  'חנא', 'חפא', 'חרא', 'טבא', 'טלא', 'טמא', 'טפא', 'טרא', 'ידא', 'יהא', 'ימא', 'יצא', 'ירא',
+  'כבא', 'ככא', 'כלא', 'כסא', 'כפא', 'כרא', 'כתא', 'לבא', 'לוא', 'מדא', 'מיא', 'מכא', 'מלא',
+  'מנא', 'מסא', 'מצא', 'מרא', 'מתא', 'נבא', 'נהא', 'נסא', 'נשא', 'סבא', 'סגא', 'סדא', 'סמא',
+  'סנא', 'ספא', 'סרא', 'עבא', 'עדא', 'עזא', 'עלא', 'עמא', 'ענא', 'עצא', 'ערא', 'עתא', 'פיא',
+  'פלא', 'פמא', 'פפא', 'פרא', 'פתא', 'צבא', 'צדא', 'צוא', 'צלא', 'צמא', 'צרא', 'קבא', 'קדא',
+  'קלא', 'קמא', 'קנא', 'קפא', 'קרא', 'קשא', 'רבא', 'רזא', 'רמא', 'רעא', 'רפא', 'רצא', 'שבא',
+  'שגא', 'שדא', 'שוא', 'שחא', 'שיא', 'שמא', 'שנא', 'שרא', 'שתא', 'תבא', 'תגא', 'תהא', 'תלא',
+  'תמא', 'תנא', 'תרא', 'תתא',
+]);
+
+/** Modern / non-Aramaic Hebrew words excluded from ARAMAIC_LEXICON so language classification
+ *  does not falsely label Hebrew words as Aramaic. */
+const MODERN_HEBREW_EXCLUSIONS = new Set([
+  'מתרגש', 'מתעצבן', 'מתפנק', 'מתעלף', 'מתחנך', 'מתלונן', 'מתנצל', 'מתרשם', 'מתזמן',
+  'מתבגר', 'תצטלם', 'תקלד', 'תקליל', 'תתרגז', 'תתרגל', 'תתרגש', 'נתרגז', 'נתרגל',
+  'נתרגש', 'נתעצבן', 'נתפנק', 'נתעלף', 'מתאבד', 'נתאבד', 'תתאבד', 'מתעדן', 'מתפוצץ',
+  'תתפוצץ', 'נתפוצץ', 'מתקרטע', 'נתקרטע', 'מתרענן', 'נתרענן', 'מתלהב', 'נתלהב', 'תתלהב',
+  'מתלכלך', 'נתלכלך', 'תתלכלך', 'מתגבר', 'מתקדם', 'מתארגן', 'תתארגן', 'מתקשר', 'מתחשב',
+  'מתנמנם', 'מתעקש', 'מתרגל', 'מתפשט', 'מתפתח', 'מתחפש', 'מתחרה', 'מתחרט', 'מתחתן',
+  'תוכנה', 'תכנה', 'אינטרנט', 'הדפסה', 'להדפיס', 'גופנים', 'מחשב', 'וורד', 'מקלדת',
+]);
+
+/** Keep only genuine Aramaic words when building the lexicon set */
+function isCleanAramaicEntry(w: string): boolean {
+  if (!w || w.length < 2) return false;
+  if (MODERN_HEBREW_EXCLUSIONS.has(w)) return false;
+  // Reject illegal non-final letters at word end (unless abbreviation with ' or ")
+  if (!w.includes('"') && !w.includes("'") && /[כמנפצ]$/.test(w)) return false;
+  // Reject invalid medial final letters or triple repeats
+  if (/[ךםןףץ][א-ת]/.test(w) || /([א-ת])\1\1/.test(w)) return false;
+  if (w.length === 2) return VALID_TWO_LETTER_ARAMAIC.has(w);
+  if (w.length === 3 && w.endsWith('א') && !w.includes('"') && !w.includes("'")) {
+    return VALID_THREE_LETTER_ALEF_ARAMAIC.has(w);
+  }
+  return true;
+}
+
+export const ARAMAIC_LEXICON: Set<string> = new Set(
+  [
+    ...ARAMAIC_WORDS_RAW.trim().split(/\s+/).filter(Boolean).filter(isCleanAramaicEntry),
+    ...ARAMAIC_TALMUDIC_EXPANSION.trim().split(/\s+/).filter(Boolean).filter(isCleanAramaicEntry),
+    ...ARAMAIC_ABBREVIATIONS,
+  ]
+);
+
+/** Aramaic proclitic prefix chains (ordered longest-first).
+ *  Includes Aramaic א- ("on/upon", e.g. אמתניתין, ארישא, אקרא); omits bare 'ק'. */
 const ARAMAIC_PREFIXES = [
   'וכד', 'ומד', 'ולד', 'ובד', 'ודקא', 'כדקא', 'מדקא',
-  'דקא', 'וקא', 'בקא', 'לקא', 'וד', 'בד', 'לד', 'כד', 'מד', 'שד',
-  'וב', 'ול', 'ומ', 'וכ', 'וה', 'וש', 'כש', 'מש', 'לכ', 'דל', 'דב', 'דמ', 'דכ',
-  'קא', 'ד', 'ו', 'ב', 'ל', 'כ', 'מ', 'ה', 'ש', 'ק',
+  'דקא', 'וקא', 'בקא', 'לקא', 'ודא', 'וד', 'בד', 'לד', 'כד', 'מד', 'שד',
+  'וב', 'ול', 'ומ', 'וכ', 'וה', 'וש', 'וא', 'דא', 'כש', 'מש', 'לכ', 'דל', 'דב', 'דמ', 'דכ',
+  'קא', 'ד', 'ו', 'ב', 'ל', 'כ', 'מ', 'ה', 'ש', 'א',
 ];
 
 /** Aramaic emphatic, plural, verbal, and pronominal suffixes */
@@ -114,9 +213,15 @@ function toMedialForm(stem: string): string {
   return FINAL_TO_MEDIAL[last] ? stem.slice(0, -1) + FINAL_TO_MEDIAL[last] : stem;
 }
 
-function inAramaicLexicon(candidate: string): boolean {
+/**
+ * Looks up a candidate in ARAMAIC_LEXICON.
+ * `allowFinalFix` MUST stay false for whole unstripped input words so final-letter
+ * errors (e.g. מתקיפ, אזליננ, אמריננ) are never silently accepted.
+ */
+function inAramaicLexicon(candidate: string, allowFinalFix = false): boolean {
   if (!candidate || candidate.length < 2) return false;
   if (ARAMAIC_LEXICON.has(candidate)) return true;
+  if (!allowFinalFix) return false;
   const fin = toFinalForm(candidate);
   if (fin !== candidate && ARAMAIC_LEXICON.has(fin)) return true;
   const med = toMedialForm(candidate);
@@ -132,7 +237,14 @@ function inAramaicLexicon(candidate: string): boolean {
  */
 function checkConservativeVariants(word: string, checkFn: (c: string) => boolean): boolean {
   // 1. Final א ↔ ה alternation
-  if (word.endsWith('א') && checkFn(word.slice(0, -1) + 'ה')) return true;
+  if (word.endsWith('א')) {
+    const swapped = word.slice(0, -1) + 'ה';
+    if (word.startsWith('ה') || word.startsWith('וה')) {
+      if (inAramaicLexicon(swapped, false)) return true;
+    } else if (checkFn(swapped)) {
+      return true;
+    }
+  }
   if (word.endsWith('ה') && checkFn(word.slice(0, -1) + 'א')) return true;
 
   // 2. Collapse doubled matres lectionis (יי→י, וו→ו)
@@ -142,51 +254,128 @@ function checkConservativeVariants(word: string, checkFn: (c: string) => boolean
     return true;
   }
 
-  // 3. Single plene mater lectionis drop (only internal י or ו in words >= 4 chars)
-  if (word.length >= 4) {
+  // 3. Single plene mater lectionis drop (only internal י or ו in words >= 5 chars)
+  if (word.length >= 5) {
     for (let i = 1; i < word.length - 1; i++) {
       if (word[i] === 'י' || word[i] === 'ו') {
+        if (word[i - 1] === word[i] || word[i + 1] === word[i]) continue;
         const reduced = word.slice(0, i) + word.slice(i + 1);
-        if (checkFn(reduced)) return true;
+        if (inAramaicLexicon(reduced, false)) return true;
       }
     }
   }
 
-  // 4. Single internal defective → plene י/ו check against lexicon
-  if (word.length >= 3 && word.length <= 7) {
+  // 4. Single internal defective → plene י/ו check directly against ARAMAIC_LEXICON
+  if (word.length >= 4 && word.length <= 7) {
     for (let i = 1; i < word.length; i++) {
-      if (checkFn(word.slice(0, i) + 'י' + word.slice(i))) return true;
-      if (checkFn(word.slice(0, i) + 'ו' + word.slice(i))) return true;
+      if (inAramaicLexicon(word.slice(0, i) + 'י' + word.slice(i), false)) return true;
+      if (inAramaicLexicon(word.slice(0, i) + 'ו' + word.slice(i), false)) return true;
     }
   }
 
   return false;
 }
 
-function matchAramaicStem(token: string): boolean {
-  if (inAramaicLexicon(token)) return true;
+function matchAramaicBinyan(token: string, torahDict?: Set<string>): boolean {
+  if (token.length < 4) return false;
 
-  // Try stripping proclitic prefixes
-  for (const pre of ARAMAIC_PREFIXES) {
-    if (token.startsWith(pre) && token.length - pre.length >= 2) {
-      const rest = token.slice(pre.length);
-      if (inAramaicLexicon(rest)) return true;
-
-      // Try prefix + suffix combination
-      for (const suf of ARAMAIC_SUFFIXES) {
-        if (rest.endsWith(suf) && rest.length - suf.length >= 2) {
-          const core = rest.slice(0, -suf.length);
-          if (inAramaicLexicon(core) || inAramaicLexicon(core + 'א')) return true;
+  // 1. Itpe'el / Itpa'al / Ishtaf'al prefixes (אית-/את-/אישת-/אשת-/מית-/מישת-/לישת-/תישת-/נישת-)
+  const binyanPrefixes = ['אישת', 'מישת', 'לישת', 'תישת', 'נישת', 'אשת', 'משת', 'אית', 'מית', 'את'];
+  for (const bp of binyanPrefixes) {
+    if (token.startsWith(bp) && token.length - bp.length >= 3) {
+      const root = token.slice(bp.length);
+      if (inAramaicLexicon(root, false)) return true;
+      for (const vs of ['ינהו', 'ינהי', 'ינן', 'יתו', 'ין', 'יה', 'נא', 'א', 'ו', 'י']) {
+        if (root.endsWith(vs) && root.length - vs.length >= 3) {
+          const r = root.slice(0, -vs.length);
+          if (
+            inAramaicLexicon(r, true) ||
+            (torahDict && (torahDict.has(r) || torahDict.has(toFinalForm(r))))
+          ) {
+            return true;
+          }
         }
       }
     }
   }
 
-  // Try stripping suffixes only
+  // 2. Pe'al infinitive למי- + stem (e.g. למימר, למישקל, למיזבן, למיתני)
+  if (token.startsWith('למי') && token.length >= 5) {
+    const rest = token.slice(3);
+    if (inAramaicLexicon(rest, false)) return true;
+    if (rest.endsWith('א') && rest.length >= 3 && inAramaicLexicon(rest.slice(0, -1), true)) {
+      return true;
+    }
+  }
+
+  // 3. Af'el / Pa'el infinitive לא-...-י / ל-...-ויי (e.g. לאוקומי, לאפוקי, לשנויי)
+  if (token.startsWith('ל') && token.endsWith('י') && token.length >= 5) {
+    const inner = token.startsWith('לא') ? token.slice(2, -1) : token.slice(1, -1);
+    if (inner.length >= 3) {
+      const noVav = inner.replace(/ו/g, '');
+      if (inAramaicLexicon(inner, true) || (noVav.length >= 3 && inAramaicLexicon(noVav, true))) {
+        return true;
+      }
+      if (inner.endsWith('וי') && inner.length >= 4 && inAramaicLexicon(inner.slice(0, -2), true)) {
+        return true;
+      }
+    }
+  }
+
+  // 4. Bavli 3rd-person imperfect ל-/נ- + verb stem (e.g. ליכתוב, נישקול, לימא, נימא)
+  if ((token.startsWith('לי') || token.startsWith('ני')) && token.length >= 5) {
+    const stem = token.slice(2);
+    if (inAramaicLexicon(stem, false) || inAramaicLexicon(stem.replace(/ו/g, ''), false)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function matchAramaicStem(token: string, torahDict?: Set<string>): boolean {
+  if (inAramaicLexicon(token, false)) return true;
+  if (matchAramaicBinyan(token, torahDict)) return true;
+
+  // Try stripping proclitic prefixes (require >= 2 chars remaining, >= 3 when also stripping suffix)
+  for (const pre of ARAMAIC_PREFIXES) {
+    if (token.startsWith(pre) && token.length - pre.length >= 2) {
+      const rest = token.slice(pre.length);
+      // Disallow impossible double-determination: Hebrew definite article ה- + Aramaic emphatic -א (e.g. הכלתא)
+      if ((pre === 'ה' || pre === 'וה') && rest.endsWith('א') && rest.length >= 3) {
+        // Allow only the few real interrogative-ה forms (האי, התניא, התנן handled directly in lexicon)
+        continue;
+      }
+      // Require >= 3-char stem when stripping Aramaic proclitic א- to avoid false negatives
+      if ((pre === 'א' || pre === 'וא' || pre === 'דא' || pre === 'ודא') && rest.length < 3) {
+        continue;
+      }
+      if (inAramaicLexicon(rest, false)) return true;
+      if (matchAramaicBinyan(rest, torahDict)) return true;
+
+      // Try prefix + suffix combination (strict >= 3-char core guard to reject nonsense)
+      for (const suf of ARAMAIC_SUFFIXES) {
+        if (rest.endsWith(suf) && rest.length - suf.length >= 3) {
+          const core = rest.slice(0, -suf.length);
+          if (suf.length === 1 && core.endsWith(suf)) continue;
+          if (inAramaicLexicon(core, true) || inAramaicLexicon(core + 'א', false)) return true;
+        }
+      }
+    }
+  }
+
+  // Try stripping suffixes only (require >= 3-char core for single-letter suffixes)
   for (const suf of ARAMAIC_SUFFIXES) {
-    if (token.endsWith(suf) && token.length - suf.length >= 2) {
+    if (token.endsWith(suf)) {
       const core = token.slice(0, -suf.length);
-      if (inAramaicLexicon(core) || inAramaicLexicon(core + 'א') || inAramaicLexicon(core + 'ה')) {
+      const minCore = suf.length === 1 ? 3 : 2;
+      if (core.length < minCore) continue;
+      if (suf.length === 1 && core.endsWith(suf)) continue;
+      if (
+        inAramaicLexicon(core, true) ||
+        inAramaicLexicon(core + 'א', false) ||
+        inAramaicLexicon(core + 'ה', false)
+      ) {
         return true;
       }
     }
@@ -204,25 +393,53 @@ export function isKnownAramaicWord(
   torahDict?: Set<string>
 ): boolean {
   if (!cleanWord || cleanWord.length <= 1) return true;
-  if (matchAramaicStem(cleanWord)) return true;
+  // Reject structurally impossible Hebrew-script orthography:
+  // medial final letters, word-final non-final letters (without abbreviation punctuation),
+  // and triple repeats (except genuine ב- + בבא/בבל/בבלי).
+  if (/[ךםןףץ][א-ת]/.test(cleanWord)) return false;
+  if (!cleanWord.includes('"') && !cleanWord.includes("'") && /[כמנפצ]$/.test(cleanWord)) {
+    return false;
+  }
+  if (/([א-ת])\1\1/.test(cleanWord) && !/^[ודמכלש]?בבב(?:א|ל|לי)$/.test(cleanWord)) {
+    return false;
+  }
+  if (MODERN_HEBREW_EXCLUSIONS.has(cleanWord)) return false;
+
+  if (matchAramaicStem(cleanWord, torahDict)) return true;
+
+  // Leverage attested Aramaic words already inside the bundled Otzaria Torah corpus dictionary
+  // (only when the word carries clear Aramaic morphology, so ordinary Hebrew does not leak into arc mode)
+  if (torahDict && cleanWord.length >= 4 && looksAramaicToken(cleanWord)) {
+    if (torahDict.has(cleanWord)) return true;
+    for (const p of ['ד', 'ו', 'ב', 'ל', 'כ', 'מ', 'א']) {
+      if (torahDict.has(p + cleanWord)) return true;
+    }
+  }
 
   // Conservative variant spelling tolerance (e.g. אדרבה/אדרבא, דווקא/דוקא, הילכתא/הלכתא)
   if (strictness === 'conservative') {
-    if (checkConservativeVariants(cleanWord, (c) => matchAramaicStem(c))) {
+    if (checkConservativeVariants(cleanWord, (c) => matchAramaicStem(c, torahDict))) {
       return true;
     }
   }
 
-  // Also check emphatic Aramaic forms of known classical rabbinic roots in the bundled Torah dict
+  // Check emphatic & pronominal Aramaic forms of known classical rabbinic roots in the bundled Torah dict
   if (torahDict && cleanWord.length >= 4) {
-    if (cleanWord.endsWith('א') || cleanWord.endsWith('תא') || cleanWord.endsWith('ין')) {
-      const cut = cleanWord.endsWith('א')
-        ? cleanWord.slice(0, -1)
-        : cleanWord.slice(0, -2);
-      if (cut.length >= 2) {
+    const aramaicEndings = ['ינהו', 'ינהי', 'ייהו', 'יהון', 'ותא', 'ייתא', 'ייא', 'ינן', 'יהו', 'תא', 'ין', 'יה', 'א'];
+    for (const end of aramaicEndings) {
+      if (cleanWord.endsWith(end) && cleanWord.length - end.length >= 3) {
+        const cut = cleanWord.slice(0, -end.length);
+        if (end.length === 1 && cut.endsWith(end)) continue;
+        // Block Hebrew definite article ה- + Aramaic emphatic -א/-תא/-ותא/-ייתא/-ייא
+        if ((cut.startsWith('ה') || cut.startsWith('וה')) && end.endsWith('א')) continue;
         const fin = toFinalForm(cut);
         if (torahDict.has(fin) || torahDict.has('ו' + fin) || torahDict.has('ד' + fin)) {
           return true;
+        }
+        // Also allow stripping single leading proclitic (ד/ו/ב/ל/כ/מ/א)
+        if (cut.length >= 4 && 'דובלכמא'.includes(cut[0])) {
+          const innerFin = toFinalForm(cut.slice(1));
+          if (torahDict.has(innerFin) || torahDict.has('ד' + innerFin)) return true;
         }
       }
     }
@@ -231,20 +448,36 @@ export function isKnownAramaicWord(
   return false;
 }
 
-/** Heuristic indicator that a Hebrew-script word looks morphologically Aramaic */
+/** Heuristic indicator that an unrecognized Hebrew-script word looks morphologically Aramaic
+ *  (strictly based on distinctive Aramaic affixes so ordinary Hebrew is not mislabeled). */
 export function looksAramaicToken(cleanWord: string): boolean {
-  if (ARAMAIC_LEXICON.has(cleanWord)) return true;
-  if (cleanWord.length >= 3 && (cleanWord.startsWith('דקא') || cleanWord.startsWith('וקא'))) {
+  if (!cleanWord || MODERN_HEBREW_EXCLUSIONS.has(cleanWord)) return false;
+  if (
+    cleanWord.length >= 4 &&
+    (cleanWord.startsWith('דקא') ||
+      cleanWord.startsWith('וקא') ||
+      cleanWord.startsWith('כדקא') ||
+      cleanWord.startsWith('מדקא') ||
+      cleanWord.startsWith('קאמר') ||
+      cleanWord.startsWith('למי') ||
+      cleanWord.startsWith('איבעי') ||
+      cleanWord.startsWith('איתיב') ||
+      cleanWord.startsWith('אשכח'))
+  ) {
     return true;
   }
   if (
     cleanWord.length >= 4 &&
     (cleanWord.endsWith('תא') ||
+      cleanWord.endsWith('ותא') ||
       cleanWord.endsWith('ייא') ||
       cleanWord.endsWith('ינן') ||
       cleanWord.endsWith('יהו') ||
       cleanWord.endsWith('ייהו') ||
+      cleanWord.endsWith('ינהו') ||
+      cleanWord.endsWith('ינהי') ||
       cleanWord.endsWith('יתון') ||
+      cleanWord.endsWith('יהון') ||
       cleanWord.endsWith('א'))
   ) {
     return true;
@@ -255,3 +488,4 @@ export function looksAramaicToken(cleanWord: string): boolean {
 export function getAramaicLexiconSize(): number {
   return ARAMAIC_LEXICON.size;
 }
+

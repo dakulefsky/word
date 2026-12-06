@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Minimize2, Minus, Plus, RotateCcw, Upload, X } from 'lucide-react';
+import { Minimize2, RotateCcw, Upload } from 'lucide-react';
 import type {
   ActiveFormatState,
   AramaicStrictness,
@@ -36,7 +36,6 @@ import {
   markSpellErrorsInDom,
   normalizePersonalWord,
   scanHtmlForSpellIssues,
-  SPELL_LANG_SHORT,
   SPELL_MODE_LABELS,
 } from './services/spellService';
 import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
@@ -51,7 +50,17 @@ import {
   formatHebrewDate,
   sanitizeImportedHtml,
 } from './services/defaults';
+import {
+  clearFindHighlights,
+  escapeRegExp,
+  getCleanEditorHtml,
+  parseKtavDocument,
+  serializeKtavDocument,
+} from './utils/editorDom';
 import { TopBar } from './components/TopBar';
+import { TabBar } from './components/TabBar';
+import { StatusBar } from './components/StatusBar';
+import { ContextMenu, type ContextMenuState } from './components/ContextMenu';
 import { SideDrawer } from './components/SideDrawer';
 import {
   AboutDialog,
@@ -77,17 +86,6 @@ type ActiveDialog =
   | 'book'
   | 'about';
 
-interface ContextMenuState {
-  x: number;
-  y: number;
-  spellWord: string | null;
-  spellClean: string | null;
-  spellLang: SpellLanguage | null;
-  spellOccKey: string | null;
-  spellSuggestions: string[];
-  inTable: boolean;
-}
-
 const DEFAULT_FORMAT: ActiveFormatState = {
   bold: false,
   italic: false,
@@ -106,34 +104,6 @@ const DEFAULT_FORMAT: ActiveFormatState = {
   unorderedList: false,
   inTable: false,
 };
-
-function clearFindHighlights(container: HTMLElement): void {
-  container.querySelectorAll('mark.ktav-find-hl').forEach((m) => {
-    const p = m.parentNode;
-    if (!p) return;
-    while (m.firstChild) p.insertBefore(m.firstChild, m);
-    p.removeChild(m);
-  });
-  container.normalize();
-}
-
-function getCleanEditorHtml(container: HTMLElement): string {
-  const clone = container.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('mark.spell-err, mark.ktav-find-hl').forEach((m) => {
-    const p = m.parentNode;
-    if (!p) return;
-    while (m.firstChild) p.insertBefore(m.firstChild, m);
-    p.removeChild(m);
-  });
-  clone.querySelectorAll('img.ktav-img-selected').forEach((img) => {
-    img.classList.remove('ktav-img-selected');
-  });
-  return clone.innerHTML || '<p dir="rtl"><br></p>';
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 export default function App() {
   const initialDoc = useMemo(() => createStarterDocument(), []);
@@ -169,8 +139,6 @@ export default function App() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [closingDocId, setClosingDocId] = useState<string | null>(null);
-  const [renamingDocId, setRenamingDocId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState('');
   const [isReadMode, setIsReadMode] = useState(false);
   const [isTrackChanges, setIsTrackChanges] = useState(false);
   const [isSpellMarked, setIsSpellMarked] = useState(false);
@@ -953,18 +921,7 @@ export default function App() {
           setActiveDocId(doc.id);
           showToast(`Opened ${res.fileName}`);
         } else if (ext === 'ktav' && res.text) {
-          const parsed = JSON.parse(res.text) as Partial<KtavDocument>;
-          const doc = createNewDocument({
-            title: parsed.title || baseTitle,
-            filePath: res.filePath || null,
-            contentHtml: sanitizeImportedHtml(parsed.contentHtml || '<p dir="rtl"><br></p>'),
-            direction: parsed.direction === 'ltr' ? 'ltr' : 'rtl',
-            pageSize: parsed.pageSize === 'Letter' ? 'Letter' : 'A4',
-            margins: parsed.margins || 'normal',
-            pageBorder: Boolean(parsed.pageBorder),
-            tags: Array.isArray(parsed.tags) ? parsed.tags : [],
-            dirty: false,
-          });
+          const doc = parseKtavDocument(res.text, baseTitle, res.filePath || null);
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
           showToast(`Opened ${res.fileName}`);
@@ -1040,9 +997,7 @@ export default function App() {
             defaultFont: settings.defaultFont,
           });
         } else if (formatKind === 'ktav') {
-          bytes = new TextEncoder().encode(
-            JSON.stringify({ ...activeDoc, contentHtml: html, ktavFormatVersion: 2 }, null, 2)
-          );
+          bytes = serializeKtavDocument(activeDoc, html);
         } else if (formatKind === 'html') {
           bytes = exportToStandaloneHtml(activeDoc.title, html, activeDoc.direction);
         } else {
@@ -1808,89 +1763,22 @@ export default function App() {
 
       {/* Document Tab Bar */}
       {!isReadMode && (
-        <div className="ktav-no-print h-8.5 bg-surface-subtle border-b border-line px-2 flex items-center gap-1 overflow-x-auto select-none shrink-0">
-          {documents.map((d) => {
-            const isActive = d.id === activeDoc.id;
-            const isRenaming = renamingDocId === d.id;
-            return (
-              <div
-                key={d.id}
-                onClick={() => switchTab(d.id)}
-                onDoubleClick={() => {
-                  setRenamingDocId(d.id);
-                  setRenameDraft(d.title);
-                }}
-                onMouseDown={(e) => {
-                  if (e.button === 1) {
-                    e.preventDefault();
-                    requestCloseTab(d.id);
-                  }
-                }}
-                title={`${d.title}${d.dirty ? ' (unsaved)' : ''} — double-click to rename`}
-                className={`group h-7 max-w-56 px-2.5 rounded-t border border-b-0 flex items-center gap-1.5 text-[12px] cursor-pointer transition-colors shrink-0 ${
-                  isActive
-                    ? 'bg-surface border-line text-ink font-medium translate-y-px'
-                    : 'bg-transparent border-transparent text-muted hover:text-ink hover:bg-surface/60'
-                }`}
-              >
-                {isRenaming ? (
-                  <input
-                    type="text"
-                    value={renameDraft}
-                    dir="auto"
-                    autoFocus
-                    onChange={(e) => setRenameDraft(e.target.value)}
-                    onBlur={() => {
-                      const clean = renameDraft.trim() || 'Untitled Document';
-                      setDocuments((prev) =>
-                        prev.map((x) => (x.id === d.id ? { ...x, title: clean, dirty: true } : x))
-                      );
-                      setRenamingDocId(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                      if (e.key === 'Escape') setRenamingDocId(null);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-32 bg-surface-subtle px-1 rounded text-[12px] text-ink outline-none border border-accent"
-                  />
-                ) : (
-                  <span dir="auto" className="truncate">
-                    {d.title}
-                  </span>
-                )}
-                {d.dirty && !isRenaming && (
-                  <span className="text-[10px] text-accent shrink-0" aria-label="Unsaved">
-                    *
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    requestCloseTab(d.id);
-                  }}
-                  className="w-4 h-4 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle opacity-60 group-hover:opacity-100 shrink-0"
-                  aria-label={`Close ${d.title}`}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
+        <TabBar
+          documents={documents}
+          activeDocId={activeDoc.id}
+          onSelectTab={switchTab}
+          onRenameTab={(id, cleanTitle) => {
+            setDocuments((prev) =>
+              prev.map((x) => (x.id === id ? { ...x, title: cleanTitle, dirty: true } : x))
             );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              const doc = createNewDocument({ direction: settings.defaultDirection });
-              setDocuments((prev) => [...prev, doc]);
-              setActiveDocId(doc.id);
-            }}
-            className="w-6 h-6 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface shrink-0 ms-0.5"
-            title="New Document Tab (Ctrl+N)"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </div>
+          }}
+          onCloseTab={requestCloseTab}
+          onNewTab={() => {
+            const doc = createNewDocument({ direction: settings.defaultDirection });
+            setDocuments((prev) => [...prev, doc]);
+            setActiveDocId(doc.id);
+          }}
+        />
       )}
 
       {/* Crash Recovery Banner */}
@@ -2317,272 +2205,59 @@ export default function App() {
         )}
       </div>
 
-      {/* Quiet Bottom Status Bar (unboxed text metadata with · separators) */}
-      <footer className="ktav-no-print h-7 bg-surface border-t border-line px-3 flex items-center justify-between text-[11.5px] text-muted select-none shrink-0">
-        <div className="flex items-center gap-2 min-w-0 truncate tabular-nums">
-          <span className={saveStatus === 'Saved' ? 'text-muted' : 'text-accent font-medium'}>
-            {saveStatus}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {stats.pages} {stats.pages === 1 ? 'page' : 'pages'}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{stats.words.toLocaleString()} words</span>
-          <span aria-hidden="true">·</span>
-          <span className="hidden sm:inline">{stats.chars.toLocaleString()} characters</span>
-          {isTrackChanges && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-accent">Tracking changes</span>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 tabular-nums">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveDrawer((prev) => {
-                const next = prev === 'spellcheck' ? null : 'spellcheck';
-                if (next === 'spellcheck') setTimeout(() => runSpellCheck(false, true), 30);
-                return next;
-              });
-            }}
-            className="hover:text-ink transition-colors whitespace-nowrap"
-            title="Open Spell-Check language & review panel"
-          >
-            Spell: {activeSpellMode === 'auto' ? 'Auto' : activeSpellMode === 'he' ? 'Hebrew' : activeSpellMode === 'arc' ? 'Aramaic' : activeSpellMode === 'en' ? 'English' : 'Off'}
-            {activeSpellMode !== 'off' && spellIssues.length > 0 ? ` (${spellIssues.length})` : ''}
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => handleSetParagraphDir(format.direction === 'rtl' ? 'ltr' : 'rtl')}
-            className="hover:text-ink transition-colors whitespace-nowrap"
-            title="Toggle current paragraph direction"
-          >
-            {format.direction === 'rtl' ? 'RTL (Hebrew)' : 'LTR (English)'}
-          </button>
-          <span aria-hidden="true">·</span>
-          <span>{activeDoc.pageSize}</span>
-          <span aria-hidden="true">·</span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() =>
-                setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))
-              }
-              className="w-4 h-4 inline-flex items-center justify-center rounded hover:bg-surface-subtle hover:text-ink"
-              aria-label="Zoom out"
-            >
-              <Minus className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettings((s) => ({ ...s, zoom: 100 }))}
-              className="w-9 text-center hover:text-ink"
-              title="Reset zoom to 100%"
-            >
-              {settings.zoom}%
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }))
-              }
-              className="w-4 h-4 inline-flex items-center justify-center rounded hover:bg-surface-subtle hover:text-ink"
-              aria-label="Zoom in"
-            >
-              <Plus className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      </footer>
+      {/* Quiet Bottom Status Bar */}
+      <StatusBar
+        saveStatus={saveStatus}
+        pages={stats.pages}
+        words={stats.words}
+        chars={stats.chars}
+        isTrackChanges={isTrackChanges}
+        spellMode={activeSpellMode}
+        spellIssueCount={spellIssues.length}
+        paragraphDirection={format.direction}
+        pageSize={activeDoc.pageSize}
+        zoom={settings.zoom}
+        onToggleSpellDrawer={() => {
+          setActiveDrawer((prev) => {
+            const next = prev === 'spellcheck' ? null : 'spellcheck';
+            if (next === 'spellcheck') setTimeout(() => runSpellCheck(false, true), 30);
+            return next;
+          });
+        }}
+        onToggleParagraphDir={() =>
+          handleSetParagraphDir(format.direction === 'rtl' ? 'ltr' : 'rtl')
+        }
+        onZoomChange={(nextZoom) => setSettings((s) => ({ ...s, zoom: nextZoom }))}
+      />
 
       {/* Custom Right-Click Context Menu */}
       {ctxMenu && (
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          className="ktav-no-print fixed z-50 w-52 bg-surface border border-line rounded-md shadow-lg py-1 text-[12px]"
-        >
-          {ctxMenu.spellWord && (
-            <>
-              <div className="px-3 py-1 flex items-center justify-between gap-2 text-[11px] text-muted">
-                <span>{ctxMenu.spellLang ? SPELL_LANG_SHORT[ctxMenu.spellLang] : 'Spelling'}</span>
-                <span
-                  dir={ctxMenu.spellLang === 'en' ? 'ltr' : 'rtl'}
-                  className="truncate max-w-28 text-ink/80"
-                >
-                  {ctxMenu.spellWord}
-                </span>
-              </div>
-              {ctxMenu.spellSuggestions.length > 0 ? (
-                ctxMenu.spellSuggestions.map((sug) => (
-                  <button
-                    key={sug}
-                    type="button"
-                    dir={ctxMenu.spellLang === 'en' ? 'ltr' : 'rtl'}
-                    onClick={() => {
-                      if (ctxMenu.spellOccKey) {
-                        replaceSingleSpellMark(ctxMenu.spellOccKey, ctxMenu.spellWord!, sug);
-                      } else {
-                        replaceSpellWord(ctxMenu.spellWord!, sug);
-                      }
-                      setCtxMenu(null);
-                    }}
-                    className={`w-full px-3 py-1.5 font-semibold text-accent hover:bg-surface-subtle ${
-                      ctxMenu.spellLang === 'en' ? 'text-left' : 'text-right'
-                    }`}
-                  >
-                    {sug}
-                  </button>
-                ))
-              ) : (
-                <div className="px-3 py-1 text-[11px] text-muted italic">No suggestions</div>
-              )}
-              <div className="my-1 border-t border-line" />
-              <button
-                type="button"
-                onClick={() => {
-                  handleAddCustomWord(ctxMenu.spellClean || ctxMenu.spellWord!);
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-              >
-                Add to Personal Dictionary
-              </button>
-              {ctxMenu.spellOccKey && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleIgnoreSpellOnce(
-                      ctxMenu.spellOccKey!,
-                      ctxMenu.spellClean || normalizePersonalWord(ctxMenu.spellWord!)
-                    );
-                    setCtxMenu(null);
-                  }}
-                  className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-                >
-                  Ignore Once
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  handleIgnoreSpellWordInDoc(ctxMenu.spellClean || ctxMenu.spellWord!);
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-              >
-                Ignore Throughout Document
-              </button>
-              <div className="my-1 border-t border-line" />
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              handleExec('cut');
-              setCtxMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-          >
-            Cut
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              handleExec('copy');
-              setCtxMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-          >
-            Copy
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              setCtxMenu(null);
-              try {
-                const t = await navigator.clipboard.readText();
-                if (t) handleInsertText(t);
-              } catch {
-                showToast('Press Ctrl+Shift+V to paste plain text.');
-              }
-            }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-          >
-            Paste Plain Text
-          </button>
-          <div className="my-1 border-t border-line" />
-          <button
-            type="button"
-            onClick={() => {
-              handleSetParagraphDir('rtl');
-              setCtxMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-          >
-            Paragraph RTL (Hebrew)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              handleSetParagraphDir('ltr');
-              setCtxMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-          >
-            Paragraph LTR (English)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveDrawer('comments');
-              setCtxMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-          >
-            Add Comment…
-          </button>
-          {ctxMenu.inTable && (
-            <>
-              <div className="my-1 border-t border-line" />
-              <button
-                type="button"
-                onClick={() => {
-                  handleTableAction('addRow');
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-              >
-                Insert Row Below
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleTableAction('addCol');
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
-              >
-                Insert Column
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleTableAction('delRow');
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-danger hover:bg-danger-soft"
-              >
-                Delete Row
-              </button>
-            </>
-          )}
-        </div>
+        <ContextMenu
+          menu={ctxMenu}
+          onClose={() => setCtxMenu(null)}
+          onReplaceSuggestion={(occKey, original, suggestion) => {
+            if (occKey) {
+              replaceSingleSpellMark(occKey, original, suggestion);
+            } else {
+              replaceSpellWord(original, suggestion);
+            }
+          }}
+          onAddCustomWord={handleAddCustomWord}
+          onIgnoreOnce={handleIgnoreSpellOnce}
+          onIgnoreInDoc={handleIgnoreSpellWordInDoc}
+          onExec={handleExec}
+          onPastePlainText={async () => {
+            try {
+              const t = await navigator.clipboard.readText();
+              if (t) handleInsertText(t);
+            } catch {
+              showToast('Press Ctrl+Shift+V to paste plain text.');
+            }
+          }}
+          onSetParagraphDir={handleSetParagraphDir}
+          onAddComment={() => setActiveDrawer('comments')}
+          onTableAction={handleTableAction}
+        />
       )}
 
       {/* Floating Find & Replace */}
