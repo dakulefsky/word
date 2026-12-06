@@ -243,7 +243,10 @@ test('Electron main & preload enforce hardened offline security settings', () =>
   // File-association launches can arrive before the renderer has registered its listeners.
   assert.match(mainSrc, /const readyWindows = new WeakSet\(\)/);
   assert.match(mainSrc, /readyWindows\.add\(win\)/);
-  assert.match(mainSrc, /else pendingOpenFiles\.push\(fileArg\)/);
+  assert.match(mainSrc, /const pendingOpenFiles = new WeakMap\(\)/);
+  assert.match(mainSrc, /function enqueueOpenFile\(win, filePath\)/);
+  assert.match(mainSrc, /pendingOpenFiles\.set\(win, queued\)/);
+  assert.match(mainSrc, /else if \(app\.isReady\(\)\) createWindow\(filePath\)/);
   assert.match(mainSrc, /const registeredWindows = new WeakSet\(\)/);
   assert.match(mainSrc, /ipcMain\.on\('ktav:openExternalFileReady'/);
   assert.match(mainSrc, /registeredWindows\.add\(win\)/);
