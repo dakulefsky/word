@@ -258,3 +258,25 @@ test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XM
   assert.match(xml, /שלום עולם 123/);
   assert.match(xml, /רמב״ם/);
 });
+
+test('Windows release workflow uses the Bun lockfile and verifies separate installer artifacts', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
+  const builder = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf-8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+
+  assert.match(workflow, /bun install --frozen-lockfile/);
+  assert.doesNotMatch(workflow, /npm ci/);
+  assert.match(workflow, /branches:\s*\n\s*- main/);
+  assert.match(workflow, /Generate Windows application icon/);
+  assert.match(workflow, /Ktav-Setup-\*\.exe/);
+  assert.match(workflow, /Ktav-Portable-\*\.exe/);
+
+  assert.match(builder, /icon: build\/icon\.ico/);
+  assert.match(builder, /Ktav-Setup-\$\{version\}/);
+  assert.match(builder, /Ktav-Portable-\$\{version\}/);
+  assert.match(builder, /from: build\/icon\.ico/);
+  assert.match(builder, /ext: ktav/);
+  assert.doesNotMatch(builder, /ext: docx/);
+
+  assert.match(mainSrc, /process\.resourcesPath, 'icon\.ico'/);
+});
