@@ -352,6 +352,8 @@ test('Otzaria local bridge is loopback-only, paired, authenticated, and narrowly
   assert.match(mainSrc, /ktav:otzariaSelection/);
   assert.doesNotMatch(mainSrc, /\/v1\/(?:read|export|workspace)/);
   assert.match(preload, /onOtzariaSelection/);
+  assert.match(mainSrc, /otzaria:\/\/open\/detection\?q=/);
+  assert.match(preload, /openOtzariaReference/);
 });
 
 test('Otzaria selections are inserted with their book and reference attribution', () => {
