@@ -1,0 +1,994 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  Archive,
+  Bold,
+  BookOpen,
+  ChevronDown,
+  Eraser,
+  Highlighter,
+  Image as ImageIcon,
+  IndentDecrease,
+  IndentIncrease,
+  Italic,
+  List,
+  ListOrdered,
+  ListTree,
+  Lock,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  Moon,
+  Paintbrush,
+  PilcrowLeft,
+  PilcrowRight,
+  Redo2,
+  Save,
+  Search,
+  SlidersHorizontal,
+  SpellCheck,
+  StickyNote as StickyNoteIcon,
+  Strikethrough,
+  Subscript,
+  Sun,
+  Superscript,
+  Table2,
+  Underline,
+  Undo2,
+} from 'lucide-react';
+import type {
+  ActiveFormatState,
+  DocDirection,
+  DrawerKind,
+  KtavDocument,
+  QuickClip,
+  WorkspaceSettings,
+} from '../types/ktav';
+import { AVAILABLE_FONTS, FONT_SIZES_PT, LINE_HEIGHT_OPTIONS } from '../services/defaults';
+
+export interface TopBarProps {
+  doc: KtavDocument;
+  format: ActiveFormatState;
+  settings: WorkspaceSettings;
+  resolvedDark: boolean;
+  activeDrawer: DrawerKind;
+  isReadMode: boolean;
+  isFormatPainter: boolean;
+  isRecordingMacro: boolean;
+  isTrackChanges: boolean;
+  isSpellMarked: boolean;
+  clips: QuickClip[];
+  canUndo: boolean;
+  canRedo: boolean;
+  onExec: (cmd: string, value?: string) => void;
+  onSetFont: (font: string) => void;
+  onSetFontSizePt: (pt: number) => void;
+  onSetBlock: (tag: string) => void;
+  onSetParagraphDir: (dir: DocDirection) => void;
+  onSetDocDir: (dir: DocDirection) => void;
+  onSetLineHeight: (lh: number) => void;
+  onIndent: (delta: 'in' | 'out') => void;
+  onClearFormat: () => void;
+  onToggleFormatPainter: () => void;
+  onInsertText: (text: string) => void;
+  onInsertImage: () => void;
+  onInsertFootnote: () => void;
+  onInsertEndnote: () => void;
+  onInsertPageBreak: () => void;
+  onInsertRule: () => void;
+  onInsertToc: () => void;
+  onInsertHebrewDate: () => void;
+  onInsertDate: () => void;
+  onPastePlain: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onNewDoc: () => void;
+  onNewWindow: () => void;
+  onOpenFile: () => void;
+  onSaveWorkspace: () => void;
+  onExport: (format: 'docx' | 'ktav' | 'html' | 'txt', forceDialog?: boolean) => void;
+  onCreateBackup: () => void;
+  onSaveToArchive: () => void;
+  onPrint: () => void;
+  onOpenFind: (withReplace?: boolean) => void;
+  onOpenDialog: (
+    kind:
+      | 'templates'
+      | 'table'
+      | 'link'
+      | 'paragraph'
+      | 'macros'
+      | 'clips'
+      | 'book'
+      | 'about'
+  ) => void;
+  onToggleDrawer: (drawer: Exclude<DrawerKind, null>) => void;
+  onToggleExtendedBar: () => void;
+  onToggleTheme: () => void;
+  onToggleDarkPaper: () => void;
+  onToggleReadMode: () => void;
+  onToggleSpellMarks: () => void;
+  onToggleTrackChanges: () => void;
+  onToggleProtected: () => void;
+  onToggleRecordMacro: () => void;
+  onAddComment: () => void;
+  onAcceptAllChanges: () => void;
+  onRejectAllChanges: () => void;
+  onZoomChange: (zoom: number) => void;
+  onTableAction: (action: 'addRow' | 'delRow' | 'addCol' | 'delCol' | 'delTable') => void;
+}
+
+type MenuId = 'file' | 'edit' | 'insert' | 'format' | 'tools' | 'view' | null;
+
+interface MenuItemDef {
+  label: string;
+  shortcut?: string;
+  onClick?: () => void;
+  divider?: boolean;
+  checked?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+const TEXT_COLORS = [
+  '#181a1f',
+  '#1f4b7a',
+  '#7f1d1d',
+  '#166534',
+  '#92400e',
+  '#5b21b6',
+  '#475569',
+  '#dc2626',
+];
+
+const HIGHLIGHT_COLORS = [
+  'transparent',
+  '#fef08a',
+  '#fed7aa',
+  '#bbf7d0',
+  '#bfdbfe',
+  '#e9d5ff',
+  '#fecaca',
+];
+
+export const TopBar: React.FC<TopBarProps> = (props) => {
+  const {
+    doc,
+    format,
+    settings,
+    resolvedDark,
+    activeDrawer,
+    isReadMode,
+    isFormatPainter,
+    isRecordingMacro,
+    isTrackChanges,
+    isSpellMarked,
+    clips,
+    canUndo,
+    canRedo,
+  } = props;
+
+  const [openMenu, setOpenMenu] = useState<MenuId>(null);
+  const [openPopover, setOpenPopover] = useState<'color' | 'highlight' | 'spacing' | 'clips' | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+        setOpenPopover(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+        setOpenPopover(null);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const menus: Record<Exclude<MenuId, null>, MenuItemDef[]> = {
+    file: [
+      { label: 'New Document', shortcut: 'Ctrl+N', onClick: props.onNewDoc },
+      { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
+      { label: 'New Window', onClick: props.onNewWindow },
+      { divider: true, label: '' },
+      { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
+      { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },
+      { label: 'Create Backup Snapshot', onClick: props.onCreateBackup },
+      { label: 'Save Copy to Archive', onClick: props.onSaveToArchive },
+      { divider: true, label: '' },
+      { label: 'Export as Word (.docx)…', onClick: () => props.onExport('docx', false) },
+      { label: 'Save As Word (.docx)…', shortcut: 'Ctrl+Shift+S', onClick: () => props.onExport('docx', true) },
+      { label: 'Export Native (.ktav)…', onClick: () => props.onExport('ktav', true) },
+      { label: 'Export Standalone HTML…', onClick: () => props.onExport('html', true) },
+      { label: 'Export Plain Text (.txt)…', onClick: () => props.onExport('txt', true) },
+      { divider: true, label: '' },
+      { label: 'Page Setup & Defaults…', onClick: () => props.onOpenDialog('paragraph') },
+      { label: 'Print…', shortcut: 'Ctrl+P', onClick: props.onPrint },
+    ],
+    edit: [
+      { label: 'Undo', shortcut: 'Ctrl+Z', onClick: props.onUndo, disabled: !canUndo },
+      { label: 'Redo', shortcut: 'Ctrl+Y', onClick: props.onRedo, disabled: !canRedo },
+      { divider: true, label: '' },
+      { label: 'Cut', shortcut: 'Ctrl+X', onClick: () => props.onExec('cut') },
+      { label: 'Copy', shortcut: 'Ctrl+C', onClick: () => props.onExec('copy') },
+      { label: 'Paste Plain Text', shortcut: 'Ctrl+Shift+V', onClick: props.onPastePlain },
+      { label: 'Select All', shortcut: 'Ctrl+A', onClick: () => props.onExec('selectAll') },
+      { divider: true, label: '' },
+      { label: 'Find…', shortcut: 'Ctrl+F', onClick: () => props.onOpenFind(false) },
+      { label: 'Find & Replace…', shortcut: 'Ctrl+H', onClick: () => props.onOpenFind(true) },
+      { label: 'Search All Local Documents…', onClick: () => props.onToggleDrawer('search') },
+    ],
+    insert: [
+      { label: 'Image from Disk…', onClick: props.onInsertImage },
+      { label: 'Table…', onClick: () => props.onOpenDialog('table') },
+      { label: 'Link / Cross-Reference…', onClick: () => props.onOpenDialog('link') },
+      { divider: true, label: '' },
+      { label: 'Footnote', shortcut: 'Ctrl+Alt+F', onClick: props.onInsertFootnote },
+      { label: 'Endnote', onClick: props.onInsertEndnote },
+      { label: 'Inline Comment', onClick: props.onAddComment },
+      { label: 'Table of Contents', onClick: props.onInsertToc },
+      { divider: true, label: '' },
+      { label: 'Page Break', onClick: props.onInsertPageBreak },
+      { label: 'Horizontal Rule', onClick: props.onInsertRule },
+      { divider: true, label: '' },
+      { label: 'Hebrew Gershayim (״)', onClick: () => props.onInsertText('״') },
+      { label: 'Hebrew Geresh (׳)', onClick: () => props.onInsertText('׳') },
+      { label: 'Hebrew Maqaf (־)', onClick: () => props.onInsertText('־') },
+      { label: 'Hebrew Date', onClick: props.onInsertHebrewDate },
+      { label: 'Gregorian Date', onClick: props.onInsertDate },
+      { label: 'Quick Clips…', onClick: () => props.onOpenDialog('clips') },
+    ],
+    format: [
+      { label: 'Bold', shortcut: 'Ctrl+B', checked: format.bold, onClick: () => props.onExec('bold') },
+      { label: 'Italic', shortcut: 'Ctrl+I', checked: format.italic, onClick: () => props.onExec('italic') },
+      { label: 'Underline', shortcut: 'Ctrl+U', checked: format.underline, onClick: () => props.onExec('underline') },
+      { label: 'Strikethrough', checked: format.strike, onClick: () => props.onExec('strikeThrough') },
+      { label: 'Superscript', checked: format.superscript, onClick: () => props.onExec('superscript') },
+      { label: 'Subscript', checked: format.subscript, onClick: () => props.onExec('subscript') },
+      { divider: true, label: '' },
+      { label: 'Paragraph: Right-to-Left (Hebrew)', shortcut: 'Ctrl+Shift+R', checked: format.direction === 'rtl', onClick: () => props.onSetParagraphDir('rtl') },
+      { label: 'Paragraph: Left-to-Right (English)', shortcut: 'Ctrl+Shift+L', checked: format.direction === 'ltr', onClick: () => props.onSetParagraphDir('ltr') },
+      { label: 'Document Default: RTL', checked: doc.direction === 'rtl', onClick: () => props.onSetDocDir('rtl') },
+      { label: 'Document Default: LTR', checked: doc.direction === 'ltr', onClick: () => props.onSetDocDir('ltr') },
+      { divider: true, label: '' },
+      { label: 'Normal Paragraph', checked: format.blockTag === 'p', onClick: () => props.onSetBlock('p') },
+      { label: 'Heading 1', checked: format.blockTag === 'h1', onClick: () => props.onSetBlock('h1') },
+      { label: 'Heading 2', checked: format.blockTag === 'h2', onClick: () => props.onSetBlock('h2') },
+      { label: 'Heading 3', checked: format.blockTag === 'h3', onClick: () => props.onSetBlock('h3') },
+      { label: 'Block Quote', checked: format.blockTag === 'blockquote', onClick: () => props.onSetBlock('blockquote') },
+      { divider: true, label: '' },
+      { label: 'Format Painter', checked: isFormatPainter, onClick: props.onToggleFormatPainter },
+      { label: 'Clear Formatting', onClick: props.onClearFormat },
+      { label: 'Paragraph & Page Layout…', onClick: () => props.onOpenDialog('paragraph') },
+      ...(format.inTable
+        ? [
+            { divider: true, label: '' },
+            { label: 'Table: Insert Row Below', onClick: () => props.onTableAction('addRow') },
+            { label: 'Table: Insert Column', onClick: () => props.onTableAction('addCol') },
+            { label: 'Table: Delete Row', onClick: () => props.onTableAction('delRow') },
+            { label: 'Table: Delete Column', onClick: () => props.onTableAction('delCol') },
+            { label: 'Table: Delete Table', danger: true, onClick: () => props.onTableAction('delTable') },
+          ]
+        : []),
+    ],
+    tools: [
+      { label: 'Torah Spell-Check Panel', onClick: () => props.onToggleDrawer('spellcheck') },
+      { label: 'Highlight Misspelled Words', checked: isSpellMarked, onClick: props.onToggleSpellMarks },
+      { divider: true, label: '' },
+      { label: isRecordingMacro ? 'Stop Recording Macro' : 'Record Macro', checked: isRecordingMacro, onClick: props.onToggleRecordMacro },
+      { label: 'Macros & Keyboard Shortcuts…', onClick: () => props.onOpenDialog('macros') },
+      { label: 'Manage Quick Clips…', onClick: () => props.onOpenDialog('clips') },
+      { divider: true, label: '' },
+      { label: 'Track Changes', checked: isTrackChanges, onClick: props.onToggleTrackChanges },
+      { label: 'Accept All Tracked Changes', onClick: props.onAcceptAllChanges },
+      { label: 'Reject All Tracked Changes', onClick: props.onRejectAllChanges },
+      { divider: true, label: '' },
+      { label: 'Protect Document (Read-Only)', checked: doc.protected, onClick: props.onToggleProtected },
+      { label: 'Book Compiler (Merge Docs)…', onClick: () => props.onOpenDialog('book') },
+      { divider: true, label: '' },
+      { label: 'Document Archive', onClick: () => props.onToggleDrawer('archive') },
+      { label: 'Backups & Recovery History', onClick: () => props.onToggleDrawer('backups') },
+      { divider: true, label: '' },
+      { label: 'About Ktav (כתב)…', onClick: () => props.onOpenDialog('about') },
+    ],
+    view: [
+      { label: 'Extended Formatting Strip', checked: settings.showExtendedBar, onClick: props.onToggleExtendedBar },
+      { label: 'Focus / Read Mode', shortcut: 'F11', checked: isReadMode, onClick: props.onToggleReadMode },
+      { divider: true, label: '' },
+      { label: 'Document Outline', checked: activeDrawer === 'outline', onClick: () => props.onToggleDrawer('outline') },
+      { label: 'Sticky Notes', checked: activeDrawer === 'notes', onClick: () => props.onToggleDrawer('notes') },
+      { label: 'Comments', checked: activeDrawer === 'comments', onClick: () => props.onToggleDrawer('comments') },
+      { label: 'Cross-Document Search', checked: activeDrawer === 'search', onClick: () => props.onToggleDrawer('search') },
+      { divider: true, label: '' },
+      { label: 'Dark Theme', checked: resolvedDark, onClick: props.onToggleTheme },
+      { label: 'Dark Paper in Dark Mode', checked: settings.darkPaper, disabled: !resolvedDark, onClick: props.onToggleDarkPaper },
+      { divider: true, label: '' },
+      { label: 'Zoom 75%', checked: settings.zoom === 75, onClick: () => props.onZoomChange(75) },
+      { label: 'Zoom 100%', checked: settings.zoom === 100, onClick: () => props.onZoomChange(100) },
+      { label: 'Zoom 125%', checked: settings.zoom === 125, onClick: () => props.onZoomChange(125) },
+      { label: 'Zoom 150%', checked: settings.zoom === 150, onClick: () => props.onZoomChange(150) },
+    ],
+  };
+
+  const iconBtn = (active = false, disabled = false) =>
+    `inline-flex items-center justify-center w-7 h-7 rounded text-xs transition-colors shrink-0 ${
+      disabled
+        ? 'opacity-35 cursor-not-allowed'
+        : active
+          ? 'bg-accent-soft text-accent font-semibold'
+          : 'text-muted hover:text-ink hover:bg-surface-subtle'
+    }`;
+
+  return (
+    <div ref={barRef} className="ktav-no-print select-none shrink-0 z-30">
+      {/* Primary minimal distraction-free top bar */}
+      <header className="h-11 bg-surface border-b border-line px-3 flex items-center justify-between gap-3">
+        {/* Left: Brand + 6 Menus */}
+        <div className="flex items-center gap-1 min-w-0 shrink-0">
+          <button
+            type="button"
+            onClick={() => props.onOpenDialog('about')}
+            className="flex items-center gap-2 pe-2.5 me-1 border-e border-line text-ink hover:opacity-85 transition-opacity whitespace-nowrap shrink-0"
+            title="About Ktav (כתב)"
+          >
+            <img
+              src="/src/assets/images/ktav_app_icon_1796585635824.jpg"
+              alt="Ktav icon"
+              referrerPolicy="no-referrer"
+              className="w-5 h-5 rounded object-cover"
+            />
+            <span className="text-sm font-semibold tracking-tight">Ktav</span>
+          </button>
+
+          {(['file', 'edit', 'insert', 'format', 'tools', 'view'] as const).map((mId) => (
+            <div key={mId} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPopover(null);
+                  setOpenMenu(openMenu === mId ? null : mId);
+                }}
+                onMouseEnter={() => {
+                  if (openMenu && openMenu !== mId) setOpenMenu(mId);
+                }}
+                className={`px-2 py-1 text-[12.5px] font-medium rounded capitalize transition-colors whitespace-nowrap shrink-0 ${
+                  openMenu === mId
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-muted hover:text-ink hover:bg-surface-subtle'
+                }`}
+              >
+                {mId}
+              </button>
+
+              {openMenu === mId && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full mt-1 w-64 bg-surface border border-line rounded-md shadow-lg py-1 z-50 max-h-[80vh] overflow-y-auto"
+                >
+                  {menus[mId].map((item, idx) =>
+                    item.divider ? (
+                      <div key={idx} className="my-1 border-t border-line" />
+                    ) : (
+                      <button
+                        key={idx}
+                        type="button"
+                        role="menuitem"
+                        disabled={item.disabled}
+                        onClick={() => {
+                          setOpenMenu(null);
+                          item.onClick?.();
+                        }}
+                        className={`w-full px-3 py-1.5 text-left text-[12.5px] flex items-center justify-between gap-3 transition-colors ${
+                          item.disabled
+                            ? 'opacity-40 cursor-not-allowed'
+                            : item.danger
+                              ? 'text-danger hover:bg-danger-soft'
+                              : 'text-ink hover:bg-surface-subtle'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span className="w-3 text-[11px] text-accent font-semibold inline-block text-center">
+                            {item.checked ? '✓' : ''}
+                          </span>
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.shortcut && (
+                          <span className="text-[11px] text-muted tabular-nums shrink-0">
+                            {item.shortcut}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Center: Essential minimal formatting strip */}
+        {!isReadMode && (
+          <div className="hidden lg:flex items-center gap-0.5 px-2 border-x border-line min-w-0 overflow-x-auto">
+            <button
+              type="button"
+              onClick={props.onUndo}
+              disabled={!canUndo}
+              className={iconBtn(false, !canUndo)}
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={props.onRedo}
+              disabled={!canRedo}
+              className={iconBtn(false, !canRedo)}
+              title="Redo (Ctrl+Y)"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+            <select
+              aria-label="Paragraph style"
+              value={format.blockTag}
+              onChange={(e) => props.onSetBlock(e.target.value)}
+              className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
+            >
+              <option value="p">Normal</option>
+              <option value="h1">Heading 1</option>
+              <option value="h2">Heading 2</option>
+              <option value="h3">Heading 3</option>
+              <option value="blockquote">Quote</option>
+            </select>
+
+            <select
+              aria-label="Font family"
+              value={format.fontName}
+              onChange={(e) => props.onSetFont(e.target.value)}
+              className="h-7 w-32 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer truncate shrink-0"
+            >
+              {AVAILABLE_FONTS.map((f) => (
+                <option key={f.label} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Font size"
+              value={format.fontSizePt}
+              onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
+              className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
+            >
+              {FONT_SIZES_PT.map((sz) => (
+                <option key={sz} value={String(sz)}>
+                  {sz}
+                </option>
+              ))}
+            </select>
+
+            <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('bold')}
+              className={iconBtn(format.bold)}
+              title="Bold (Ctrl+B)"
+            >
+              <Bold className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('italic')}
+              className={iconBtn(format.italic)}
+              title="Italic (Ctrl+I)"
+            >
+              <Italic className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('underline')}
+              className={iconBtn(format.underline)}
+              title="Underline (Ctrl+U)"
+            >
+              <Underline className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onSetParagraphDir('rtl')}
+              className={iconBtn(format.direction === 'rtl')}
+              title="Right-to-Left Hebrew Paragraph (Ctrl+Shift+R)"
+            >
+              <PilcrowLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onSetParagraphDir('ltr')}
+              className={iconBtn(format.direction === 'ltr')}
+              title="Left-to-Right English Paragraph (Ctrl+Shift+L)"
+            >
+              <PilcrowRight className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyRight')}
+              className={iconBtn(format.align === 'right')}
+              title="Align Right"
+            >
+              <AlignRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyCenter')}
+              className={iconBtn(format.align === 'center')}
+              title="Align Center"
+            >
+              <AlignCenter className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyLeft')}
+              className={iconBtn(format.align === 'left')}
+              title="Align Left"
+            >
+              <AlignLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyFull')}
+              className={iconBtn(format.align === 'justify')}
+              title="Justify"
+            >
+              <AlignJustify className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('insertUnorderedList')}
+              className={iconBtn(format.unorderedList)}
+              title="Bulleted List"
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('insertOrderedList')}
+              className={iconBtn(format.orderedList)}
+              title="Numbered List"
+            >
+              <ListOrdered className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+            <button
+              type="button"
+              onClick={props.onToggleExtendedBar}
+              className={iconBtn(settings.showExtendedBar)}
+              title="Toggle Extended Formatting Strip"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Right: Quiet Workspace Drawers + Theme + Export */}
+        <div className="flex items-center gap-0.5 shrink-0">
+          {doc.protected && (
+            <button
+              type="button"
+              onClick={props.onToggleProtected}
+              className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-warn hover:bg-surface-subtle rounded whitespace-nowrap shrink-0"
+              title="Document is Read-Only (click to unlock)"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Locked</span>
+            </button>
+          )}
+          {isRecordingMacro && (
+            <button
+              type="button"
+              onClick={props.onToggleRecordMacro}
+              className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-danger bg-danger-soft rounded whitespace-nowrap shrink-0"
+              title="Click to stop and save macro"
+            >
+              <span>Stop Macro</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => props.onOpenFind(false)}
+            className={iconBtn(false)}
+            title="Find in Document (Ctrl+F)"
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onToggleDrawer('outline')}
+            className={iconBtn(activeDrawer === 'outline')}
+            title="Document Outline"
+          >
+            <ListTree className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onToggleDrawer('notes')}
+            className={iconBtn(activeDrawer === 'notes')}
+            title="Sticky Notes"
+          >
+            <StickyNoteIcon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onToggleDrawer('comments')}
+            className={iconBtn(activeDrawer === 'comments')}
+            title="Comments"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onToggleDrawer('spellcheck')}
+            className={iconBtn(activeDrawer === 'spellcheck' || isSpellMarked)}
+            title="Hebrew Torah Spell-Check"
+          >
+            <SpellCheck className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onToggleDrawer('archive')}
+            className={iconBtn(activeDrawer === 'archive')}
+            title="Document Archive"
+          >
+            <Archive className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+          <button
+            type="button"
+            onClick={props.onToggleReadMode}
+            className={iconBtn(isReadMode)}
+            title={isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)'}
+          >
+            {isReadMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={props.onToggleTheme}
+            className={iconBtn(false)}
+            title={resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          >
+            {resolvedDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => props.onExport('docx', false)}
+            className="ms-1.5 inline-flex items-center gap-1.5 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
+            title="Save / Export Word Document (.docx)"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Export DOCX</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Collapsible Extended Formatting Strip */}
+      {settings.showExtendedBar && !isReadMode && (
+        <div className="h-9 bg-surface-subtle border-b border-line px-3 flex items-center gap-1 text-xs overflow-x-auto">
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onExec('strikeThrough')}
+            className={iconBtn(format.strike)}
+            title="Strikethrough"
+          >
+            <Strikethrough className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onExec('superscript')}
+            className={iconBtn(format.superscript)}
+            title="Superscript"
+          >
+            <Superscript className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onExec('subscript')}
+            className={iconBtn(format.subscript)}
+            title="Subscript"
+          >
+            <Subscript className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+          {/* Text Color Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setOpenPopover(openPopover === 'color' ? null : 'color')}
+              className="inline-flex items-center gap-1 px-1.5 h-7 rounded text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
+              title="Text Color"
+            >
+              <span className="font-bold text-[12px]" style={{ color: format.foreColor || '#181a1f' }}>
+                A
+              </span>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {openPopover === 'color' && (
+              <div className="absolute left-0 top-full mt-1 p-2 bg-surface border border-line rounded-md shadow-lg flex items-center gap-1.5 z-50">
+                {TEXT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      props.onExec('foreColor', c);
+                      setOpenPopover(null);
+                    }}
+                    className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform"
+                    style={{ backgroundColor: c }}
+                    title={c}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Highlight Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setOpenPopover(openPopover === 'highlight' ? null : 'highlight')}
+              className="inline-flex items-center gap-1 px-1.5 h-7 rounded text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
+              title="Text Highlight"
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {openPopover === 'highlight' && (
+              <div className="absolute left-0 top-full mt-1 p-2 bg-surface border border-line rounded-md shadow-lg flex items-center gap-1.5 z-50">
+                {HIGHLIGHT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      props.onExec('hiliteColor', c);
+                      setOpenPopover(null);
+                    }}
+                    className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform flex items-center justify-center text-[10px] text-muted"
+                    style={{ backgroundColor: c === 'transparent' ? '#ffffff' : c }}
+                    title={c === 'transparent' ? 'No Highlight' : c}
+                  >
+                    {c === 'transparent' ? '×' : ''}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Line spacing */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenPopover(openPopover === 'spacing' ? null : 'spacing')}
+              className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
+              title="Line Spacing"
+            >
+              <span>Spacing</span>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {openPopover === 'spacing' && (
+              <div className="absolute left-0 top-full mt-1 w-40 bg-surface border border-line rounded-md shadow-lg py-1 z-50">
+                {LINE_HEIGHT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      props.onSetLineHeight(opt.value);
+                      setOpenPopover(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-[12px] text-ink hover:bg-surface-subtle"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onIndent('in')}
+            className={iconBtn(false)}
+            title="Increase Indent"
+          >
+            <IndentIncrease className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onIndent('out')}
+            className={iconBtn(false)}
+            title="Decrease Indent"
+          >
+            <IndentDecrease className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+          <button
+            type="button"
+            onClick={props.onToggleFormatPainter}
+            className={iconBtn(isFormatPainter)}
+            title="Format Painter"
+          >
+            <Paintbrush className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={props.onClearFormat}
+            className={iconBtn(false)}
+            title="Clear Formatting"
+          >
+            <Eraser className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+          <button
+            type="button"
+            onClick={() => props.onOpenDialog('table')}
+            className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            <span>Table</span>
+          </button>
+          <button
+            type="button"
+            onClick={props.onInsertImage}
+            className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
+          >
+            <ImageIcon className="w-3.5 h-3.5" />
+            <span>Image</span>
+          </button>
+          <button
+            type="button"
+            onClick={props.onInsertFootnote}
+            className="px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
+          >
+            Footnote
+          </button>
+          <button
+            type="button"
+            onClick={props.onInsertPageBreak}
+            className="px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
+          >
+            Page Break
+          </button>
+
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+          {/* Hebrew punctuation helpers */}
+          <span className="text-[11px] text-muted px-1 whitespace-nowrap shrink-0">Hebrew:</span>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onInsertText('״')}
+            className="px-2 h-6 rounded border border-line bg-surface text-ink hover:border-accent text-[13px] leading-none shrink-0"
+            title="Insert Hebrew Gershayim (״)"
+          >
+            ״
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onInsertText('׳')}
+            className="px-2 h-6 rounded border border-line bg-surface text-ink hover:border-accent text-[13px] leading-none shrink-0"
+            title="Insert Hebrew Geresh (׳)"
+          >
+            ׳
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onInsertText('־')}
+            className="px-2 h-6 rounded border border-line bg-surface text-ink hover:border-accent text-[13px] leading-none shrink-0"
+            title="Insert Hebrew Maqaf (־)"
+          >
+            ־
+          </button>
+
+          {/* Quick Clips Popover */}
+          <div className="relative ms-1">
+            <button
+              type="button"
+              onClick={() => setOpenPopover(openPopover === 'clips' ? null : 'clips')}
+              className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Clips</span>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {openPopover === 'clips' && (
+              <div className="absolute left-0 top-full mt-1 w-48 bg-surface border border-line rounded-md shadow-lg py-1 z-50">
+                {clips.map((clip) => (
+                  <button
+                    key={clip.id}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      props.onInsertText(clip.content);
+                      setOpenPopover(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-right text-[12.5px] text-ink hover:bg-surface-subtle flex items-center justify-between gap-2"
+                  >
+                    <span className="text-[11px] text-muted truncate">{clip.label}</span>
+                    <span dir="rtl" className="font-medium truncate">
+                      {clip.content}
+                    </span>
+                  </button>
+                ))}
+                <div className="my-1 border-t border-line" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    props.onOpenDialog('clips');
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-[11.5px] text-accent hover:bg-surface-subtle"
+                >
+                  Manage Clips…
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

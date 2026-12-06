@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ktav (כתב) — Hebrew-First Word Processor</title>
+    <meta
+      name="description"
+      content="Standalone offline-first Windows and web word processor for Hebrew and Torah writing, with native RTL/bidirectional DOCX compatibility and a built-in Torah terminology dictionary."
+    />
+    <meta property="og:title" content="Ktav (כתב) — Hebrew-First Word Processor" />
+    <meta
+      property="og:description"
+      content="Standalone offline-first Windows and web word processor for Hebrew and Torah writing."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/jpeg" href="/src/assets/images/ktav_app_icon_1796585635824.jpg" />
+    <!-- Offline bundled upstream vendor libraries (zero CDN dependencies) -->
+    <script src="/vendor/mammoth.min.js" defer></script>
+    <script src="/vendor/dictionary.js" defer></script>
+  </head>
+  <body class="bg-desk text-ink antialiased selection:bg-accent/20">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

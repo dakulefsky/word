@@ -1,0 +1,414 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Offline bundled upstream Selawik fallback font */
+@font-face {
+  font-family: "Selawik";
+  src: url("/fonts/selawk.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Selawik";
+  src: url("/fonts/selawkb.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --desk: #f2f3f5;
+  --surface: #ffffff;
+  --surface-subtle: #f7f8fa;
+  --paper: #ffffff;
+  --paper-ink: #181a1f;
+  --ink: #181a1f;
+  --muted: #5b6270;
+  --line: #e2e5ea;
+  --accent: #1f4b7a;
+  --accent-hover: #173a60;
+  --accent-soft: #eaf0f6;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --success: #166534;
+  --warn: #92400e;
+  --paper-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.dark {
+  --desk: #121418;
+  --surface: #1a1d23;
+  --surface-subtle: #20242c;
+  --paper: #ffffff;
+  --paper-ink: #181a1f;
+  --ink: #e8eaee;
+  --muted: #9aa2b1;
+  --line: #2c313b;
+  --accent: #6ba0d6;
+  --accent-hover: #86b3e0;
+  --accent-soft: rgba(107, 160, 214, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --success: #4ade80;
+  --warn: #fbbf24;
+  --paper-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.dark .ktav-dark-paper {
+  --paper: #1f232a;
+  --paper-ink: #eceef2;
+}
+
+@theme inline {
+  --color-desk: var(--desk);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-ui: "Plus Jakarta Sans", "Selawik", "Segoe UI", system-ui, sans-serif;
+  --font-hebrew-serif: "Frank Ruhl Libre", "David", "David Libre", "Narkisim", "Times New Roman", serif;
+  --font-hebrew-sans: "Heebo", "Selawik", "Arial", sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  background-color: var(--desk);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 110, 128, 0.28);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 110, 128, 0.45);
+}
+
+/* ══ WRITING CANVAS TYPOGRAPHY & BIDI ══ */
+.ktav-editor {
+  background-color: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: var(--paper-shadow);
+  font-family: var(--font-hebrew-serif);
+  font-size: 13pt;
+  line-height: 1.65;
+  outline: none;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  caret-color: var(--accent);
+}
+
+.ktav-editor.ktav-page-border {
+  outline: 1.5px solid #475569;
+  outline-offset: -18px;
+}
+
+.ktav-editor p,
+.ktav-editor div,
+.ktav-editor li,
+.ktav-editor h1,
+.ktav-editor h2,
+.ktav-editor h3,
+.ktav-editor h4,
+.ktav-editor blockquote {
+  unicode-bidi: isolate;
+}
+
+.ktav-editor p {
+  margin: 0 0 0.55em 0;
+}
+
+.ktav-editor h1 {
+  font-size: 1.85em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0.7em 0 0.35em 0;
+  padding-bottom: 0.18em;
+  border-bottom: 1px solid rgba(31, 75, 122, 0.22);
+  color: var(--paper-ink);
+}
+
+.ktav-editor h2 {
+  font-size: 1.42em;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0.85em 0 0.3em 0;
+  color: #1f4b7a;
+}
+
+.dark .ktav-dark-paper .ktav-editor h2 {
+  color: #86b3e0;
+}
+
+.ktav-editor h3 {
+  font-size: 1.18em;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0.7em 0 0.25em 0;
+  color: #2f4863;
+}
+
+.dark .ktav-dark-paper .ktav-editor h3 {
+  color: #a9c4e0;
+}
+
+.ktav-editor blockquote {
+  margin: 0.8em 1.25em;
+  padding: 0.35em 0.9em;
+  background: rgba(31, 75, 122, 0.04);
+  border: 1px solid rgba(31, 75, 122, 0.14);
+  border-radius: 3px;
+  font-style: italic;
+}
+
+.ktav-editor ul {
+  list-style-type: disc;
+  padding-inline-start: 1.8em;
+  margin: 0.45em 0;
+}
+
+.ktav-editor ol {
+  list-style-type: decimal;
+  padding-inline-start: 1.8em;
+  margin: 0.45em 0;
+}
+
+.ktav-editor li {
+  margin-bottom: 0.2em;
+}
+
+.ktav-editor hr {
+  border: none;
+  border-top: 1px solid #cbd2dc;
+  margin: 1.1em 0;
+}
+
+.ktav-editor hr.ktav-page-break {
+  border: none;
+  border-top: 1.5px dashed #94a3b8;
+  margin: 2em -1.5cm;
+  position: relative;
+  height: 14px;
+  page-break-after: always;
+  break-after: page;
+}
+
+.ktav-editor hr.ktav-page-break::after {
+  content: "Page Break";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--paper);
+  color: #64748b;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  padding: 0 8px;
+  letter-spacing: 0.02em;
+}
+
+/* Tables */
+.ktav-editor table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.85em 0;
+  table-layout: auto;
+}
+
+.ktav-editor th,
+.ktav-editor td {
+  border: 1px solid #cbd2dc;
+  padding: 6px 10px;
+  vertical-align: top;
+  min-width: 48px;
+}
+
+.ktav-editor th {
+  background: rgba(31, 75, 122, 0.07);
+  font-weight: 700;
+}
+
+.dark .ktav-dark-paper .ktav-editor th,
+.dark .ktav-dark-paper .ktav-editor td {
+  border-color: #3a414d;
+}
+
+/* Images */
+.ktav-editor img {
+  max-width: 100%;
+  height: auto;
+  display: inline-block;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.ktav-editor img.ktav-img-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Footnotes & Endnotes */
+.ktav-editor sup.ktav-fn-ref {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.72em;
+  cursor: pointer;
+  padding: 0 1px;
+}
+
+.ktav-editor .ktav-fn-section {
+  margin-top: 2em;
+  padding-top: 0.65em;
+  border-top: 1px solid #94a3b8;
+  font-size: 0.86em;
+  line-height: 1.5;
+}
+
+/* Table of Contents block */
+.ktav-editor .ktav-toc {
+  background: rgba(31, 75, 122, 0.035);
+  border: 1px solid rgba(31, 75, 122, 0.16);
+  border-radius: 4px;
+  padding: 0.85em 1.15em;
+  margin: 0.9em 0 1.2em 0;
+}
+
+/* Spell check error highlight (upstream compatible class) */
+.ktav-editor mark.spell-err {
+  background: transparent;
+  color: inherit;
+  text-decoration: underline wavy #dc2626;
+  text-decoration-thickness: 1.3px;
+  text-underline-offset: 2px;
+  cursor: context-menu;
+}
+
+/* Find highlight */
+.ktav-editor mark.ktav-find-hl {
+  background: #fde68a;
+  color: #181a1f;
+  border-radius: 2px;
+}
+
+.ktav-editor mark.ktav-find-hl-active {
+  background: #f59e0b;
+  color: #ffffff;
+  border-radius: 2px;
+}
+
+/* Comments highlight */
+.ktav-editor mark.ktav-comment-ref {
+  background: rgba(245, 158, 11, 0.22);
+  color: inherit;
+  border-bottom: 1.5px solid #d97706;
+  cursor: pointer;
+}
+
+/* Track changes */
+.ktav-editor ins.ktav-ins {
+  text-decoration: underline;
+  color: #166534;
+  background: rgba(22, 101, 52, 0.08);
+}
+
+.ktav-editor del.ktav-del {
+  text-decoration: line-through;
+  color: #b42318;
+  background: rgba(180, 35, 24, 0.08);
+}
+
+/* Clean focus rings */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ══ PRINT PIPELINE ══ */
+@media print {
+  @page {
+    size: A4;
+    margin: 20mm;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .ktav-no-print {
+    display: none !important;
+  }
+
+  .ktav-print-area {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    display: block !important;
+  }
+
+  .ktav-editor {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    transform: none !important;
+  }
+
+  .ktav-editor mark.spell-err {
+    text-decoration: none !important;
+  }
+
+  .ktav-editor hr.ktav-page-break {
+    border: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+  }
+
+  .ktav-editor hr.ktav-page-break::after {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

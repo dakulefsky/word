@@ -1,0 +1,48 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('ktavElectron', {
+  isElectron: true,
+  platform: process.platform,
+  appVersion: '2.0.0',
+
+  loadWorkspace: () => ipcRenderer.invoke('ktav:loadWorkspace'),
+  saveWorkspace: (data) => ipcRenderer.invoke('ktav:saveWorkspace', data),
+
+  loadBackups: () => ipcRenderer.invoke('ktav:loadBackups'),
+  saveBackup: (snapshot) => ipcRenderer.invoke('ktav:saveBackup', snapshot),
+  deleteBackup: (id) => ipcRenderer.invoke('ktav:deleteBackup', id),
+
+  readRecovery: () => ipcRenderer.invoke('ktav:readRecovery'),
+  writeRecovery: (journal) => ipcRenderer.invoke('ktav:writeRecovery', journal),
+  clearRecovery: () => ipcRenderer.invoke('ktav:clearRecovery'),
+
+  openFileDialog: () => ipcRenderer.invoke('ktav:openFileDialog'),
+  readFileByPath: (filePath) => ipcRenderer.invoke('ktav:readFileByPath', filePath),
+  saveFileDialog: (opts) => ipcRenderer.invoke('ktav:saveFileDialog', opts),
+
+  printDocument: () => ipcRenderer.invoke('ktav:print'),
+  newWindow: () => ipcRenderer.invoke('ktav:newWindow'),
+  getSystemTheme: () => ipcRenderer.invoke('ktav:getSystemTheme'),
+
+  onSystemThemeChange: (cb) => {
+    const handler = (_event, theme) => cb(theme);
+    ipcRenderer.on('ktav:systemTheme', handler);
+    return () => ipcRenderer.removeListener('ktav:systemTheme', handler);
+  },
+
+  onOpenExternalFile: (cb) => {
+    const handler = (_event, filePath) => cb(filePath);
+    ipcRenderer.on('ktav:openExternalFile', handler);
+    return () => ipcRenderer.removeListener('ktav:openExternalFile', handler);
+  },
+
+  onAppBeforeClose: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on('ktav:beforeClose', handler);
+    return () => ipcRenderer.removeListener('ktav:beforeClose', handler);
+  },
+
+  confirmCloseReady: () => ipcRenderer.send('ktav:confirmCloseReady'),
+});

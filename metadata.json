@@ -1,0 +1,8 @@
+{
+  "name": "Ktav (כתב)",
+  "description": "Standalone offline-first Windows and web word processor for Hebrew and Torah writing, adapted independently from Yair Daniel's otzaria-word-plugin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

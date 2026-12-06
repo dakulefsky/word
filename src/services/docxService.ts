@@ -1,0 +1,800 @@
+import JSZip from 'jszip';
+import type { DocDirection, MarginPreset, PageSize } from '../types/ktav';
+
+export interface DocxExportOptions {
+  title: string;
+  html: string;
+  direction: DocDirection;
+  pageSize: PageSize;
+  margins: MarginPreset;
+  pageBorder?: boolean;
+  defaultFont?: string;
+}
+
+const NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const NS_WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const NS_PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
+const HEBREW_RE = /[\u0590-\u05FF]/;
+const LATIN_RE = /[A-Za-z]/;
+
+function escXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function cssColorToHex(color: string | undefined | null): string | null {
+  if (!color) return null;
+  const c = color.trim().toLowerCase();
+  if (!c || c === 'transparent' || c === 'inherit' || c === 'initial' || c === 'auto') {
+    return null;
+  }
+  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+  if (hexMatch) {
+    const h = hexMatch[1];
+    if (h.length === 3) {
+      return (h[0] + h[0] + h[1] + h[1] + h[2] + h[2]).toUpperCase();
+    }
+    return h.toUpperCase();
+  }
+  const rgbMatch = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(c);
+  if (rgbMatch) {
+    const [r, g, b] = [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+    if (c.startsWith('rgba') && /,\s*0(\.0+)?\s*\)$/.test(c)) return null;
+    return [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
+  }
+  const named: Record<string, string> = {
+    black: '000000',
+    white: 'FFFFFF',
+    red: 'DC2626',
+    blue: '1F4B7A',
+    green: '166534',
+    yellow: 'FEF08A',
+    gray: '64748B',
+    grey: '64748B',
+    navy: '1E3A5F',
+    maroon: '7F1D1D',
+  };
+  return named[c] || null;
+}
+
+function parseFontSizeHalfPt(sizeStr: string | undefined | null): number | null {
+  if (!sizeStr) return null;
+  const s = sizeStr.trim().toLowerCase();
+  const pt = /^([\d.]+)\s*pt$/.exec(s);
+  if (pt) return Math.round(parseFloat(pt[1]) * 2);
+  const px = /^([\d.]+)\s*px$/.exec(s);
+  if (px) return Math.round(parseFloat(px[1]) * 0.75 * 2);
+  const num = /^([1-7])$/.exec(s);
+  if (num) {
+    const map: Record<string, number> = {
+      '1': 16,
+      '2': 20,
+      '3': 24,
+      '4': 28,
+      '5': 36,
+      '6': 48,
+      '7': 72,
+    };
+    return map[num[1]] || null;
+  }
+  return null;
+}
+
+function cleanFontFamily(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const first = raw.split(',')[0]?.replace(/['"]/g, '').trim();
+  if (!first || first === 'inherit') return null;
+  return first;
+}
+
+export function detectTextDirection(text: string, fallback: DocDirection): DocDirection {
+  const hebMatches = text.match(/[\u0590-\u05FF]/g)?.length || 0;
+  const latMatches = text.match(/[A-Za-z]/g)?.length || 0;
+  if (hebMatches === 0 && latMatches === 0) return fallback;
+  if (hebMatches > 0 && latMatches === 0) return 'rtl';
+  if (latMatches > 0 && hebMatches === 0) return 'ltr';
+  return hebMatches >= latMatches ? 'rtl' : 'ltr';
+}
+
+interface RunStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  sup?: boolean;
+  sub?: boolean;
+  color?: string | null;
+  bg?: string | null;
+  font?: string | null;
+  sizeHalfPt?: number | null;
+  rtl?: boolean;
+}
+
+interface MediaItem {
+  rId: string;
+  fileName: string;
+  ext: string;
+  mime: string;
+  bytes: Uint8Array;
+}
+
+function decodeDataUri(src: string): { ext: string; mime: string; bytes: Uint8Array } | null {
+  const m = /^data:image\/(png|jpeg|jpg|gif|webp);base64,(.+)$/i.exec(src.trim());
+  if (!m) return null;
+  const rawType = m[1].toLowerCase();
+  const ext = rawType === 'jpg' ? 'jpeg' : rawType;
+  const mime = `image/${ext}`;
+  const binStr = atob(m[2].replace(/\s+/g, ''));
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  return { ext, mime, bytes };
+}
+
+function splitBidiRuns(text: string, defaultRtl: boolean): Array<{ text: string; rtl: boolean }> {
+  if (!text) return [];
+  const segments: Array<{ text: string; rtl: boolean }> = [];
+  let current = '';
+  let currentRtl = defaultRtl;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    let charRtl: boolean | null = null;
+    if (HEBREW_RE.test(ch)) charRtl = true;
+    else if (LATIN_RE.test(ch)) charRtl = false;
+
+    if (charRtl !== null && charRtl !== currentRtl && current.length > 0) {
+      segments.push({ text: current, rtl: currentRtl });
+      current = ch;
+      currentRtl = charRtl;
+    } else {
+      if (charRtl !== null && current.length === 0) {
+        currentRtl = charRtl;
+      }
+      current += ch;
+    }
+  }
+  if (current.length > 0) {
+    segments.push({ text: current, rtl: currentRtl });
+  }
+  return segments;
+}
+
+function buildRunPr(style: RunStyle, isRtlRun: boolean): string {
+  const parts: string[] = [];
+  if (style.font) {
+    const f = escXml(style.font);
+    parts.push(`<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>`);
+  }
+  if (style.bold) parts.push('<w:b/><w:bCs/>');
+  if (style.italic) parts.push('<w:i/><w:iCs/>');
+  if (style.underline) parts.push('<w:u w:val="single"/>');
+  if (style.strike) parts.push('<w:strike/>');
+  if (style.color) parts.push(`<w:color w:val="${style.color}"/>`);
+  if (style.bg) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${style.bg}"/>`);
+  if (style.sizeHalfPt) {
+    parts.push(`<w:sz w:val="${style.sizeHalfPt}"/><w:szCs w:val="${style.sizeHalfPt}"/>`);
+  }
+  if (style.sup) parts.push('<w:vertAlign w:val="superscript"/>');
+  if (style.sub) parts.push('<w:vertAlign w:val="subscript"/>');
+  if (isRtlRun) parts.push('<w:rtl/>');
+  return parts.length ? `<w:rPr>${parts.join('')}</w:rPr>` : '';
+}
+
+function serializeInline(
+  node: Node,
+  inherited: RunStyle,
+  paraRtl: boolean,
+  media: MediaItem[],
+  nextImgId: () => number
+): string {
+  if (node.nodeType === 3) {
+    const raw = node.textContent || '';
+    if (!raw) return '';
+    // Keep spaces meaningful, collapse lone newlines inside HTML source
+    const normalized = raw.replace(/\r?\n/g, ' ');
+    if (!normalized) return '';
+    return splitBidiRuns(normalized, inherited.rtl ?? paraRtl)
+      .map((seg) => {
+        const rPr = buildRunPr(inherited, seg.rtl);
+        return `<w:r>${rPr}<w:t xml:space="preserve">${escXml(seg.text)}</w:t></w:r>`;
+      })
+      .join('');
+  }
+
+  if (node.nodeType !== 1) return '';
+  const el = node as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+
+  if (tag === 'br') {
+    return '<w:r><w:br/></w:r>';
+  }
+
+  if (tag === 'img') {
+    const src = el.getAttribute('src') || '';
+    const decoded = decodeDataUri(src);
+    if (!decoded) return '';
+    const imgNum = nextImgId();
+    const rId = `rIdImg${imgNum}`;
+    const fileName = `image${imgNum}.${decoded.ext}`;
+    media.push({ rId, fileName, ...decoded });
+
+    const imgEl = el as HTMLImageElement;
+    const pxW = parseFloat(el.style.width || el.getAttribute('width') || '') || imgEl.naturalWidth || 320;
+    const pxH =
+      parseFloat(el.style.height || el.getAttribute('height') || '') ||
+      (imgEl.naturalWidth && imgEl.naturalHeight ? (pxW * imgEl.naturalHeight) / imgEl.naturalWidth : 200);
+    // Clamp max width to ~6.2 inches (595px)
+    const scale = pxW > 595 ? 595 / pxW : 1;
+    const emuW = Math.max(9525, Math.round(pxW * scale * 9525));
+    const emuH = Math.max(9525, Math.round(pxH * scale * 9525));
+
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="${NS_WP}"><wp:extent cx="${emuW}" cy="${emuH}"/><wp:docPr id="${imgNum}" name="Image ${imgNum}"/><a:graphic xmlns:a="${NS_A}"><a:graphicData uri="${NS_PIC}"><pic:pic xmlns:pic="${NS_PIC}"><pic:nvPicPr><pic:cNvPr id="${imgNum}" name="${escXml(fileName)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emuW}" cy="${emuH}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
+
+  // Strip temporary spell-check / find highlights without dropping text
+  if (tag === 'mark' && (el.classList.contains('spell-err') || el.classList.contains('ktav-find-hl'))) {
+    let out = '';
+    el.childNodes.forEach((c) => {
+      out += serializeInline(c, inherited, paraRtl, media, nextImgId);
+    });
+    return out;
+  }
+
+  const next: RunStyle = { ...inherited };
+  if (tag === 'b' || tag === 'strong') next.bold = true;
+  if (tag === 'i' || tag === 'em') next.italic = true;
+  if (tag === 'u' || tag === 'ins') next.underline = true;
+  if (tag === 's' || tag === 'strike' || tag === 'del') next.strike = true;
+  if (tag === 'sup') next.sup = true;
+  if (tag === 'sub') next.sub = true;
+  if (tag === 'mark' && !el.classList.contains('spell-err')) {
+    next.bg = cssColorToHex(el.style.backgroundColor) || 'FEF08A';
+  }
+  if (tag === 'font') {
+    const face = cleanFontFamily(el.getAttribute('face'));
+    if (face) next.font = face;
+    const fc = cssColorToHex(el.getAttribute('color'));
+    if (fc) next.color = fc;
+    const fs = parseFontSizeHalfPt(el.getAttribute('size'));
+    if (fs) next.sizeHalfPt = fs;
+  }
+
+  const st = el.style;
+  if (st.fontWeight && (st.fontWeight === 'bold' || Number(st.fontWeight) >= 600)) next.bold = true;
+  if (st.fontStyle === 'italic') next.italic = true;
+  if (st.textDecoration?.includes('underline')) next.underline = true;
+  if (st.textDecoration?.includes('line-through')) next.strike = true;
+  const col = cssColorToHex(st.color);
+  if (col) next.color = col;
+  const bg = cssColorToHex(st.backgroundColor);
+  if (bg) next.bg = bg;
+  const fam = cleanFontFamily(st.fontFamily);
+  if (fam) next.font = fam;
+  const sz = parseFontSizeHalfPt(st.fontSize);
+  if (sz) next.sizeHalfPt = sz;
+
+  const dirAttr = (el.getAttribute('dir') || st.direction || '').toLowerCase();
+  if (dirAttr === 'rtl') next.rtl = true;
+  else if (dirAttr === 'ltr') next.rtl = false;
+
+  let inner = '';
+  el.childNodes.forEach((child) => {
+    inner += serializeInline(child, next, paraRtl, media, nextImgId);
+  });
+  return inner;
+}
+
+function mapAlignment(align: string, isRtl: boolean): string {
+  const a = align.toLowerCase().trim();
+  if (a === 'center') return 'center';
+  if (a === 'justify') return 'both';
+  if (a === 'left') return 'left';
+  if (a === 'right') return 'right';
+  if (a === 'start') return isRtl ? 'right' : 'left';
+  if (a === 'end') return isRtl ? 'left' : 'right';
+  return isRtl ? 'right' : 'left';
+}
+
+function serializeParagraph(
+  el: HTMLElement,
+  docDir: DocDirection,
+  media: MediaItem[],
+  nextImgId: () => number,
+  extra?: { styleId?: string; numId?: number; ilvl?: number; isQuote?: boolean }
+): string {
+  const explicitDir = (el.getAttribute('dir') || el.style.direction || '').toLowerCase();
+  const paraDir: DocDirection =
+    explicitDir === 'rtl'
+      ? 'rtl'
+      : explicitDir === 'ltr'
+        ? 'ltr'
+        : detectTextDirection(el.textContent || '', docDir);
+  const isRtl = paraDir === 'rtl';
+
+  const pPr: string[] = [];
+  if (extra?.styleId) pPr.push(`<w:pStyle w:val="${extra.styleId}"/>`);
+  if (extra?.numId) {
+    pPr.push(`<w:numPr><w:ilvl w:val="${extra.ilvl ?? 0}"/><w:numId w:val="${extra.numId}"/></w:numPr>`);
+  }
+  if (isRtl) pPr.push('<w:bidi/>');
+
+  const jc = mapAlignment(el.style.textAlign || el.getAttribute('align') || '', isRtl);
+  pPr.push(`<w:jc w:val="${jc}"/>`);
+
+  // Line spacing
+  const lh = parseFloat(el.style.lineHeight || '');
+  if (!Number.isNaN(lh) && lh > 0 && lh <= 5) {
+    const lineVal = Math.round(lh * 240);
+    pPr.push(`<w:spacing w:line="${lineVal}" w:lineRule="auto" w:after="120"/>`);
+  } else {
+    pPr.push('<w:spacing w:line="360" w:lineRule="auto" w:after="120"/>');
+  }
+
+  // Indentation
+  const padStart = parseFloat(el.style.marginInlineStart || el.style.paddingInlineStart || '');
+  const padRight = parseFloat(el.style.marginRight || el.style.paddingRight || '');
+  const padLeft = parseFloat(el.style.marginLeft || el.style.paddingLeft || '');
+  const indentPx = !Number.isNaN(padStart)
+    ? padStart
+    : isRtl && !Number.isNaN(padRight)
+      ? padRight
+      : !isRtl && !Number.isNaN(padLeft)
+        ? padLeft
+        : 0;
+  if (extra?.isQuote) {
+    pPr.push('<w:ind w:left="540" w:right="540"/>');
+    pPr.push('<w:shd w:val="clear" w:color="auto" w:fill="F4F6F9"/>');
+  } else if (indentPx > 0) {
+    const twips = Math.round(indentPx * 15);
+    pPr.push(`<w:ind w:start="${twips}"/>`);
+  }
+
+  const runs = serializeInline(el, {}, isRtl, media, nextImgId);
+  return `<w:p><w:pPr>${pPr.join('')}</w:pPr>${runs}</w:p>`;
+}
+
+function serializeTable(
+  table: HTMLElement,
+  docDir: DocDirection,
+  media: MediaItem[],
+  nextImgId: () => number
+): string {
+  const tableDir = (table.getAttribute('dir') || table.style.direction || docDir).toLowerCase();
+  const isRtl = tableDir === 'rtl';
+  const rows = Array.from(table.querySelectorAll(':scope > tr, :scope > thead > tr, :scope > tbody > tr, :scope > tfoot > tr'));
+  const rowXml = rows
+    .map((tr) => {
+      const cells = Array.from(tr.children).filter(
+        (c) => c.tagName.toLowerCase() === 'td' || c.tagName.toLowerCase() === 'th'
+      ) as HTMLElement[];
+      const cellXml = cells
+        .map((cell) => {
+          const isHeader = cell.tagName.toLowerCase() === 'th';
+          const shd = isHeader
+            ? '<w:shd w:val="clear" w:color="auto" w:fill="EAF0F6"/>'
+            : '';
+          const colspan = parseInt(cell.getAttribute('colspan') || '1', 10);
+          const gridSpan = colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : '';
+          const content = serializeBlockContainer(cell, isRtl ? 'rtl' : 'ltr', media, nextImgId);
+          const safeContent = content || `<w:p><w:pPr>${isRtl ? '<w:bidi/>' : ''}</w:pPr></w:p>`;
+          return `<w:tc><w:tcPr>${gridSpan}${shd}<w:tcMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tcMar></w:tcPr>${safeContent}</w:tc>`;
+        })
+        .join('');
+      return `<w:tr>${cellXml}</w:tr>`;
+    })
+    .join('');
+
+  return `<w:tbl><w:tblPr>${isRtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="CBD2DC"/><w:left w:val="single" w:sz="4" w:space="0" w:color="CBD2DC"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD2DC"/><w:right w:val="single" w:sz="4" w:space="0" w:color="CBD2DC"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD2DC"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD2DC"/></w:tblBorders></w:tblPr>${rowXml}</w:tbl>`;
+}
+
+function serializeList(
+  listEl: HTMLElement,
+  docDir: DocDirection,
+  media: MediaItem[],
+  nextImgId: () => number,
+  level = 0
+): string {
+  const numId = listEl.tagName.toLowerCase() === 'ol' ? 2 : 1;
+  let out = '';
+  Array.from(listEl.children).forEach((child) => {
+    const tag = child.tagName.toLowerCase();
+    if (tag === 'li') {
+      const li = child as HTMLElement;
+      const clone = li.cloneNode(true) as HTMLElement;
+      const nestedLists = Array.from(clone.querySelectorAll(':scope > ul, :scope > ol'));
+      nestedLists.forEach((nl) => nl.remove());
+      out += serializeParagraph(clone, docDir, media, nextImgId, { numId, ilvl: Math.min(level, 4) });
+      Array.from(li.children).forEach((sub) => {
+        const st = sub.tagName.toLowerCase();
+        if (st === 'ul' || st === 'ol') {
+          out += serializeList(sub as HTMLElement, docDir, media, nextImgId, level + 1);
+        }
+      });
+    }
+  });
+  return out;
+}
+
+function serializeBlockContainer(
+  container: HTMLElement,
+  docDir: DocDirection,
+  media: MediaItem[],
+  nextImgId: () => number
+): string {
+  let body = '';
+  let inlineBuf: Node[] = [];
+
+  const flushInline = () => {
+    if (!inlineBuf.length) return;
+    const textCombined = inlineBuf.map((n) => n.textContent || '').join('');
+    const hasImg = inlineBuf.some(
+      (n) => n.nodeType === 1 && ((n as HTMLElement).tagName.toLowerCase() === 'img' || (n as HTMLElement).querySelector?.('img'))
+    );
+    if (!textCombined.trim() && !hasImg) {
+      inlineBuf = [];
+      return;
+    }
+    const isRtl = detectTextDirection(textCombined, docDir) === 'rtl';
+    const runs = inlineBuf.map((n) => serializeInline(n, {}, isRtl, media, nextImgId)).join('');
+    body += `<w:p><w:pPr>${isRtl ? '<w:bidi/>' : ''}<w:jc w:val="${isRtl ? 'right' : 'left'}"/></w:pPr>${runs}</w:p>`;
+    inlineBuf = [];
+  };
+
+  Array.from(container.childNodes).forEach((node) => {
+    if (node.nodeType !== 1) {
+      inlineBuf.push(node);
+      return;
+    }
+    const el = node as HTMLElement;
+    const tag = el.tagName.toLowerCase();
+
+    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
+      flushInline();
+      const map: Record<string, string> = {
+        h1: 'Heading1',
+        h2: 'Heading2',
+        h3: 'Heading3',
+        h4: 'Heading3',
+      };
+      body += serializeParagraph(el, docDir, media, nextImgId, { styleId: map[tag] });
+    } else if (tag === 'p') {
+      flushInline();
+      body += serializeParagraph(el, docDir, media, nextImgId);
+    } else if (tag === 'blockquote') {
+      flushInline();
+      body += serializeParagraph(el, docDir, media, nextImgId, { isQuote: true });
+    } else if (tag === 'ul' || tag === 'ol') {
+      flushInline();
+      body += serializeList(el, docDir, media, nextImgId, 0);
+    } else if (tag === 'table') {
+      flushInline();
+      body += serializeTable(el, docDir, media, nextImgId);
+    } else if (tag === 'hr') {
+      flushInline();
+      if (el.classList.contains('ktav-page-break')) {
+        body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      } else {
+        body += '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="CBD2DC"/></w:pBdr></w:pPr></w:p>';
+      }
+    } else if (tag === 'div' || tag === 'section' || tag === 'article') {
+      flushInline();
+      const hasBlockChildren = Array.from(el.children).some((c) =>
+        ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'table', 'blockquote', 'hr'].includes(
+          c.tagName.toLowerCase()
+        )
+      );
+      if (hasBlockChildren) {
+        body += serializeBlockContainer(el, docDir, media, nextImgId);
+      } else {
+        body += serializeParagraph(el, docDir, media, nextImgId);
+      }
+    } else {
+      inlineBuf.push(node);
+    }
+  });
+
+  flushInline();
+  return body;
+}
+
+export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8Array> {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${opts.html || '<p></p>'}</div>`, 'text/html');
+  const root = doc.body.firstElementChild as HTMLElement;
+
+  const media: MediaItem[] = [];
+  let imgCounter = 0;
+  const nextImgId = () => ++imgCounter;
+
+  const bodyXml =
+    serializeBlockContainer(root, opts.direction, media, nextImgId) ||
+    `<w:p><w:pPr>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr></w:p>`;
+
+  const pgSz =
+    opts.pageSize === 'Letter'
+      ? '<w:pgSz w:w="12240" w:h="15840"/>'
+      : '<w:pgSz w:w="11906" w:h="16838"/>';
+
+  const marTwips =
+    opts.margins === 'narrow' ? 720 : opts.margins === 'wide' ? 1800 : 1134;
+
+  const borderXml = opts.pageBorder
+    ? `<w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:left w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:bottom w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:right w:val="single" w:sz="8" w:space="24" w:color="475569"/></w:pgBorders>`
+    : '';
+
+  const defaultFont = escXml(opts.defaultFont || 'David');
+  const isRtlDoc = opts.direction === 'rtl';
+
+  const extraExts = Array.from(new Set(media.map((m) => m.ext)));
+  const mediaTypes = extraExts
+    .map((ext) => `<Default Extension="${ext}" ContentType="image/${ext}"/>`)
+    .join('');
+
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  ${mediaTypes}
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
+  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
+</Types>`;
+
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const imgRels = media
+    .map(
+      (m) =>
+        `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.fileName}"/>`
+    )
+    .join('\n  ');
+
+  const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
+  ${imgRels}
+</Relationships>`;
+
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="${NS_W}">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Frank Ruhl Libre" w:hAnsi="Frank Ruhl Libre" w:cs="${defaultFont}"/>
+        <w:sz w:val="26"/><w:szCs w:val="26"/>
+        <w:lang w:val="en-US" w:bidi="he-IL"/>
+      </w:rPr>
+    </w:rPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>'}</w:pPr>
+    <w:rPr><w:rFonts w:ascii="Frank Ruhl Libre" w:hAnsi="Frank Ruhl Libre" w:cs="${defaultFont}"/><w:sz w:val="26"/><w:szCs w:val="26"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
+    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="240" w:after="120"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="CBD2DC"/></w:pBdr></w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="181A1F"/><w:sz w:val="44"/><w:szCs w:val="44"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>
+    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="200" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="1F4B7A"/><w:sz w:val="34"/><w:szCs w:val="34"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/><w:basedOn w:val="Normal"/>
+    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="160" w:after="60"/></w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="2F4863"/><w:sz w:val="28"/><w:szCs w:val="28"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+  </w:style>
+</w:styles>`;
+
+  const numberingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="${NS_W}">
+  <w:abstractNum w:abstractNumId="0">
+    <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="start"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>
+    <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="◦"/><w:lvlJc w:val="start"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>
+  </w:abstractNum>
+  <w:abstractNum w:abstractNumId="1">
+    <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="start"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>
+    <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="hebrew1"/><w:lvlText w:val="%2."/><w:lvlJc w:val="start"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>
+  </w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+</w:numbering>`;
+
+  const settingsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="${NS_W}">
+  <w:defaultTabStop w:val="720"/>
+  <w:themeFontLang w:val="en-US" w:bidi="he-IL"/>
+  <w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>
+</w:settings>`;
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="${NS_WP}" xmlns:a="${NS_A}" xmlns:pic="${NS_PIC}">
+  <w:body>
+    ${bodyXml}
+    <w:sectPr>
+      ${pgSz}
+      <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="709" w:footer="709" w:gutter="0"/>
+      ${borderXml}
+      ${isRtlDoc ? '<w:bidi/><w:rtlGutter/>' : ''}
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', contentTypes);
+  zip.file('_rels/.rels', rootRels);
+  zip.file('word/document.xml', documentXml);
+  zip.file('word/_rels/document.xml.rels', docRels);
+  zip.file('word/styles.xml', stylesXml);
+  zip.file('word/numbering.xml', numberingXml);
+  zip.file('word/settings.xml', settingsXml);
+  for (const m of media) {
+    zip.file(`word/media/${m.fileName}`, m.bytes);
+  }
+
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+
+/**
+ * Imports a .docx binary offline using bundled Mammoth.js + JSZip RTL inspection
+ * so Hebrew bidi direction and mixed RTL/LTR paragraphs are faithfully preserved.
+ */
+export async function importDocxBytes(
+  bytes: Uint8Array
+): Promise<{ html: string; direction: DocDirection; warnings: string[] }> {
+  const warnings: string[] = [];
+  let docDirection: DocDirection = 'rtl';
+  const xmlParaDirs: Array<DocDirection | null> = [];
+
+  // Inspect raw word/document.xml for explicit w:bidi section and paragraph flags
+  try {
+    const zip = await JSZip.loadAsync(bytes);
+    const docXml = await zip.file('word/document.xml')?.async('string');
+    if (docXml) {
+      const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(docXml);
+      if (hasSectBidi) docDirection = 'rtl';
+      const paraMatches = docXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
+      for (const pm of paraMatches) {
+        const pPr = /<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(pm)?.[1] || '';
+        if (/<w:bidi\s+w:val="(?:0|false)"/.test(pPr)) {
+          xmlParaDirs.push('ltr');
+        } else if (/<w:bidi(?:\s|\/|>)/.test(pPr)) {
+          xmlParaDirs.push('rtl');
+        } else {
+          xmlParaDirs.push(null);
+        }
+      }
+    }
+  } catch {
+    warnings.push('Could not inspect raw OpenXML bidi flags; falling back to script detection.');
+  }
+
+  let html = '';
+  const arrayBuffer = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength
+  ) as ArrayBuffer;
+
+  if (typeof window !== 'undefined' && window.mammoth) {
+    const res = await window.mammoth.convertToHtml(
+      { arrayBuffer },
+      {
+        styleMap: [
+          "p[style-name='Heading 1'] => h1:fresh",
+          "p[style-name='Heading 2'] => h2:fresh",
+          "p[style-name='Heading 3'] => h3:fresh",
+          "p[style-name='Title'] => h1:fresh",
+        ],
+      }
+    );
+    html = res.value;
+    res.messages.forEach((m) => {
+      if (m.type === 'warning') warnings.push(m.message);
+    });
+  } else {
+    // Offline fallback parser using JSZip + XML text extraction (also works in Node tests)
+    const zip = await JSZip.loadAsync(bytes);
+    const docXml = (await zip.file('word/document.xml')?.async('string')) || '';
+    const paras = docXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
+    html = paras
+      .map((p) => {
+        const texts = Array.from(p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)).map((m) => m[1]);
+        const joined = texts.join('');
+        if (!joined && p.includes('w:type="page"')) return '<hr class="ktav-page-break" />';
+        return `<p>${joined || '<br>'}</p>`;
+      })
+      .join('');
+  }
+
+  // Post-process HTML blocks with per-paragraph RTL/LTR directionality
+  if (typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const parsed = parser.parseFromString(`<div>${html}</div>`, 'text/html');
+    const root = parsed.body.firstElementChild as HTMLElement;
+    const blocks = Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, blockquote'));
+    let rtlCount = 0;
+    let ltrCount = 0;
+
+    blocks.forEach((b, idx) => {
+      const text = b.textContent || '';
+      const xmlDir = xmlParaDirs[idx] ?? null;
+      const inferred = xmlDir || detectTextDirection(text, docDirection);
+      b.setAttribute('dir', inferred);
+      if (inferred === 'rtl') rtlCount++;
+      else ltrCount++;
+    });
+
+    if (ltrCount > rtlCount * 2 && rtlCount === 0) {
+      docDirection = 'ltr';
+    }
+    html = root.innerHTML || '<p><br></p>';
+  }
+
+  return { html, direction: docDirection, warnings };
+}
+
+export function exportToStandaloneHtml(
+  title: string,
+  html: string,
+  direction: DocDirection
+): Uint8Array {
+  const doc = `<!doctype html>
+<html lang="${direction === 'rtl' ? 'he' : 'en'}" dir="${direction}">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escXml(title)}</title>
+  <style>
+    body { font-family: "Frank Ruhl Libre", "David", Georgia, serif; max-width: 780px; margin: 40px auto; padding: 0 24px; line-height: 1.65; color: #181a1f; font-size: 13pt; }
+    h1 { font-size: 1.85em; border-bottom: 1px solid #cbd2dc; padding-bottom: 4px; }
+    h2 { font-size: 1.4em; color: #1f4b7a; }
+    h3 { font-size: 1.15em; color: #2f4863; }
+    table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+    th, td { border: 1px solid #cbd2dc; padding: 6px 10px; }
+    th { background: #eaf0f6; }
+    blockquote { margin: 1em 1.5em; padding: 0.5em 1em; background: #f4f6f9; border: 1px solid #e2e5ea; }
+    img { max-width: 100%; height: auto; }
+    hr.ktav-page-break { page-break-after: always; border: none; }
+  </style>
+</head>
+<body>
+${html}
+</body>
+</html>`;
+  return new TextEncoder().encode(doc);
+}
+
+export function exportToPlainText(html: string): Uint8Array {
+  if (typeof DOMParser === 'undefined') {
+    return new TextEncoder().encode(html.replace(/<[^>]+>/g, ''));
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstElementChild as HTMLElement;
+  const lines: string[] = [];
+  root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, tr').forEach((el) => {
+    const t = (el.textContent || '').trim();
+    if (t) lines.push(t);
+  });
+  const text = lines.length ? lines.join('\n\n') : (root.textContent || '').trim();
+  return new TextEncoder().encode(text);
+}

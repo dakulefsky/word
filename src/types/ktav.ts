@@ -1,0 +1,223 @@
+export type DocDirection = 'rtl' | 'ltr';
+export type PageSize = 'A4' | 'Letter';
+export type MarginPreset = 'normal' | 'narrow' | 'wide';
+export type ThemeMode = 'light' | 'dark' | 'system';
+
+export type DrawerKind =
+  | null
+  | 'outline'
+  | 'notes'
+  | 'comments'
+  | 'spellcheck'
+  | 'archive'
+  | 'backups'
+  | 'search';
+
+export interface KtavDocument {
+  id: string;
+  title: string;
+  filePath: string | null;
+  contentHtml: string;
+  direction: DocDirection;
+  pageSize: PageSize;
+  margins: MarginPreset;
+  pageBorder: boolean;
+  footnotesCount: number;
+  endnotesCount: number;
+  tags: string[];
+  scrollTop: number;
+  dirty: boolean;
+  protected: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BackupSnapshot {
+  id: string;
+  docId: string;
+  title: string;
+  contentHtml: string;
+  savedAt: number;
+  reason: 'autosave' | 'manual' | 'crash-recovery';
+  wordCount: number;
+}
+
+export interface ArchiveEntry {
+  id: string;
+  title: string;
+  contentHtml: string;
+  direction: DocDirection;
+  tags: string[];
+  archivedAt: number;
+  wordCount: number;
+}
+
+export interface StickyNote {
+  id: string;
+  title: string;
+  body: string;
+  color: 'neutral' | 'amber' | 'blue' | 'sage';
+  pinned: boolean;
+  updatedAt: number;
+}
+
+export interface DocComment {
+  id: string;
+  docId: string;
+  anchorText: string;
+  author: string;
+  text: string;
+  createdAt: number;
+  resolved: boolean;
+}
+
+export interface MacroAction {
+  type:
+    | 'exec'
+    | 'text'
+    | 'heading'
+    | 'separator'
+    | 'page_break'
+    | 'date'
+    | 'hebrew_date'
+    | 'direction';
+  command?: string;
+  value?: string;
+}
+
+export interface KtavMacro {
+  id: string;
+  name: string;
+  shortcut?: string;
+  actions: MacroAction[];
+  createdAt: number;
+}
+
+export interface QuickClip {
+  id: string;
+  label: string;
+  content: string;
+}
+
+export interface WorkspaceSettings {
+  theme: ThemeMode;
+  darkPaper: boolean;
+  zoom: number;
+  defaultFont: string;
+  defaultFontSizePt: number;
+  defaultLineHeight: number;
+  defaultDirection: DocDirection;
+  autosaveIntervalMs: number;
+  authorName: string;
+  showExtendedBar: boolean;
+  spellCheckOnType: boolean;
+  keybindings: Record<string, string>;
+}
+
+export interface RecoveryJournal {
+  cleanShutdown: boolean;
+  timestamp: number;
+  activeDocId: string | null;
+  documents: KtavDocument[];
+}
+
+export interface PersistedWorkspace {
+  version: number;
+  documents: KtavDocument[];
+  activeDocId: string;
+  archive: ArchiveEntry[];
+  stickyNotes: StickyNote[];
+  comments: DocComment[];
+  macros: KtavMacro[];
+  clips: QuickClip[];
+  customDictionary: string[];
+  settings: WorkspaceSettings;
+}
+
+export interface OpenFileResult {
+  canceled: boolean;
+  fileName?: string;
+  filePath?: string | null;
+  extension?: string;
+  data?: Uint8Array;
+  text?: string;
+}
+
+export interface SaveFileResult {
+  canceled: boolean;
+  filePath?: string | null;
+  fileName?: string;
+}
+
+export interface ActiveFormatState {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  superscript: boolean;
+  subscript: boolean;
+  align: 'right' | 'center' | 'left' | 'justify';
+  direction: DocDirection;
+  blockTag: string;
+  fontName: string;
+  fontSizePt: string;
+  foreColor: string;
+  backColor: string;
+  orderedList: boolean;
+  unorderedList: boolean;
+  inTable: boolean;
+}
+
+export interface HeadingOutlineItem {
+  id: string;
+  level: number;
+  text: string;
+  index: number;
+}
+
+export interface SpellIssue {
+  word: string;
+  clean: string;
+  count: number;
+  suggestions: string[];
+}
+
+declare global {
+  interface Window {
+    _torahDict?: Set<string>;
+    mammoth?: {
+      convertToHtml: (
+        input: { arrayBuffer: ArrayBuffer },
+        options?: Record<string, unknown>
+      ) => Promise<{ value: string; messages: Array<{ type: string; message: string }> }>;
+    };
+    ktavElectron?: {
+      isElectron: true;
+      platform: string;
+      appVersion: string;
+      loadWorkspace: () => Promise<PersistedWorkspace | null>;
+      saveWorkspace: (data: PersistedWorkspace) => Promise<void>;
+      loadBackups: () => Promise<BackupSnapshot[]>;
+      saveBackup: (snapshot: BackupSnapshot) => Promise<void>;
+      deleteBackup: (id: string) => Promise<void>;
+      readRecovery: () => Promise<RecoveryJournal | null>;
+      writeRecovery: (journal: RecoveryJournal) => Promise<void>;
+      clearRecovery: () => Promise<void>;
+      openFileDialog: () => Promise<OpenFileResult>;
+      readFileByPath: (filePath: string) => Promise<OpenFileResult>;
+      saveFileDialog: (opts: {
+        defaultName: string;
+        format: 'docx' | 'ktav' | 'html' | 'txt';
+        data: Uint8Array;
+        existingPath?: string | null;
+      }) => Promise<SaveFileResult>;
+      printDocument: () => Promise<void>;
+      newWindow: () => Promise<void>;
+      getSystemTheme: () => Promise<'light' | 'dark'>;
+      onSystemThemeChange: (cb: (theme: 'light' | 'dark') => void) => () => void;
+      onOpenExternalFile: (cb: (filePath: string) => void) => () => void;
+      onAppBeforeClose: (cb: () => Promise<void> | void) => () => void;
+      confirmCloseReady: () => void;
+    };
+  }
+}

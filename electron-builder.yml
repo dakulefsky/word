@@ -1,0 +1,43 @@
+appId: com.ktav.wordprocessor
+productName: Ktav
+copyright: Adapted from Yair Daniel's otzaria-word-plugin with explicit permission
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: src/assets/images/ktav_app_icon_1796585635824.jpg
+  artifactName: Ktav-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ktav (כתב)
+  deleteAppDataOnUninstall: false
+  installerLanguages:
+    - en_US
+    - he_IL
+  language: 1033
+fileAssociations:
+  - ext: ktav
+    name: Ktav Document
+    description: Ktav Hebrew-First Manuscript
+    role: Editor
+  - ext: docx
+    name: Word Document
+    description: OpenXML Word Document
+    role: Editor

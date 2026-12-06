@@ -1,0 +1,929 @@
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, Play, Plus, Trash2, X } from 'lucide-react';
+import type {
+  ArchiveEntry,
+  DocDirection,
+  KtavDocument,
+  KtavMacro,
+  MarginPreset,
+  PageSize,
+  QuickClip,
+  WorkspaceSettings,
+} from '../types/ktav';
+import {
+  AVAILABLE_FONTS,
+  DOCUMENT_TEMPLATES,
+  FONT_SIZES_PT,
+  LINE_HEIGHT_OPTIONS,
+} from '../services/defaults';
+import { KtavHost } from '../services/hostAdapter';
+import { getTorahDictSize, isTorahDictLoaded } from '../services/spellService';
+
+/* ── Shared Modal Frame ── */
+const ModalFrame: React.FC<{
+  title: string;
+  onClose: () => void;
+  widthClass?: string;
+  children: React.ReactNode;
+}> = ({ title, onClose, widthClass = 'max-w-lg', children }) => (
+  <div
+    className="ktav-no-print fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+    onMouseDown={(e) => {
+      if (e.target === e.currentTarget) onClose();
+    }}
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      className={`w-full ${widthClass} bg-surface border border-line rounded-lg shadow-xl overflow-hidden flex flex-col max-h-[85vh]`}
+    >
+      <div className="h-11 px-4 border-b border-line flex items-center justify-between shrink-0">
+        <h3 className="text-[13.5px] font-semibold text-ink">{title}</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-7 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle"
+          aria-label="Close dialog"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="p-4 overflow-y-auto text-[12.5px] text-ink space-y-4">{children}</div>
+    </div>
+  </div>
+);
+
+/* ── Floating Find & Replace Bar ── */
+export const FindReplaceBar: React.FC<{
+  showReplace: boolean;
+  query: string;
+  replacement: string;
+  caseSensitive: boolean;
+  matchCount: number;
+  activeMatch: number;
+  onQueryChange: (q: string) => void;
+  onReplacementChange: (r: string) => void;
+  onToggleCase: () => void;
+  onToggleReplace: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onReplaceOne: () => void;
+  onReplaceAll: () => void;
+  onClose: () => void;
+}> = (p) => (
+  <div className="ktav-no-print fixed top-22 right-6 z-40 w-88 bg-surface border border-line rounded-md shadow-lg p-2.5 space-y-2 text-[12px]">
+    <div className="flex items-center gap-1.5">
+      <input
+        type="text"
+        value={p.query}
+        onChange={(e) => p.onQueryChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (e.shiftKey) p.onPrev();
+            else p.onNext();
+          } else if (e.key === 'Escape') {
+            p.onClose();
+          }
+        }}
+        placeholder="Find in document…"
+        dir="auto"
+        autoFocus
+        className="flex-1 min-w-0 h-7 px-2 bg-surface-subtle border border-line rounded text-ink"
+      />
+      <span className="text-[11px] text-muted tabular-nums whitespace-nowrap px-1">
+        {p.matchCount > 0 ? `${p.activeMatch + 1}/${p.matchCount}` : '0'}
+      </span>
+      <button
+        type="button"
+        onClick={p.onToggleCase}
+        className={`w-6 h-7 rounded text-[11px] font-semibold border ${
+          p.caseSensitive
+            ? 'border-accent bg-accent-soft text-accent'
+            : 'border-transparent text-muted hover:bg-surface-subtle'
+        }`}
+        title="Match case"
+      >
+        Aa
+      </button>
+      <button
+        type="button"
+        onClick={p.onPrev}
+        disabled={p.matchCount === 0}
+        className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-35"
+        title="Previous match (Shift+Enter)"
+      >
+        <ChevronUp className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={p.onNext}
+        disabled={p.matchCount === 0}
+        className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-35"
+        title="Next match (Enter)"
+      >
+        <ChevronDown className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={p.onClose}
+        className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle"
+        title="Close (Esc)"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+
+    {p.showReplace ? (
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={p.replacement}
+          onChange={(e) => p.onReplacementChange(e.target.value)}
+          placeholder="Replace with…"
+          dir="auto"
+          className="flex-1 min-w-0 h-7 px-2 bg-surface-subtle border border-line rounded text-ink"
+        />
+        <button
+          type="button"
+          onClick={p.onReplaceOne}
+          disabled={p.matchCount === 0}
+          className="px-2 h-7 rounded border border-line text-ink hover:bg-surface-subtle disabled:opacity-35 whitespace-nowrap"
+        >
+          Replace
+        </button>
+        <button
+          type="button"
+          onClick={p.onReplaceAll}
+          disabled={p.matchCount === 0}
+          className="px-2 h-7 rounded bg-accent hover:bg-accent-hover text-white disabled:opacity-35 whitespace-nowrap"
+        >
+          All
+        </button>
+      </div>
+    ) : (
+      <button
+        type="button"
+        onClick={p.onToggleReplace}
+        className="text-[11px] text-accent hover:underline"
+      >
+        Show Replace
+      </button>
+    )}
+  </div>
+);
+
+/* ── Templates Modal ── */
+export const TemplatesDialog: React.FC<{
+  onSelect: (title: string, html: string, direction: DocDirection) => void;
+  onClose: () => void;
+}> = ({ onSelect, onClose }) => (
+  <ModalFrame title="New Document from Template" onClose={onClose} widthClass="max-w-xl">
+    <p className="text-muted text-[12px]">
+      Select a scholarly Hebrew or bilingual template to open in a new tab.
+    </p>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {DOCUMENT_TEMPLATES.map((tpl) => (
+        <button
+          key={tpl.id}
+          type="button"
+          onClick={() => {
+            onSelect(tpl.hebrewName, tpl.buildHtml(), tpl.direction);
+            onClose();
+          }}
+          className="text-left p-3 rounded border border-line bg-surface-subtle hover:border-accent transition-colors space-y-1"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-ink">{tpl.name}</span>
+            <span dir="rtl" className="text-[12px] text-accent font-medium">
+              {tpl.hebrewName}
+            </span>
+          </div>
+          <p className="text-[11.5px] text-muted leading-relaxed">{tpl.description}</p>
+        </button>
+      ))}
+    </div>
+  </ModalFrame>
+);
+
+/* ── Insert Table Modal ── */
+export const TableDialog: React.FC<{
+  defaultDir: DocDirection;
+  onInsert: (rows: number, cols: number, headerRow: boolean, dir: DocDirection) => void;
+  onClose: () => void;
+}> = ({ defaultDir, onInsert, onClose }) => {
+  const [rows, setRows] = useState(3);
+  const [cols, setCols] = useState(3);
+  const [headerRow, setHeaderRow] = useState(true);
+  const [dir, setDir] = useState<DocDirection>(defaultDir);
+
+  return (
+    <ModalFrame title="Insert Table" onClose={onClose} widthClass="max-w-sm">
+      <div className="grid grid-cols-2 gap-3">
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Rows</span>
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={rows}
+            onChange={(e) => setRows(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded tabular-nums"
+          />
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Columns</span>
+          <input
+            type="number"
+            min={1}
+            max={12}
+            value={cols}
+            onChange={(e) => setCols(Math.max(1, Math.min(12, Number(e.target.value) || 1)))}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded tabular-nums"
+          />
+        </label>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={headerRow}
+            onChange={(e) => setHeaderRow(e.target.checked)}
+          />
+          <span>Include header row</span>
+        </label>
+        <select
+          value={dir}
+          onChange={(e) => setDir(e.target.value as DocDirection)}
+          className="h-8 px-2 bg-surface-subtle border border-line rounded text-[12px]"
+        >
+          <option value="rtl">RTL (Hebrew)</option>
+          <option value="ltr">LTR (English)</option>
+        </select>
+      </div>
+      <div className="flex justify-end gap-2 pt-2 border-t border-line">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onInsert(rows, cols, headerRow, dir);
+            onClose();
+          }}
+          className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium"
+        >
+          Insert Table
+        </button>
+      </div>
+    </ModalFrame>
+  );
+};
+
+/* ── Insert Link / Cross-Document Reference Modal ── */
+export const LinkDialog: React.FC<{
+  openDocs: KtavDocument[];
+  onInsertUrl: (url: string, label: string) => void;
+  onInsertDocRef: (docId: string, label: string) => void;
+  onClose: () => void;
+}> = ({ openDocs, onInsertUrl, onInsertDocRef, onClose }) => {
+  const [mode, setMode] = useState<'url' | 'doc'>('doc');
+  const [url, setUrl] = useState('https://');
+  const [label, setLabel] = useState('');
+  const [targetDocId, setTargetDocId] = useState(openDocs[0]?.id || '');
+
+  return (
+    <ModalFrame title="Insert Link or Cross-Reference" onClose={onClose} widthClass="max-w-md">
+      <div className="flex gap-1 p-1 bg-surface-subtle rounded border border-line">
+        <button
+          type="button"
+          onClick={() => setMode('doc')}
+          className={`flex-1 py-1 text-[12px] rounded ${
+            mode === 'doc' ? 'bg-surface text-ink font-medium shadow-xs' : 'text-muted'
+          }`}
+        >
+          Local Document Reference
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('url')}
+          className={`flex-1 py-1 text-[12px] rounded ${
+            mode === 'url' ? 'bg-surface text-ink font-medium shadow-xs' : 'text-muted'
+          }`}
+        >
+          External URL
+        </button>
+      </div>
+
+      {mode === 'doc' ? (
+        <label className="space-y-1 block">
+          <span className="text-[11.5px] text-muted block">Target Open Document</span>
+          <select
+            value={targetDocId}
+            onChange={(e) => setTargetDocId(e.target.value)}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          >
+            {openDocs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label className="space-y-1 block">
+          <span className="text-[11.5px] text-muted block">URL</span>
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://example.org"
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          />
+        </label>
+      )}
+
+      <label className="space-y-1 block">
+        <span className="text-[11.5px] text-muted block">Display Text (optional)</span>
+        <input
+          type="text"
+          value={label}
+          dir="auto"
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="Uses selected text or target title…"
+          className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+        />
+      </label>
+
+      <div className="flex justify-end gap-2 pt-2 border-t border-line">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (mode === 'doc' && targetDocId) {
+              const target = openDocs.find((d) => d.id === targetDocId);
+              onInsertDocRef(targetDocId, label.trim() || target?.title || 'Reference');
+            } else if (url.trim() && /^https?:\/\//i.test(url.trim())) {
+              onInsertUrl(url.trim(), label.trim() || url.trim());
+            }
+            onClose();
+          }}
+          className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium"
+        >
+          Insert
+        </button>
+      </div>
+    </ModalFrame>
+  );
+};
+
+/* ── Page Setup, Paragraph & Defaults Modal ── */
+export const PageSetupDialog: React.FC<{
+  doc: KtavDocument;
+  settings: WorkspaceSettings;
+  onApply: (
+    docPatch: Partial<Pick<KtavDocument, 'pageSize' | 'margins' | 'pageBorder' | 'direction'>>,
+    settingsPatch: Partial<WorkspaceSettings>
+  ) => void;
+  onClose: () => void;
+}> = ({ doc, settings, onApply, onClose }) => {
+  const [pageSize, setPageSize] = useState<PageSize>(doc.pageSize);
+  const [margins, setMargins] = useState<MarginPreset>(doc.margins);
+  const [pageBorder, setPageBorder] = useState(doc.pageBorder);
+  const [direction, setDirection] = useState<DocDirection>(doc.direction);
+  const [defaultFont, setDefaultFont] = useState(settings.defaultFont);
+  const [defaultFontSizePt, setDefaultFontSizePt] = useState(settings.defaultFontSizePt);
+  const [defaultLineHeight, setDefaultLineHeight] = useState(settings.defaultLineHeight);
+  const [authorName, setAuthorName] = useState(settings.authorName);
+
+  return (
+    <ModalFrame title="Page Setup & Editor Defaults" onClose={onClose} widthClass="max-w-md">
+      <div className="grid grid-cols-2 gap-3">
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Page Size</span>
+          <select
+            value={pageSize}
+            onChange={(e) => setPageSize(e.target.value as PageSize)}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          >
+            <option value="A4">A4 (210 × 297 mm)</option>
+            <option value="Letter">US Letter (8.5 × 11 in)</option>
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Margins</span>
+          <select
+            value={margins}
+            onChange={(e) => setMargins(e.target.value as MarginPreset)}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          >
+            <option value="normal">Normal (20 mm)</option>
+            <option value="narrow">Narrow (12.7 mm)</option>
+            <option value="wide">Wide (31.7 mm)</option>
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Document Direction</span>
+          <select
+            value={direction}
+            onChange={(e) => setDirection(e.target.value as DocDirection)}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          >
+            <option value="rtl">Right-to-Left (Hebrew)</option>
+            <option value="ltr">Left-to-Right (English)</option>
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Default Line Spacing</span>
+          <select
+            value={defaultLineHeight}
+            onChange={(e) => setDefaultLineHeight(Number(e.target.value))}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          >
+            {LINE_HEIGHT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label className="inline-flex items-center gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={pageBorder}
+          onChange={(e) => setPageBorder(e.target.checked)}
+        />
+        <span>Draw subtle frame border around page</span>
+      </label>
+
+      <div className="pt-3 border-t border-line grid grid-cols-2 gap-3">
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Default Font</span>
+          <select
+            value={defaultFont}
+            onChange={(e) => setDefaultFont(e.target.value)}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+          >
+            {AVAILABLE_FONTS.map((f) => (
+              <option key={f.label} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11.5px] text-muted block">Default Size (pt)</span>
+          <select
+            value={defaultFontSizePt}
+            onChange={(e) => setDefaultFontSizePt(Number(e.target.value))}
+            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded tabular-nums"
+          >
+            {FONT_SIZES_PT.map((s) => (
+              <option key={s} value={s}>
+                {s} pt
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label className="space-y-1 block">
+        <span className="text-[11.5px] text-muted block">Author Name (for comments)</span>
+        <input
+          type="text"
+          value={authorName}
+          dir="auto"
+          onChange={(e) => setAuthorName(e.target.value)}
+          className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+        />
+      </label>
+
+      <div className="flex justify-end gap-2 pt-2 border-t border-line">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onApply(
+              { pageSize, margins, pageBorder, direction },
+              { defaultFont, defaultFontSizePt, defaultLineHeight, authorName: authorName.trim() || 'Author' }
+            );
+            onClose();
+          }}
+          className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium"
+        >
+          Apply
+        </button>
+      </div>
+    </ModalFrame>
+  );
+};
+
+/* ── Macros & Keyboard Shortcuts Modal ── */
+export const MacrosDialog: React.FC<{
+  macros: KtavMacro[];
+  keybindings: Record<string, string>;
+  isRecording: boolean;
+  onToggleRecord: () => void;
+  onRunMacro: (macro: KtavMacro) => void;
+  onDeleteMacro: (id: string) => void;
+  onAddTextMacro: (name: string, lines: string) => void;
+  onClose: () => void;
+}> = (p) => {
+  const [tab, setTab] = useState<'macros' | 'shortcuts'>('macros');
+  const [name, setName] = useState('');
+  const [script, setScript] = useState('');
+
+  return (
+    <ModalFrame title="Macros & Keyboard Shortcuts" onClose={p.onClose} widthClass="max-w-lg">
+      <div className="flex gap-1 p-1 bg-surface-subtle rounded border border-line">
+        <button
+          type="button"
+          onClick={() => setTab('macros')}
+          className={`flex-1 py-1 text-[12px] rounded ${
+            tab === 'macros' ? 'bg-surface text-ink font-medium shadow-xs' : 'text-muted'
+          }`}
+        >
+          Macros ({p.macros.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('shortcuts')}
+          className={`flex-1 py-1 text-[12px] rounded ${
+            tab === 'shortcuts' ? 'bg-surface text-ink font-medium shadow-xs' : 'text-muted'
+          }`}
+        >
+          Keyboard Shortcuts
+        </button>
+      </div>
+
+      {tab === 'macros' ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] text-muted">
+              Record live editing steps or define a reusable script.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                p.onToggleRecord();
+                p.onClose();
+              }}
+              className={`px-3 h-7 rounded text-[11.5px] font-medium whitespace-nowrap ${
+                p.isRecording
+                  ? 'bg-danger text-white'
+                  : 'border border-line text-ink hover:bg-surface-subtle'
+              }`}
+            >
+              {p.isRecording ? 'Stop Recording' : 'Start Recording'}
+            </button>
+          </div>
+
+          <div className="space-y-1.5 max-h-44 overflow-y-auto">
+            {p.macros.map((m) => (
+              <div
+                key={m.id}
+                className="px-3 py-2 rounded border border-line bg-surface-subtle flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-ink truncate">{m.name}</div>
+                  <div className="text-[11px] text-muted tabular-nums">
+                    {m.actions.length} steps
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      p.onRunMacro(m);
+                      p.onClose();
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px]"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>Run</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => p.onDeleteMacro(m.id)}
+                    className="p-1.5 rounded text-muted hover:text-danger"
+                    title="Delete macro"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim() || !script.trim()) return;
+              p.onAddTextMacro(name.trim(), script);
+              setName('');
+              setScript('');
+            }}
+            className="pt-3 border-t border-line space-y-2"
+          >
+            <div className="text-[12px] font-medium text-ink">Create Scripted Macro</div>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Macro name…"
+              className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+            />
+            <textarea
+              value={script}
+              onChange={(e) => setScript(e.target.value)}
+              rows={3}
+              placeholder={'One step per line:\nhebrew_date\nseparator\ntext: שאלה:\nh2: תשובה:'}
+              className="w-full p-2 bg-surface-subtle border border-line rounded font-mono text-[11.5px]"
+            />
+            <button
+              type="submit"
+              className="px-3 h-7 rounded border border-line text-ink hover:bg-surface-subtle text-[11.5px]"
+            >
+              Save Macro
+            </button>
+          </form>
+        </div>
+      ) : (
+        <div className="divide-y divide-line border border-line rounded max-h-72 overflow-y-auto">
+          {Object.entries(p.keybindings).map(([action, chord]) => (
+            <div key={action} className="px-3 py-1.5 flex items-center justify-between text-[12px]">
+              <span className="capitalize text-ink">
+                {action.replace(/([A-Z])/g, ' $1').trim()}
+              </span>
+              <kbd className="font-mono text-[11px] text-muted tabular-nums">{chord}</kbd>
+            </div>
+          ))}
+        </div>
+      )}
+    </ModalFrame>
+  );
+};
+
+/* ── Quick Clips Modal ── */
+export const ClipsDialog: React.FC<{
+  clips: QuickClip[];
+  onInsert: (text: string) => void;
+  onAdd: (label: string, content: string) => void;
+  onDelete: (id: string) => void;
+  onClose: () => void;
+}> = ({ clips, onInsert, onAdd, onDelete, onClose }) => {
+  const [label, setLabel] = useState('');
+  const [content, setContent] = useState('');
+
+  return (
+    <ModalFrame title="Quick Clips & Torah Phrases" onClose={onClose} widthClass="max-w-md">
+      <div className="divide-y divide-line border border-line rounded max-h-56 overflow-y-auto">
+        {clips.map((c) => (
+          <div key={c.id} className="px-3 py-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onInsert(c.content);
+                onClose();
+              }}
+              className="flex-1 text-left flex items-center justify-between gap-2 hover:text-accent"
+            >
+              <span className="text-[11.5px] text-muted">{c.label}</span>
+              <span dir="rtl" className="font-medium text-ink">
+                {c.content}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(c.id)}
+              className="p-1 text-muted hover:text-danger"
+              title="Delete clip"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!content.trim()) return;
+          onAdd(label.trim() || content.trim().slice(0, 12), content.trim());
+          setLabel('');
+          setContent('');
+        }}
+        className="flex gap-2 pt-2 border-t border-line"
+      >
+        <input
+          type="text"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="Label…"
+          className="w-24 h-8 px-2 bg-surface-subtle border border-line rounded"
+        />
+        <input
+          type="text"
+          value={content}
+          dir="rtl"
+          onChange={(e) => setContent(e.target.value)}
+          placeholder="טקסט להוספה…"
+          className="flex-1 min-w-0 h-8 px-2 bg-surface-subtle border border-line rounded"
+        />
+        <button
+          type="submit"
+          className="px-2.5 h-8 rounded bg-accent hover:bg-accent-hover text-white"
+          title="Add clip"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+      </form>
+    </ModalFrame>
+  );
+};
+
+/* ── Book Compiler Modal (preserved upstream Book Editor capability) ── */
+export const BookCompilerDialog: React.FC<{
+  openDocs: KtavDocument[];
+  archive: ArchiveEntry[];
+  onCompile: (title: string, html: string) => void;
+  onClose: () => void;
+}> = ({ openDocs, archive, onCompile, onClose }) => {
+  const sources = [
+    ...openDocs.map((d) => ({ id: d.id, title: d.title, html: d.contentHtml, kind: 'Open Tab' })),
+    ...archive.map((a) => ({ id: a.id, title: a.title, html: a.contentHtml, kind: 'Archive' })),
+  ];
+  const [selected, setSelected] = useState<string[]>(openDocs.map((d) => d.id));
+  const [bookTitle, setBookTitle] = useState('ספר חידושי תורה');
+  const [insertBreaks, setInsertBreaks] = useState(true);
+
+  const toggle = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  return (
+    <ModalFrame title="Book Compiler (Merge Chapters)" onClose={onClose} widthClass="max-w-md">
+      <p className="text-[12px] text-muted">
+        Combine multiple open tabs and archived drafts into a single compiled manuscript ready for DOCX export or printing.
+      </p>
+      <label className="space-y-1 block">
+        <span className="text-[11.5px] text-muted block">Book Title</span>
+        <input
+          type="text"
+          value={bookTitle}
+          dir="auto"
+          onChange={(e) => setBookTitle(e.target.value)}
+          className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
+        />
+      </label>
+      <div className="max-h-48 overflow-y-auto divide-y divide-line border border-line rounded">
+        {sources.map((s) => (
+          <label
+            key={s.id}
+            className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-surface-subtle"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <input
+                type="checkbox"
+                checked={selected.includes(s.id)}
+                onChange={() => toggle(s.id)}
+              />
+              <span dir="auto" className="truncate text-ink">
+                {s.title}
+              </span>
+            </span>
+            <span className="text-[11px] text-muted shrink-0">{s.kind}</span>
+          </label>
+        ))}
+      </div>
+      <label className="inline-flex items-center gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={insertBreaks}
+          onChange={(e) => setInsertBreaks(e.target.checked)}
+        />
+        <span>Insert page break between chapters</span>
+      </label>
+      <div className="flex justify-end gap-2 pt-2 border-t border-line">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={selected.length === 0}
+          onClick={() => {
+            const parts = sources
+              .filter((s) => selected.includes(s.id))
+              .map((s) => `<h1 dir="rtl">${s.title.replace(/</g, '&lt;')}</h1>${s.html}`);
+            const sep = insertBreaks ? '<hr class="ktav-page-break"/>' : '<hr/>';
+            onCompile(bookTitle.trim() || 'Compiled Book', parts.join(sep));
+            onClose();
+          }}
+          className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium disabled:opacity-40"
+        >
+          Compile Book
+        </button>
+      </div>
+    </ModalFrame>
+  );
+};
+
+/* ── About Modal ── */
+export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+  <ModalFrame title="About Ktav (כתב)" onClose={onClose} widthClass="max-w-md">
+    <div className="flex items-center gap-3.5">
+      <img
+        src="/src/assets/images/ktav_app_icon_1796585635824.jpg"
+        alt="Ktav application icon"
+        referrerPolicy="no-referrer"
+        className="w-12 h-12 rounded-lg object-cover border border-line shrink-0"
+      />
+      <div>
+        <div className="text-base font-semibold text-ink">Ktav (כתב)</div>
+        <div className="text-[12px] text-muted">{KtavHost.getRuntimeLabel()}</div>
+      </div>
+    </div>
+    <p className="text-[12px] text-muted leading-relaxed">
+      Standalone, offline-first Hebrew and bilingual word processor engineered for Torah scholarship and long-form writing. Runs completely independently with zero external cloud or plugin dependencies.
+    </p>
+    <div className="p-3 rounded border border-line bg-surface-subtle space-y-1.5 text-[11.5px]">
+      <div className="font-medium text-ink">Attribution & Upstream Heritage</div>
+      <p className="text-muted leading-relaxed">
+        Adapted with explicit permission from <span className="text-ink">otzaria-word-plugin</span> (v1.3.6) by <span className="text-ink">Yair Daniel</span>. All Otzaria SDK hooks have been removed and replaced with native local storage, backups, crash recovery, and offline cross-document search.
+      </p>
+    </div>
+    <div className="space-y-1 text-[11.5px] text-muted">
+      <div className="font-medium text-ink">Bundled Offline Components</div>
+      <div>· JSZip v3.10.1 (MIT / GPLv3) — OpenXML .docx packaging</div>
+      <div>· Mammoth.js (BSD-2-Clause) — .docx document import</div>
+      <div>
+        · Hebrew Torah Dictionary —{' '}
+        <span className="tabular-nums">
+          {isTorahDictLoaded() ? `${getTorahDictSize().toLocaleString()} entries loaded` : 'loading'}
+        </span>
+      </div>
+      <div>· Fonts: Frank Ruhl Libre, Heebo, Plus Jakarta Sans, Selawik (SIL OFL / MIT)</div>
+    </div>
+  </ModalFrame>
+);
+
+/* ── Confirm Close Unsaved Tab Modal ── */
+export const ConfirmCloseDialog: React.FC<{
+  docTitle: string;
+  onExportAndClose: () => void;
+  onDiscardAndClose: () => void;
+  onCancel: () => void;
+}> = ({ docTitle, onExportAndClose, onDiscardAndClose, onCancel }) => (
+  <ModalFrame title="Close Unsaved Document?" onClose={onCancel} widthClass="max-w-sm">
+    <p className="text-[12.5px] text-muted leading-relaxed">
+      <strong dir="auto" className="text-ink">
+        {docTitle}
+      </strong>{' '}
+      has changes that have not been exported to disk yet.
+    </p>
+    <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
+      <button
+        type="button"
+        onClick={onCancel}
+        className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        onClick={onDiscardAndClose}
+        className="px-3 h-8 rounded border border-line text-danger hover:bg-danger-soft"
+      >
+        Close Tab
+      </button>
+      <button
+        type="button"
+        onClick={onExportAndClose}
+        className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium"
+      >
+        Export DOCX
+      </button>
+    </div>
+  </ModalFrame>
+);
