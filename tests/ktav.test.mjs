@@ -300,7 +300,7 @@ test('Windows release workflow uses the Bun lockfile and verifies separate insta
   assert.match(workflow, /branches:\s*\n\s*- main/);
   assert.match(workflow, /Generate Windows application icon/);
   // This workflow uploads artifacts; electron-builder must not try to publish a GitHub release.
-  assert.match(workflow, /electron-builder --config electron-builder\\.yml --win --publish never/);
+  assert.match(workflow, /electron-builder --config electron-builder\.yml --win --publish never/);
   assert.match(workflow, /Ktav-Setup-\*\.exe/);
   assert.match(workflow, /Ktav-Portable-\*\.exe/);
 
