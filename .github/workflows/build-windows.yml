@@ -2,9 +2,14 @@ name: Build Windows Installer (Ktav)
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-windows:
@@ -13,29 +18,88 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: '22'
-          cache: 'npm'
+          bun-version: latest
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install locked application dependencies
+        run: bun install --frozen-lockfile
 
-      - name: Install Electron packaging tools
-        run: npm install --no-save electron@^34.0.0 electron-builder@^25.1.8
+      # Packaging tools are installed only on the CI runner, not added to the app.
+      - name: Install Windows packaging tools
+        run: npm install --no-save --no-package-lock electron@34.5.8 electron-builder@25.1.8
+
+      - name: Generate Windows application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          $source = [System.Drawing.Image]::FromFile("src/assets/images/ktav_app_icon_1796585635824.jpg")
+          $bitmap = New-Object System.Drawing.Bitmap(256, 256)
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+          $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+          $scale = [Math]::Max(256.0 / $source.Width, 256.0 / $source.Height)
+          $width = [int][Math]::Ceiling($source.Width * $scale)
+          $height = [int][Math]::Ceiling($source.Height * $scale)
+          $x = [int][Math]::Floor((256 - $width) / 2)
+          $y = [int][Math]::Floor((256 - $height) / 2)
+          $graphics.DrawImage($source, $x, $y, $width, $height)
+          $png = New-Object System.IO.MemoryStream
+          $bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+          $pngBytes = $png.ToArray()
+          $ico = New-Object System.IO.MemoryStream
+          $writer = New-Object System.IO.BinaryWriter($ico)
+          $writer.Write([UInt16]0)
+          $writer.Write([UInt16]1)
+          $writer.Write([UInt16]1)
+          $writer.Write([byte]0)
+          $writer.Write([byte]0)
+          $writer.Write([byte]0)
+          $writer.Write([byte]0)
+          $writer.Write([UInt16]1)
+          $writer.Write([UInt16]32)
+          $writer.Write([UInt32]$pngBytes.Length)
+          $writer.Write([UInt32]22)
+          $writer.Write($pngBytes)
+          [System.IO.File]::WriteAllBytes("build/icon.ico", $ico.ToArray())
+          $writer.Dispose()
+          $ico.Dispose()
+          $png.Dispose()
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          $source.Dispose()
+          if ((Get-Item "build/icon.ico").Length -lt 1000) { throw "Generated icon is unexpectedly small." }
 
       - name: Run automated tests
-        run: node --test tests/ktav.test.mjs
+        run: bun run test
+
+      - name: TypeScript check
+        run: bun run lint
+
+      - name: Check Electron syntax
+        run: |
+          node --check electron/main.cjs
+          node --check electron/preload.cjs
 
       - name: Build renderer bundle
-        run: npm run build
+        run: bun run build
 
-      - name: Package Windows NSIS installer & portable executable
+      - name: Package Windows installer and portable executable
         run: npx electron-builder --config electron-builder.yml --win
+
+      - name: Verify both Windows executables exist
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter "Ktav-Setup-*.exe"
+          $portable = Get-ChildItem release -Filter "Ktav-Portable-*.exe"
+          if (-not $installer) { throw "NSIS installer was not generated." }
+          if (-not $portable) { throw "Portable executable was not generated." }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ktav-windows-installer
+          name: ktav-windows-${{ github.run_number }}
           path: release/*.exe
+          if-no-files-found: error
