@@ -170,6 +170,8 @@ export default function App() {
   const [findQuery, setFindQuery] = useState('');
   const [findReplace, setFindReplace] = useState('');
   const [findCase, setFindCase] = useState(false);
+  const [findRegex, setFindRegex] = useState(false);
+  const [findError, setFindError] = useState<string | null>(null);
   const [findMatches, setFindMatches] = useState<number>(0);
   const [findActiveIdx, setFindActiveIdx] = useState<number>(0);
 
@@ -1351,8 +1353,16 @@ export default function App() {
       return;
     }
 
-    const flags = findCase ? 'g' : 'gi';
-    const re = new RegExp(escapeRegExp(findQuery), flags);
+    let re: RegExp;
+    try {
+      re = new RegExp(findRegex ? findQuery : escapeRegExp(findQuery), findCase ? 'gu' : 'giu');
+      setFindError(null);
+    } catch (error) {
+      setFindError(error instanceof Error ? error.message : 'Invalid regular expression.');
+      setFindMatches(0);
+      setFindActiveIdx(0);
+      return;
+    }
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];
     let n: Node | null;
@@ -1370,6 +1380,10 @@ export default function App() {
       let last = 0;
       let m: RegExpExecArray | null;
       while ((m = re.exec(txt)) !== null) {
+        if (m[0].length === 0) {
+          re.lastIndex += 1;
+          continue;
+        }
         if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
         const mk = document.createElement('mark');
         mk.className = 'ktav-find-hl';
@@ -1389,7 +1403,7 @@ export default function App() {
       first.classList.add('ktav-find-hl-active');
       first.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [findOpen, findQuery, findCase, activeDoc.id]);
+  }, [findOpen, findQuery, findCase, findRegex, activeDoc.id]);
 
   const jumpToFindMatch = useCallback((nextIdx: number) => {
     const el = editorRef.current;
@@ -2280,11 +2294,14 @@ export default function App() {
           query={findQuery}
           replacement={findReplace}
           caseSensitive={findCase}
+          regexMode={findRegex}
+          error={findError}
           matchCount={findMatches}
           activeMatch={findActiveIdx}
           onQueryChange={setFindQuery}
           onReplacementChange={setFindReplace}
           onToggleCase={() => setFindCase((c) => !c)}
+          onToggleRegex={() => setFindRegex((r) => !r)}
           onToggleReplace={() => setFindShowReplace((r) => !r)}
           onPrev={() => jumpToFindMatch(findActiveIdx - 1)}
           onNext={() => jumpToFindMatch(findActiveIdx + 1)}
@@ -2293,7 +2310,11 @@ export default function App() {
             if (!el || activeDoc.protected) return;
             const active = el.querySelector('mark.ktav-find-hl-active');
             if (!active) return;
-            active.replaceWith(document.createTextNode(findReplace));
+            const matchText = active.textContent || '';
+            const replacement = findRegex
+              ? matchText.replace(new RegExp(findQuery, findCase ? 'u' : 'iu'), findReplace)
+              : findReplace;
+            active.replaceWith(document.createTextNode(replacement));
             commitEditorChange(true);
             const remaining = el.querySelectorAll('mark.ktav-find-hl').length;
             setFindMatches(remaining);
@@ -2303,7 +2324,13 @@ export default function App() {
             const el = editorRef.current;
             if (!el || activeDoc.protected) return;
             const marks = Array.from(el.querySelectorAll('mark.ktav-find-hl'));
-            marks.forEach((m) => m.replaceWith(document.createTextNode(findReplace)));
+            marks.forEach((m) => {
+              const matchText = m.textContent || '';
+              const replacement = findRegex
+                ? matchText.replace(new RegExp(findQuery, findCase ? 'u' : 'iu'), findReplace)
+                : findReplace;
+              m.replaceWith(document.createTextNode(replacement));
+            });
             el.normalize();
             commitEditorChange(true);
             setFindMatches(0);
