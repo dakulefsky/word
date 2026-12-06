@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "com.dakulefsky.ktav-bridge",
+  "name": "Ktav Bridge",
+  "version": "0.1.0",
+  "description": "Connect Otzaria selections and seforim with the Ktav Torah word processor.",
+  "author": "Ktav",
+  "homepage": "https://github.com/dakulefsky/word",
+  "entrypoint": "index.html",
+  "icon": "icon.png",
+  "minAppVersion": "0.9.98.1",
+  "sdkVersion": "1.x",
+  "permissions": [
+    "app.info.read",
+    "library.books.read",
+    "reader.open",
+    "reader.context_menu",
+    "network.localhost",
+    "plugin.storage.read",
+    "plugin.storage.write",
+    "ui.feedback"
+  ],
+  "network": {
+    "enabled": true,
+    "allowlist": []
+  },
+  "contributes": {
+    "toolTab": {
+      "title": "Ktav Bridge",
+      "order": 180,
+      "defaultPinned": true,
+      "iconName": "document_24_regular"
+    },
+    "publishedDataTypes": []
+  }
+}
