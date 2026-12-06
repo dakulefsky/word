@@ -308,7 +308,7 @@ if (!gotLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     // Offline-first Content Security Policy — blocks remote scripts & requests
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({
