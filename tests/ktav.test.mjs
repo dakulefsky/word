@@ -304,7 +304,7 @@ test('Windows release workflow uses the Bun lockfile and verifies separate insta
   assert.match(workflow, /Ktav-Setup-\*\.exe/);
   assert.match(workflow, /Ktav-Portable-\*\.exe/);
   assert.match(workflow, /Package Otzaria companion plugin/);
-  assert.match(workflow, /release\\/\\*\\.otzplugin/);
+  assert.match(workflow, /release\/\*\.otzplugin/);
 
   assert.match(builder, /icon: build\/icon\.ico/);
   assert.match(builder, /Ktav-Setup-\$\{version\}/);
