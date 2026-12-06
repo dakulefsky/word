@@ -548,6 +548,19 @@ ipcMain.handle('ktav:newWindow', async () => {
   createWindow();
 });
 
+ipcMain.handle('ktav:openOtzariaReference', async (_event, reference) => {
+  if (typeof reference !== 'string' || !reference.trim() || reference.length > 500) {
+    throw new Error('Invalid Otzaria reference');
+  }
+  const url = `otzaria://open/detection?q=${encodeURIComponent(reference.trim())}`;
+  try {
+    await shell.openExternal(url);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
 ipcMain.handle('ktav:getSystemTheme', () =>
   nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
 );
