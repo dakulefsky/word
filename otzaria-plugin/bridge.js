@@ -28,15 +28,15 @@ async function readStream(stream) {
   return data;
 }
 
-async function localRequest(path, payload, token) {
+async function localRequest(path, payload, token, method = 'POST') {
   return readStream(Otzaria.call('network.fetchStream', {
     url: API + path,
-    method: 'POST',
+    method,
     headers: {
-      'Content-Type': 'application/json',
+      ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    body: JSON.stringify(payload),
+    ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
     timeoutMs: 12000
   }));
 }
@@ -121,7 +121,7 @@ async function boot() {
     $('connection').textContent = savedToken ? 'מחובר לכתב' : 'לא מחובר';
     if (savedToken) {
       try {
-        await localRequest('/health', {}, null);
+        await localRequest('/health', {}, null, 'GET');
       } catch {
         $('connection').textContent = 'כתב אינו פועל';
       }
