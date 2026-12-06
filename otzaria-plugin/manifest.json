@@ -7,7 +7,6 @@
   "author": "Ktav",
   "homepage": "https://github.com/dakulefsky/word",
   "entrypoint": "index.html",
-  "icon": "icon.png",
   "minAppVersion": "0.9.98.1",
   "sdkVersion": "1.x",
   "permissions": [
