@@ -4,6 +4,8 @@ const { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } = req
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
 
 const ALLOWED_EXTENSIONS = new Set(['docx', 'ktav', 'html', 'htm', 'txt']);
 const MAX_BACKUPS = 40;
@@ -15,6 +17,137 @@ const readyWindows = new WeakSet();
 const registeredWindows = new WeakSet();
 const pendingOpenFiles = new WeakMap();
 let startupOpenFiles = [];
+
+const OTZARIA_BRIDGE_PORT = 43127;
+const OTZARIA_BRIDGE_MAX_BODY = 128 * 1024;
+let otzariaBridgeServer = null;
+let otzariaBridgeToken = null;
+let otzariaBridgePin = null;
+let otzariaPairAttempts = [];
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+}
+
+async function readJsonBody(req, maxBytes = OTZARIA_BRIDGE_MAX_BODY) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('Request body too large');
+    chunks.push(chunk);
+  }
+  if (!size) return {};
+  const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid JSON payload');
+  return value;
+}
+
+function createOtzariaPairingPin() {
+  otzariaBridgePin = String(crypto.randomInt(100000, 1000000));
+  otzariaPairAttempts = [];
+}
+
+async function loadOtzariaBridgeToken() {
+  try {
+    const config = JSON.parse(await fsp.readFile(path.join(getDataDir(), 'otzaria-bridge.json'), 'utf8'));
+    otzariaBridgeToken = typeof config.token === 'string' && /^[a-f0-9]{64}$/.test(config.token)
+      ? config.token
+      : null;
+  } catch {
+    otzariaBridgeToken = null;
+  }
+  if (!otzariaBridgeToken) createOtzariaPairingPin();
+}
+
+async function persistOtzariaBridgeToken() {
+  const file = path.join(getDataDir(), 'otzaria-bridge.json');
+  if (otzariaBridgeToken) {
+    await atomicWriteFile(file, JSON.stringify({ version: 1, token: otzariaBridgeToken }));
+  } else {
+    await fsp.unlink(file).catch(() => {});
+  }
+}
+
+async function handleOtzariaBridgeRequest(req, res) {
+  const host = String(req.headers.host || '').toLowerCase();
+  if (!['127.0.0.1:43127', 'localhost:43127'].includes(host)) {
+    return sendJson(res, 403, { error: 'Invalid host' });
+  }
+  const url = new URL(req.url || '/', `http://${host}`);
+  if (url.pathname === '/health' && (req.method === 'GET' || req.method === 'POST')) {
+    return sendJson(res, 200, { app: 'Ktav', version: require('../package.json').version, ready: true });
+  }
+  if (url.pathname === '/pair' && req.method === 'POST') {
+    const now = Date.now();
+    otzariaPairAttempts = otzariaPairAttempts.filter((at) => now - at < 60_000);
+    if (otzariaPairAttempts.length >= 8) return sendJson(res, 429, { error: 'Too many pairing attempts. Try again in one minute.' });
+    otzariaPairAttempts.push(now);
+    let payload;
+    try { payload = await readJsonBody(req, 4096); } catch { return sendJson(res, 400, { error: 'Invalid pairing request' }); }
+    const supplied = typeof payload.code === 'string' ? Buffer.from(payload.code) : Buffer.alloc(0);
+    const expected = Buffer.from(otzariaBridgePin || '');
+    if (!otzariaBridgePin || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+      return sendJson(res, 401, { error: 'Incorrect or expired pairing code' });
+    }
+    otzariaBridgeToken = crypto.randomBytes(32).toString('hex');
+    otzariaBridgePin = null;
+    await persistOtzariaBridgeToken();
+    return sendJson(res, 200, { token: otzariaBridgeToken, paired: true });
+  }
+  if (url.pathname === '/v1/selection' && req.method === 'POST') {
+    const auth = String(req.headers.authorization || '');
+    const supplied = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    const a = Buffer.from(supplied);
+    const b = Buffer.from(otzariaBridgeToken || '');
+    if (!otzariaBridgeToken || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return sendJson(res, 401, { error: 'Unauthorized' });
+    }
+    let payload;
+    try { payload = await readJsonBody(req); } catch (error) {
+      return sendJson(res, 400, { error: error.message === 'Request body too large' ? error.message : 'Invalid JSON payload' });
+    }
+    const text = typeof payload.text === 'string' ? payload.text : '';
+    if (!text.trim() || text.length > 50_000) return sendJson(res, 400, { error: 'Selection must contain 1–50000 characters' });
+    const imported = {
+      text,
+      bookTitle: typeof payload.bookTitle === 'string' ? payload.bookTitle.slice(0, 300) : '',
+      bookId: typeof payload.bookId === 'string' ? payload.bookId.slice(0, 300) : '',
+      reference: typeof payload.reference === 'string' ? payload.reference.slice(0, 500) : '',
+      receivedAt: Date.now(),
+    };
+    const target = BrowserWindow.getFocusedWindow() || Array.from(windows).find((win) => !win.isDestroyed());
+    if (!target || target.isDestroyed()) return sendJson(res, 503, { error: 'Ktav has no open document window' });
+    target.webContents.send('ktav:otzariaSelection', imported);
+    return sendJson(res, 200, { received: true });
+  }
+  return sendJson(res, 404, { error: 'Not found' });
+}
+
+async function startOtzariaBridge() {
+  await loadOtzariaBridgeToken();
+  otzariaBridgeServer = http.createServer((req, res) => {
+    handleOtzariaBridgeRequest(req, res).catch(() => {
+      if (!res.headersSent) sendJson(res, 500, { error: 'Internal bridge error' });
+      else res.destroy();
+    });
+  });
+  await new Promise((resolve, reject) => {
+    otzariaBridgeServer.once('error', reject);
+    otzariaBridgeServer.listen(OTZARIA_BRIDGE_PORT, '127.0.0.1', () => {
+      otzariaBridgeServer.removeListener('error', reject);
+      resolve();
+    });
+  });
+}
+
 
 function getDataDir() {
   const dir = path.join(app.getPath('userData'), 'ktav-data');
@@ -198,6 +331,9 @@ if (!gotLock) {
     const initialArg = process.argv.find(
       (a) => /\.(docx|ktav|html?|txt)$/i.test(a) && fs.existsSync(a)
     );
+    await startOtzariaBridge().catch((error) => {
+      console.error('Ktav Otzaria bridge could not start:', error);
+    });
     createWindow(initialArg || null);
   });
 }
@@ -415,6 +551,25 @@ ipcMain.handle('ktav:newWindow', async () => {
 ipcMain.handle('ktav:getSystemTheme', () =>
   nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
 );
+
+ipcMain.handle('ktav:getOtzariaBridgeInfo', () => ({
+  available: Boolean(otzariaBridgeServer?.listening),
+  port: OTZARIA_BRIDGE_PORT,
+  paired: Boolean(otzariaBridgeToken),
+  pairingCode: otzariaBridgePin,
+}));
+
+ipcMain.handle('ktav:resetOtzariaBridge', async () => {
+  otzariaBridgeToken = null;
+  createOtzariaPairingPin();
+  await persistOtzariaBridgeToken();
+  return {
+    available: Boolean(otzariaBridgeServer?.listening),
+    port: OTZARIA_BRIDGE_PORT,
+    paired: false,
+    pairingCode: otzariaBridgePin,
+  };
+});
 
 ipcMain.on('ktav:confirmCloseReady', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
