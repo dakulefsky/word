@@ -210,6 +210,7 @@ app.on('open-file', (event, filePath) => {
   event.preventDefault();
   const win = Array.from(windows)[0];
   if (win && !win.isDestroyed()) enqueueOpenFile(win, filePath);
+  else if (app.isReady()) createWindow(filePath);
   else startupOpenFiles.push(filePath);
 });
 
