@@ -244,7 +244,12 @@ test('Electron main & preload enforce hardened offline security settings', () =>
   assert.match(mainSrc, /const readyWindows = new WeakSet\(\)/);
   assert.match(mainSrc, /readyWindows\.add\(win\)/);
   assert.match(mainSrc, /else pendingOpenFiles\.push\(fileArg\)/);
-  assert.match(mainSrc, /readyWindows\.has\(win\)/);
+  assert.match(mainSrc, /const registeredWindows = new WeakSet\(\)/);
+  assert.match(mainSrc, /ipcMain\.on\('ktav:openExternalFileReady'/);
+  assert.match(mainSrc, /registeredWindows\.add\(win\)/);
+  assert.match(mainSrc, /if \(openFilePath\) pendingOpenFiles\.push\(openFilePath\)/);
+  assert.match(mainSrc, /registeredWindows\.has\(win\)/);
+  assert.match(preloadSrc, /ipcRenderer\.send\('ktav:openExternalFileReady'\)/);
 });
 
 test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XML', async () => {
