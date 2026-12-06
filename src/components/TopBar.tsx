@@ -106,6 +106,7 @@ export interface TopBarProps {
       | 'clips'
       | 'book'
       | 'about'
+      | 'otzaria'
   ) => void;
   onToggleDrawer: (drawer: Exclude<DrawerKind, null>) => void;
   onToggleExtendedBar: () => void;
@@ -218,6 +219,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Export Plain Text (.txt)…', onClick: () => props.onExport('txt', true) },
       { divider: true, label: '' },
       { label: 'Page Setup & Defaults…', onClick: () => props.onOpenDialog('paragraph') },
+      { label: 'Otzaria Connection…', onClick: () => props.onOpenDialog('otzaria') },
       { label: 'Print…', shortcut: 'Ctrl+P', onClick: props.onPrint },
     ],
     edit: [
