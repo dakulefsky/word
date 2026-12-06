@@ -312,6 +312,11 @@ export const KtavHost = {
     window.print();
   },
 
+  async openOtzariaReference(reference: string): Promise<boolean> {
+    if (window.ktavElectron) return window.ktavElectron.openOtzariaReference(reference);
+    return false;
+  },
+
   async getOtzariaBridgeInfo(): Promise<OtzariaBridgeInfo> {
     if (window.ktavElectron) return window.ktavElectron.getOtzariaBridgeInfo();
     return { available: false, port: 43127, paired: false, pairingCode: null };
