@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   onOpenExternalFile: (cb) => {
     const handler = (_event, filePath) => cb(filePath);
     ipcRenderer.on('ktav:openExternalFile', handler);
+    // Tell the main process the renderer can now receive queued file-association opens.
+    ipcRenderer.send('ktav:openExternalFileReady');
     return () => ipcRenderer.removeListener('ktav:openExternalFile', handler);
   },
 
