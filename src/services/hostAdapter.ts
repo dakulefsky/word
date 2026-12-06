@@ -4,6 +4,8 @@ import type {
   PersistedWorkspace,
   RecoveryJournal,
   SaveFileResult,
+  OtzariaBridgeInfo,
+  OtzariaSelectionPayload,
 } from '../types/ktav';
 
 const DB_NAME = 'ktav_word_processor_db';
@@ -308,6 +310,21 @@ export const KtavHost = {
       return;
     }
     window.print();
+  },
+
+  async getOtzariaBridgeInfo(): Promise<OtzariaBridgeInfo> {
+    if (window.ktavElectron) return window.ktavElectron.getOtzariaBridgeInfo();
+    return { available: false, port: 43127, paired: false, pairingCode: null };
+  },
+
+  async resetOtzariaBridge(): Promise<OtzariaBridgeInfo> {
+    if (window.ktavElectron) return window.ktavElectron.resetOtzariaBridge();
+    return { available: false, port: 43127, paired: false, pairingCode: null };
+  },
+
+  onOtzariaSelection(callback: (selection: OtzariaSelectionPayload) => void): () => void {
+    if (window.ktavElectron) return window.ktavElectron.onOtzariaSelection(callback);
+    return () => {};
   },
 
   async openNewWindow(): Promise<boolean> {
