@@ -97,9 +97,19 @@ jobs:
           if (-not $installer) { throw "NSIS installer was not generated." }
           if (-not $portable) { throw "Portable executable was not generated." }
 
+      - name: Package Otzaria companion plugin
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path otzaria-plugin/* -DestinationPath release/Ktav-Bridge.zip -Force
+          Move-Item release/Ktav-Bridge.zip release/Ktav-Bridge.otzplugin -Force
+          if (-not (Test-Path "release/Ktav-Bridge.otzplugin")) { throw "Otzaria plugin package was not generated." }
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ktav-windows-${{ github.run_number }}
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.otzplugin
           if-no-files-found: error
