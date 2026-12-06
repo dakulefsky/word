@@ -15,16 +15,11 @@ extraMetadata:
 asar: true
 win:
   target:
-    - target: nsis
-      arch:
-        - x64
-      artifactName: Ktav-Setup-${version}-${arch}.${ext}
-    - target: portable
-      arch:
-        - x64
-      artifactName: Ktav-Portable-${version}-${arch}.${ext}
+    - nsis
+    - portable
   icon: build/icon.ico
 nsis:
+  artifactName: Ktav-Setup-${version}-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
@@ -36,6 +31,8 @@ nsis:
     - en_US
     - he_IL
   language: 1033
+portable:
+  artifactName: Ktav-Portable-${version}-${arch}.${ext}
 fileAssociations:
   - ext: ktav
     name: Ktav Document
