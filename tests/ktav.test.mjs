@@ -350,6 +350,9 @@ test('Otzaria local bridge is loopback-only, paired, authenticated, and narrowly
   assert.match(mainSrc, /\/v1\/selection/);
   assert.match(mainSrc, /Bearer /);
   assert.match(mainSrc, /ktav:otzariaSelection/);
+  assert.match(mainSrc, /startupOtzariaSelections/);
+  assert.match(mainSrc, /ktav:otzariaSelectionReady/);
+  assert.match(preload, /ipcRenderer\.send\('ktav:otzariaSelectionReady'\)/);
   assert.doesNotMatch(mainSrc, /\/v1\/(?:read|export|workspace)/);
   assert.match(preload, /onOtzariaSelection/);
   assert.match(mainSrc, /otzaria:\/\/open\/detection\?q=/);
