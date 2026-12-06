@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ktav Bridge</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="mark">כ</div>
+      <div><h1>Ktav</h1><p>חיבור לאוצריא · Otzaria Bridge</p></div>
+      <span id="connection" class="status">בודק חיבור…</span>
+    </header>
+    <section class="panel">
+      <h2>העברת טקסט לכתב</h2>
+      <p>סמן טקסט בספר באוצריא, לחץ עליו לחיצה ימנית ובחר <b>שלח לכתב</b>. הטקסט ומראה המקום יוכנסו למסמך הפתוח בכתב.</p>
+      <div id="selection" class="selection muted">עדיין לא נבחר טקסט.</div>
+      <div id="selection-source" class="source"></div>
+      <button id="send" class="primary" disabled>שלח לכתב</button>
+      <p id="send-status" class="hint" aria-live="polite"></p>
+    </section>
+    <section class="panel">
+      <h2>חיבור מאובטח</h2>
+      <p>הזן את קוד החיבור שמופיע בחלון Ktav. החיבור נשמר במחשב ואינו משתמש באינטרנט.</p>
+      <div class="pair-row">
+        <input id="pair-code" inputmode="numeric" maxlength="6" placeholder="קוד בן 6 ספרות" aria-label="קוד חיבור">
+        <button id="pair" class="secondary">חבר</button>
+      </div>
+      <p id="pair-status" class="hint" aria-live="polite"></p>
+    </section>
+    <section class="panel">
+      <h2>פתיחת ספר באוצריא</h2>
+      <p>חפש ספר בספרייה ופתח אותו בקורא.</p>
+      <div class="search-row">
+        <input id="book-query" placeholder="שם הספר…" aria-label="חיפוש ספר">
+        <button id="search" class="secondary">חפש</button>
+      </div>
+      <div id="books" class="results"></div>
+    </section>
+    <footer>חיבור מקומי בלבד · ללא ענן · ללא שליחת נתונים החוצה</footer>
+  </main>
+  <script src="bridge.js"></script>
+</body>
+</html>
