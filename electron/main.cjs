@@ -12,6 +12,7 @@ const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 const windows = new Set();
 const closingConfirmed = new WeakSet();
 const readyWindows = new WeakSet();
+const registeredWindows = new WeakSet();
 let pendingOpenFiles = [];
 
 function getDataDir() {
@@ -100,13 +101,8 @@ function createWindow(openFilePath = null) {
   win.once('ready-to-show', () => {
     readyWindows.add(win);
     win.show();
-    if (openFilePath) {
-      win.webContents.send('ktav:openExternalFile', openFilePath);
-    }
-    while (pendingOpenFiles.length > 0) {
-      const next = pendingOpenFiles.shift();
-      win.webContents.send('ktav:openExternalFile', next);
-    }
+    if (openFilePath) pendingOpenFiles.push(openFilePath);
+    flushPendingOpenFiles(win);
   });
 
   // Block navigation to external origins; open http(s) links only via OS browser
@@ -167,7 +163,7 @@ if (!gotLock) {
       if (targetWin.isMinimized()) targetWin.restore();
       targetWin.focus();
       if (fileArg) {
-        if (readyWindows.has(targetWin)) targetWin.webContents.send('ktav:openExternalFile', fileArg);
+        if (registeredWindows.has(targetWin)) targetWin.webContents.send('ktav:openExternalFile', fileArg);
         else pendingOpenFiles.push(fileArg);
       }
     } else {
@@ -209,11 +205,26 @@ app.on('window-all-closed', () => {
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   const win = Array.from(windows)[0];
-  if (win && !win.isDestroyed() && readyWindows.has(win)) {
+  if (win && !win.isDestroyed() && registeredWindows.has(win)) {
     win.webContents.send('ktav:openExternalFile', filePath);
   } else {
     pendingOpenFiles.push(filePath);
   }
+});
+
+function flushPendingOpenFiles(win) {
+  if (!win || win.isDestroyed() || !registeredWindows.has(win)) return;
+  while (pendingOpenFiles.length > 0) {
+    const next = pendingOpenFiles.shift();
+    win.webContents.send('ktav:openExternalFile', next);
+  }
+}
+
+ipcMain.on('ktav:openExternalFileReady', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  registeredWindows.add(win);
+  flushPendingOpenFiles(win);
 });
 
 /* ══ VALIDATED IPC HANDLERS ══ */
