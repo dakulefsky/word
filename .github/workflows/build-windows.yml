@@ -87,7 +87,7 @@ jobs:
         run: bun run build
 
       - name: Package Windows installer and portable executable
-        run: npx electron-builder --config electron-builder.yml --win
+        run: npx electron-builder --config electron-builder.yml --win --publish never
 
       - name: Verify both Windows executables exist
         shell: pwsh
