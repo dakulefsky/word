@@ -235,6 +235,12 @@ test('Electron main & preload enforce hardened offline security settings', () =>
   assert.match(mainSrc, /connect-src 'self'/);
   assert.match(mainSrc, /atomicWriteFile/);
   assert.match(preloadSrc, /contextBridge\.exposeInMainWorld\('ktavElectron'/);
+
+  // File-association launches can arrive before the renderer has registered its listeners.
+  assert.match(mainSrc, /const readyWindows = new WeakSet\(\)/);
+  assert.match(mainSrc, /readyWindows\.add\(win\)/);
+  assert.match(mainSrc, /else pendingOpenFiles\.push\(fileArg\)/);
+  assert.match(mainSrc, /readyWindows\.has\(win\)/);
 });
 
 test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XML', async () => {
