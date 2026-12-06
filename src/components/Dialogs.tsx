@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Play, Plus, Trash2, X } from 'lucide-react';
 import type {
   ArchiveEntry,
@@ -9,6 +9,7 @@ import type {
   PageSize,
   QuickClip,
   WorkspaceSettings,
+  OtzariaBridgeInfo,
 } from '../types/ktav';
 import {
   DOCUMENT_TEMPLATES,
@@ -52,6 +53,100 @@ const ModalFrame: React.FC<{
     </div>
   </div>
 );
+
+/* ── Otzaria Local Connection ── */
+export const OtzariaConnectDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const [info, setInfo] = useState<OtzariaBridgeInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const refresh = async () => {
+    setBusy(true);
+    try {
+      setInfo(await KtavHost.getOtzariaBridgeInfo());
+    } catch {
+      setMessage('Could not read the local connection status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => { void refresh(); }, []);
+
+  const reset = async () => {
+    setBusy(true);
+    setMessage('');
+    try {
+      setInfo(await KtavHost.resetOtzariaBridge());
+      setMessage('A new one-time pairing code was created. Pair Otzaria again.');
+    } catch {
+      setMessage('Could not reset the connection.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyCode = async () => {
+    if (!info?.pairingCode) return;
+    try {
+      await navigator.clipboard.writeText(info.pairingCode);
+      setMessage('Pairing code copied.');
+    } catch {
+      setMessage('Select and copy the code manually.');
+    }
+  };
+
+  return (
+    <ModalFrame title="Connect to Otzaria" onClose={onClose} widthClass="max-w-md">
+      <p className="text-muted leading-relaxed">
+        Connect Ktav to Otzaria on this computer. Select a passage in an Otzaria book,
+        right-click, and choose <b>שלח לכתב</b> to insert the text and its source into
+        your open Ktav document.
+      </p>
+      <div className="rounded-md border border-line bg-surface-subtle p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="font-medium">Local bridge</span>
+          <span className={info?.available ? 'text-success' : 'text-danger'}>
+            {busy ? 'Checking…' : info?.available ? 'Running' : 'Not available'}
+          </span>
+        </div>
+        <div className="text-muted">Address: 127.0.0.1:{info?.port || 43127}</div>
+        {info?.paired ? (
+          <div className="font-medium text-success">Otzaria is paired with this Ktav installation.</div>
+        ) : info?.pairingCode ? (
+          <>
+            <div className="text-muted">Enter this one-time code in the Ktav Bridge tab inside Otzaria:</div>
+            <div className="flex items-center gap-2">
+              <div className="font-mono text-2xl tracking-[0.3em] bg-surface border border-line rounded px-3 py-2 flex-1 text-center">
+                {info.pairingCode}
+              </div>
+              <button type="button" onClick={copyCode} className="h-9 px-3 rounded border border-line hover:bg-surface">
+                Copy
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="text-muted">Pairing code is not available. Check that the desktop bridge is running.</div>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={() => void refresh()} disabled={busy} className="h-8 px-3 rounded border border-line hover:bg-surface-subtle">
+          Refresh
+        </button>
+        <button type="button" onClick={() => void reset()} disabled={busy || !info?.available} className="h-8 px-3 rounded border border-line hover:bg-surface-subtle">
+          Reset pairing
+        </button>
+      </div>
+      {message && <p role="status" className="text-muted">{message}</p>}
+      <div className="border-t border-line pt-3 space-y-1 text-[11.5px] text-muted">
+        <p>1. Open Ktav Bridge in Otzaria.</p>
+        <p>2. Enter the six-digit code above once.</p>
+        <p>3. In Otzaria, select text and use the right-click action “שלח לכתב”.</p>
+        <p>The connection stays on 127.0.0.1. No cloud service or internet access is used.</p>
+      </div>
+    </ModalFrame>
+  );
+};
 
 /* ── Floating Find & Replace Bar ── */
 export const FindReplaceBar: React.FC<{
