@@ -73,6 +73,7 @@ import {
   PageSetupDialog,
   TableDialog,
   TemplatesDialog,
+  OtzariaConnectDialog,
 } from './components/Dialogs';
 
 type ActiveDialog =
@@ -84,7 +85,8 @@ type ActiveDialog =
   | 'macros'
   | 'clips'
   | 'book'
-  | 'about';
+  | 'about'
+  | 'otzaria';
 
 const DEFAULT_FORMAT: ActiveFormatState = {
   bold: false,
@@ -755,6 +757,23 @@ export default function App() {
     },
     [activeDoc.protected, commitEditorChange, isRecordingMacro, isTrackChanges]
   );
+
+  // Receive selected passages from the official Otzaria companion plugin.
+  useEffect(() => {
+    if (!KtavHost.isElectron()) return;
+    return KtavHost.onOtzariaSelection((selection) => {
+      if (!selection?.text || activeDoc.protected) {
+        if (activeDoc.protected) showToast('This document is protected. Unprotect it before importing.');
+        return;
+      }
+      const source = [selection.bookTitle, selection.reference].filter(Boolean).join(' · ');
+      const importedText = source
+        ? `${selection.text}\n(${source})\n`
+        : `${selection.text}\n`;
+      handleInsertText(importedText);
+      showToast(source ? `Inserted passage from ${source}` : 'Inserted passage from Otzaria');
+    });
+  }, [activeDoc.protected, handleInsertText, showToast]);
 
   const handleInsertHtml = useCallback(
     (html: string) => {
@@ -2467,6 +2486,8 @@ export default function App() {
       )}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
+
+      {activeDialog === 'otzaria' && <OtzariaConnectDialog onClose={() => setActiveDialog(null)} />}
 
       {closingDoc && (
         <ConfirmCloseDialog
