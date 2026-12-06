@@ -17,6 +17,9 @@ const readyWindows = new WeakSet();
 const registeredWindows = new WeakSet();
 const pendingOpenFiles = new WeakMap();
 let startupOpenFiles = [];
+const readyOtzariaWindows = new WeakSet();
+const pendingOtzariaSelections = new WeakMap();
+const startupOtzariaSelections = [];
 
 const OTZARIA_BRIDGE_PORT = 43127;
 const OTZARIA_BRIDGE_MAX_BODY = 128 * 1024;
@@ -124,8 +127,17 @@ async function handleOtzariaBridgeRequest(req, res) {
       receivedAt: Date.now(),
     };
     const target = BrowserWindow.getFocusedWindow() || Array.from(windows).find((win) => !win.isDestroyed());
-    if (!target || target.isDestroyed()) return sendJson(res, 503, { error: 'Ktav has no open document window' });
-    target.webContents.send('ktav:otzariaSelection', imported);
+    if (!target || target.isDestroyed()) {
+      startupOtzariaSelections.push(imported);
+      return sendJson(res, 200, { received: true, queued: true });
+    }
+    if (readyOtzariaWindows.has(target)) {
+      target.webContents.send('ktav:otzariaSelection', imported);
+    } else {
+      const queued = pendingOtzariaSelections.get(target) || [];
+      queued.push(imported);
+      pendingOtzariaSelections.set(target, queued);
+    }
     return sendJson(res, 200, { received: true });
   }
   return sendJson(res, 404, { error: 'Not found' });
@@ -367,6 +379,23 @@ function flushPendingOpenFiles(win) {
   pendingOpenFiles.delete(win);
   queued.forEach((filePath) => win.webContents.send('ktav:openExternalFile', filePath));
 }
+
+function flushPendingOtzariaSelections(win) {
+  if (!win || win.isDestroyed() || !readyOtzariaWindows.has(win)) return;
+  const queued = [
+    ...(pendingOtzariaSelections.get(win) || []),
+    ...startupOtzariaSelections.splice(0),
+  ];
+  pendingOtzariaSelections.delete(win);
+  queued.forEach((selection) => win.webContents.send('ktav:otzariaSelection', selection));
+}
+
+ipcMain.on('ktav:otzariaSelectionReady', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  readyOtzariaWindows.add(win);
+  flushPendingOtzariaSelections(win);
+});
 
 ipcMain.on('ktav:openExternalFileReady', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
