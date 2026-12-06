@@ -147,7 +147,7 @@ Otzaria.on('reader.context_menu_item_clicked', async (payload) => {
   showSelection({
     text,
     bookTitle: payload?.currentBook || payload?.bookTitle || selection.currentBook || '',
-    bookId: payload?.bookId || selection.bookId || '',
+    bookId: payload?.currentBookId || payload?.bookId || selection.bookId || '',
     reference: payload?.currentRef || selection.currentRef || ''
   });
   if (savedToken) await sendSelection();
