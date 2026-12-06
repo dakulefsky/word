@@ -767,13 +767,20 @@ export default function App() {
         return;
       }
       const source = [selection.bookTitle, selection.reference].filter(Boolean).join(' · ');
-      const importedText = source
-        ? `${selection.text}\n(${source})\n`
-        : `${selection.text}\n`;
-      handleInsertText(importedText);
+      const reference = [selection.bookTitle, selection.reference].filter(Boolean).join(' ');
+      const escapeHtml = (value: string) =>
+        value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const passageHtml = selection.text
+        .split(/\r?\n/)
+        .map((line) => escapeHtml(line))
+        .join('<br>');
+      const citationHtml = source && reference
+        ? `<p class="ktav-source-citation"><a href="#" data-ktav-otzaria-ref="${escapeHtml(reference)}">מקור: ${escapeHtml(source)}</a></p>`
+        : '';
+      handleInsertHtml(`<p>${passageHtml}</p>${citationHtml}<p><br></p>`);
       showToast(source ? `Inserted passage from ${source}` : 'Inserted passage from Otzaria');
     });
-  }, [activeDoc.protected, handleInsertText, showToast]);
+  }, [activeDoc.protected, handleInsertHtml, showToast]);
 
   const handleInsertHtml = useCallback(
     (html: string) => {
@@ -2144,6 +2151,13 @@ export default function App() {
                 const target = e.target as HTMLElement;
                 // Handle cross-document links
                 const anchor = target.closest('a') as HTMLAnchorElement | null;
+                if (anchor?.dataset.ktavOtzariaRef) {
+                  e.preventDefault();
+                  void KtavHost.openOtzariaReference(anchor.dataset.ktavOtzariaRef).then((opened) => {
+                    if (!opened) showToast('Otzaria could not be opened. Check that it is installed.');
+                  });
+                  return;
+                }
                 if (anchor) {
                   const refDocId = anchor.dataset.ktavDoc;
                   if (refDocId) {
