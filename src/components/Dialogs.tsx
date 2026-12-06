@@ -74,7 +74,7 @@ export const FindReplaceBar: React.FC<{
   onReplaceAll: () => void;
   onClose: () => void;
 }> = (p) => (
-  <div className="ktav-no-print fixed top-22 right-6 z-40 w-88 bg-surface border border-line rounded-md shadow-lg p-2.5 space-y-2 text-[12px]">
+  <div className="ktav-no-print fixed top-22 right-6 z-40 w-96 bg-surface border border-line rounded-md shadow-lg p-2.5 space-y-2 text-[12px]">
     <div className="flex items-center gap-1.5">
       <input
         type="text"
