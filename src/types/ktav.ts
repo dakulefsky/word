@@ -257,6 +257,7 @@ declare global {
       printDocument: () => Promise<void>;
       newWindow: () => Promise<void>;
       getSystemTheme: () => Promise<'light' | 'dark'>;
+      openOtzariaReference: (reference: string) => Promise<boolean>;
       getOtzariaBridgeInfo: () => Promise<OtzariaBridgeInfo>;
       resetOtzariaBridge: () => Promise<OtzariaBridgeInfo>;
       onOtzariaSelection: (cb: (selection: OtzariaSelectionPayload) => void) => () => void;
