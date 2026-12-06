@@ -347,7 +347,9 @@ ipcMain.handle('ktav:saveFileDialog', async (event, opts) => {
   let targetPath = null;
   if (opts.existingPath && typeof opts.existingPath === 'string') {
     const checked = validateFilePath(opts.existingPath);
-    if (checked.ext === format) targetPath = checked.resolved;
+    if (checked.ext === format || (format === 'html' && checked.ext === 'htm')) {
+      targetPath = checked.resolved;
+    }
   }
 
   if (!targetPath) {
