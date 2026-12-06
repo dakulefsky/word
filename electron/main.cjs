@@ -11,6 +11,7 @@ const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 
 const windows = new Set();
 const closingConfirmed = new WeakSet();
+const readyWindows = new WeakSet();
 let pendingOpenFiles = [];
 
 function getDataDir() {
@@ -97,6 +98,7 @@ function createWindow(openFilePath = null) {
   windows.add(win);
 
   win.once('ready-to-show', () => {
+    readyWindows.add(win);
     win.show();
     if (openFilePath) {
       win.webContents.send('ktav:openExternalFile', openFilePath);
@@ -164,7 +166,10 @@ if (!gotLock) {
     if (targetWin) {
       if (targetWin.isMinimized()) targetWin.restore();
       targetWin.focus();
-      if (fileArg) targetWin.webContents.send('ktav:openExternalFile', fileArg);
+      if (fileArg) {
+        if (readyWindows.has(targetWin)) targetWin.webContents.send('ktav:openExternalFile', fileArg);
+        else pendingOpenFiles.push(fileArg);
+      }
     } else {
       createWindow(fileArg || null);
     }
@@ -204,7 +209,7 @@ app.on('window-all-closed', () => {
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   const win = Array.from(windows)[0];
-  if (win && !win.isDestroyed()) {
+  if (win && !win.isDestroyed() && readyWindows.has(win)) {
     win.webContents.send('ktav:openExternalFile', filePath);
   } else {
     pendingOpenFiles.push(filePath);
