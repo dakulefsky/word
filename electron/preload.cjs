@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   onOtzariaSelection: (cb) => {
     const handler = (_event, selection) => cb(selection);
     ipcRenderer.on('ktav:otzariaSelection', handler);
+    ipcRenderer.send('ktav:otzariaSelectionReady');
     return () => ipcRenderer.removeListener('ktav:otzariaSelection', handler);
   },
 
