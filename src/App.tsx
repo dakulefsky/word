@@ -758,6 +758,16 @@ export default function App() {
     [activeDoc.protected, commitEditorChange, isRecordingMacro, isTrackChanges]
   );
 
+  const handleInsertHtml = useCallback(
+    (html: string) => {
+      if (activeDoc.protected) return;
+      editorRef.current?.focus();
+      document.execCommand('insertHTML', false, html);
+      commitEditorChange(true);
+    },
+    [activeDoc.protected, commitEditorChange]
+  );
+
   // Receive selected passages from the official Otzaria companion plugin.
   useEffect(() => {
     if (!KtavHost.isElectron()) return;
@@ -781,16 +791,6 @@ export default function App() {
       showToast(source ? `Inserted passage from ${source}` : 'Inserted passage from Otzaria');
     });
   }, [activeDoc.protected, handleInsertHtml, showToast]);
-
-  const handleInsertHtml = useCallback(
-    (html: string) => {
-      if (activeDoc.protected) return;
-      editorRef.current?.focus();
-      document.execCommand('insertHTML', false, html);
-      commitEditorChange(true);
-    },
-    [activeDoc.protected, commitEditorChange]
-  );
 
   const handleInsertImage = useCallback(() => {
     if (activeDoc.protected) return;
