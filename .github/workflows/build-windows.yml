@@ -28,7 +28,7 @@ jobs:
 
       # Packaging tools are installed only on the CI runner, not added to the app.
       - name: Install Windows packaging tools
-        run: npm install --no-save --no-package-lock electron@34.5.8 electron-builder@25.1.8
+        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@34.5.8 electron-builder@25.1.8
 
       - name: Generate Windows application icon
         shell: pwsh
