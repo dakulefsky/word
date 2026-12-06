@@ -36,7 +36,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           New-Item -ItemType Directory -Force -Path build | Out-Null
           $source = [System.Drawing.Image]::FromFile("src/assets/images/ktav_app_icon_1796585635824.jpg")
-          $bitmap = New-Object System.Drawing.Bitmap(256, 256)
+          $bitmap = [System.Drawing.Bitmap]::new(256, 256)
           $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
           $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
           $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
@@ -46,11 +46,11 @@ jobs:
           $x = [int][Math]::Floor((256 - $width) / 2)
           $y = [int][Math]::Floor((256 - $height) / 2)
           $graphics.DrawImage($source, $x, $y, $width, $height)
-          $png = New-Object System.IO.MemoryStream
+          $png = [System.IO.MemoryStream]::new()
           $bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
           $pngBytes = $png.ToArray()
-          $ico = New-Object System.IO.MemoryStream
-          $writer = New-Object System.IO.BinaryWriter($ico)
+          $ico = [System.IO.MemoryStream]::new()
+          $writer = [System.IO.BinaryWriter]::new($ico)
           $writer.Write([UInt16]0)
           $writer.Write([UInt16]1)
           $writer.Write([UInt16]1)
