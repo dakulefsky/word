@@ -135,7 +135,7 @@ async function boot() {
     label: 'שלח לכתב',
     icon: 'document_24_regular',
     openPlugin: true,
-    contexts: ['reader-selection', 'reader-page-shape-selection']
+    contexts: ['reader-selection', 'reader-page-shape-selection', 'reader-commentary-selection', 'reader-pdf-selection']
   });
 }
 
