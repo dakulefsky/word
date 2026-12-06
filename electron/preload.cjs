@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   printDocument: () => ipcRenderer.invoke('ktav:print'),
   newWindow: () => ipcRenderer.invoke('ktav:newWindow'),
   getSystemTheme: () => ipcRenderer.invoke('ktav:getSystemTheme'),
+  openOtzariaReference: (reference) => ipcRenderer.invoke('ktav:openOtzariaReference', reference),
   getOtzariaBridgeInfo: () => ipcRenderer.invoke('ktav:getOtzariaBridgeInfo'),
   resetOtzariaBridge: () => ipcRenderer.invoke('ktav:resetOtzariaBridge'),
   onOtzariaSelection: (cb) => {
