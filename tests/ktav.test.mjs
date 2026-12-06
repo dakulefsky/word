@@ -313,3 +313,51 @@ test('Windows release workflow uses the Bun lockfile and verifies separate insta
 
   assert.match(mainSrc, /process\.resourcesPath, 'icon\.ico'/);
 });
+
+
+test('Otzaria companion plugin uses only the official offline SDK permissions it needs', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'otzaria-plugin/manifest.json'), 'utf-8'));
+  const plugin = fs.readFileSync(path.join(ROOT, 'otzaria-plugin/bridge.js'), 'utf-8');
+
+  assert.equal(manifest.id, 'com.dakulefsky.ktav-bridge');
+  assert.equal(manifest.sdkVersion, '1.x');
+  assert.equal(manifest.minAppVersion, '0.9.98.1');
+  assert.ok(manifest.permissions.includes('network.localhost'));
+  assert.ok(manifest.permissions.includes('reader.context_menu'));
+  assert.ok(manifest.permissions.includes('reader.open'));
+  assert.ok(manifest.permissions.includes('library.books.read'));
+  assert.ok(!manifest.permissions.includes('network.access'));
+  assert.deepEqual(manifest.network.allowlist, []);
+  assert.match(plugin, /reader\.addContextMenuItem/);
+  assert.match(plugin, /reader\.context_menu_item_clicked/);
+  assert.match(plugin, /library\.findBooks/);
+  assert.match(plugin, /reader\.openBook/);
+  assert.match(plugin, /network\.fetchStream/);
+  assert.doesNotMatch(plugin, /fetch\s*\(/);
+  assert.doesNotMatch(plugin, /https:\/\//);
+});
+
+test('Otzaria local bridge is loopback-only, paired, authenticated, and narrowly scoped', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  const preload = fs.readFileSync(path.join(ROOT, 'electron/preload.cjs'), 'utf-8');
+
+  assert.match(mainSrc, /listen\(OTZARIA_BRIDGE_PORT, '127\.0\.0\.1'/);
+  assert.match(mainSrc, /crypto\.timingSafeEqual/);
+  assert.match(mainSrc, /crypto\.randomBytes\(32\)/);
+  assert.match(mainSrc, /OTZARIA_BRIDGE_MAX_BODY/);
+  assert.match(mainSrc, /\/v1\/selection/);
+  assert.match(mainSrc, /Bearer /);
+  assert.match(mainSrc, /ktav:otzariaSelection/);
+  assert.doesNotMatch(mainSrc, /\/v1\/(?:read|export|workspace)/);
+  assert.match(preload, /onOtzariaSelection/);
+});
+
+test('Otzaria selections are inserted with their book and reference attribution', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(appSrc, /KtavHost\.onOtzariaSelection/);
+  assert.match(appSrc, /selection\.text/);
+  assert.match(appSrc, /selection\.bookTitle/);
+  assert.match(appSrc, /selection\.reference/);
+  assert.match(appSrc, /activeDoc\.protected/);
+  assert.match(appSrc, /Inserted passage from Otzaria/);
+});
