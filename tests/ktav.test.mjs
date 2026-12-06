@@ -250,7 +250,7 @@ test('Electron main & preload enforce hardened offline security settings', () =>
   assert.match(mainSrc, /const registeredWindows = new WeakSet\(\)/);
   assert.match(mainSrc, /ipcMain\.on\('ktav:openExternalFileReady'/);
   assert.match(mainSrc, /registeredWindows\.add\(win\)/);
-  assert.match(mainSrc, /if \(openFilePath\) pendingOpenFiles\.push\(openFilePath\)/);
+  assert.match(mainSrc, /if \(openFilePath\) enqueueOpenFile\(win, openFilePath\)/);
   assert.match(mainSrc, /registeredWindows\.has\(win\)/);
   assert.match(preloadSrc, /ipcRenderer\.send\('ktav:openExternalFileReady'\)/);
 });
