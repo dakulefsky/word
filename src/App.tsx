@@ -1026,13 +1026,14 @@ export default function App() {
                 : d
             )
           );
+          scheduleAutosave();
           showToast(`Saved ${result.fileName || `${activeDoc.title}.${formatKind}`}`);
         }
       } catch (err) {
         showToast(`Export failed: ${(err as Error).message}`);
       }
     },
-    [activeDoc, settings.defaultFont, showToast]
+    [activeDoc, scheduleAutosave, settings.defaultFont, showToast]
   );
 
   // Switch active document tab safely
@@ -1445,8 +1446,20 @@ export default function App() {
       const k = e.key.toLowerCase();
       if (k === 's') {
         e.preventDefault();
-        if (e.shiftKey) void handleExport('docx', true);
-        else void persistNow().then(() => showToast('Workspace saved locally.'));
+        if (e.shiftKey) {
+          void handleExport('docx', true);
+        } else {
+          const extension = activeDoc.filePath?.split(/[?#]/)[0].split('.').pop()?.toLowerCase();
+          const format =
+            extension === 'ktav'
+              ? 'ktav'
+              : extension === 'html' || extension === 'htm'
+                ? 'html'
+                : extension === 'txt'
+                  ? 'txt'
+                  : 'docx';
+          void handleExport(format, !activeDoc.filePath);
+        }
       } else if (k === 'o') {
         e.preventDefault();
         void handleOpenFile();
@@ -1494,7 +1507,7 @@ export default function App() {
     handleRedo,
     handleSetParagraphDir,
     handleUndo,
-    persistNow,
+    activeDoc.filePath,
     settings.defaultDirection,
     showToast,
   ]);
