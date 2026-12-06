@@ -170,6 +170,21 @@ export interface OpenFileResult {
   text?: string;
 }
 
+export interface OtzariaBridgeInfo {
+  available: boolean;
+  port: number;
+  paired: boolean;
+  pairingCode: string | null;
+}
+
+export interface OtzariaSelectionPayload {
+  text: string;
+  bookTitle: string;
+  bookId: string;
+  reference: string;
+  receivedAt: number;
+}
+
 export interface SaveFileResult {
   canceled: boolean;
   filePath?: string | null;
@@ -242,6 +257,9 @@ declare global {
       printDocument: () => Promise<void>;
       newWindow: () => Promise<void>;
       getSystemTheme: () => Promise<'light' | 'dark'>;
+      getOtzariaBridgeInfo: () => Promise<OtzariaBridgeInfo>;
+      resetOtzariaBridge: () => Promise<OtzariaBridgeInfo>;
+      onOtzariaSelection: (cb: (selection: OtzariaSelectionPayload) => void) => () => void;
       onSystemThemeChange: (cb: (theme: 'light' | 'dark') => void) => () => void;
       onOpenExternalFile: (cb: (filePath: string) => void) => () => void;
       onAppBeforeClose: (cb: () => Promise<void> | void) => () => void;
