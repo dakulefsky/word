@@ -235,6 +235,10 @@ test('Electron main & preload enforce hardened offline security settings', () =>
   assert.match(mainSrc, /connect-src 'self'/);
   assert.match(mainSrc, /atomicWriteFile/);
   assert.match(preloadSrc, /contextBridge\.exposeInMainWorld\('ktavElectron'/);
+  assert.match(preloadSrc, /appVersion:\s*require\('\.\.\/package\.json'\)\.version/);
+
+  const hostAdapter = fs.readFileSync(path.join(ROOT, 'src/services/hostAdapter.ts'), 'utf-8');
+  assert.doesNotMatch(hostAdapter, /v2\.0\.0/);
 
   // File-association launches can arrive before the renderer has registered its listeners.
   assert.match(mainSrc, /const readyWindows = new WeakSet\(\)/);
