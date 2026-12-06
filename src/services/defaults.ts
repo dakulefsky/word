@@ -5,19 +5,14 @@ import type {
   WorkspaceSettings,
 } from '../types/ktav';
 
-export const AVAILABLE_FONTS = [
-  { label: 'Frank Ruhl Libre', value: '"Frank Ruhl Libre", "David", serif' },
-  { label: 'David', value: '"David", "Frank Ruhl Libre", serif' },
-  { label: 'Heebo', value: '"Heebo", "Arial", sans-serif' },
-  { label: 'Selawik (Bundled)', value: '"Selawik", "Segoe UI", sans-serif' },
-  { label: 'Narkisim', value: '"Narkisim", "Frank Ruhl Libre", serif' },
-  { label: 'Times New Roman', value: '"Times New Roman", serif' },
-  { label: 'Georgia', value: '"Georgia", serif' },
-  { label: 'Arial', value: '"Arial", sans-serif' },
-  { label: 'Plus Jakarta Sans', value: '"Plus Jakarta Sans", sans-serif' },
-  { label: 'Miriam', value: '"Miriam", "Heebo", sans-serif' },
-  { label: 'Guttman Vilna', value: '"Guttman Vilna", "Frank Ruhl Libre", serif' },
-];
+import { DEFAULT_FONT_STACK, FONT_COLLECTION } from './fonts';
+
+export const AVAILABLE_FONTS = FONT_COLLECTION.map((f) => ({
+  label: f.label,
+  value: f.cssStack,
+  category: f.category,
+  bundled: f.bundled,
+}));
 
 export const FONT_SIZES_PT = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36];
 
@@ -52,14 +47,15 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   theme: 'light',
   darkPaper: false,
   zoom: 100,
-  defaultFont: '"Frank Ruhl Libre", "David", serif',
+  defaultFont: DEFAULT_FONT_STACK,
   defaultFontSizePt: 13,
   defaultLineHeight: 1.65,
   defaultDirection: 'rtl',
   autosaveIntervalMs: 2500,
   authorName: 'Author',
   showExtendedBar: false,
-  spellCheckOnType: false,
+  spellCheckOnType: true,
+  aramaicStrictness: 'conservative',
   keybindings: { ...DEFAULT_KEYBINDINGS },
 };
 
@@ -241,6 +237,8 @@ export function createNewDocument(partial?: Partial<KtavDocument>): KtavDocument
     footnotesCount: 0,
     endnotesCount: 0,
     tags: [],
+    spellMode: 'auto',
+    ignoredWords: [],
     scrollTop: 0,
     dirty: false,
     protected: false,

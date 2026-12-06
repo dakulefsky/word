@@ -296,14 +296,18 @@ body,
   margin: 0.9em 0 1.2em 0;
 }
 
-/* Spell check error highlight (upstream compatible class) */
+/* Unobtrusive spell check underline (upstream compatible class) */
 .ktav-editor mark.spell-err {
   background: transparent;
   color: inherit;
-  text-decoration: underline wavy #dc2626;
-  text-decoration-thickness: 1.3px;
-  text-underline-offset: 2px;
+  text-decoration: underline wavy rgba(185, 28, 28, 0.72);
+  text-decoration-thickness: 1.1px;
+  text-underline-offset: 2.5px;
   cursor: context-menu;
+}
+
+.dark .ktav-dark-paper .ktav-editor mark.spell-err {
+  text-decoration-color: rgba(248, 113, 113, 0.72);
 }
 
 /* Find highlight */

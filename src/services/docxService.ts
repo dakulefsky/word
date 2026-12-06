@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import type { DocDirection, MarginPreset, PageSize } from '../types/ktav';
+import { resolveWordFontPair } from './fonts';
 
 export interface DocxExportOptions {
   title: string;
@@ -174,8 +175,10 @@ function splitBidiRuns(text: string, defaultRtl: boolean): Array<{ text: string;
 function buildRunPr(style: RunStyle, isRtlRun: boolean): string {
   const parts: string[] = [];
   if (style.font) {
-    const f = escXml(style.font);
-    parts.push(`<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>`);
+    const pair = resolveWordFontPair(style.font);
+    const ascii = escXml(pair.ascii);
+    const cs = escXml(pair.cs);
+    parts.push(`<w:rFonts w:ascii="${ascii}" w:hAnsi="${ascii}" w:cs="${cs}"/>`);
   }
   if (style.bold) parts.push('<w:b/><w:bCs/>');
   if (style.italic) parts.push('<w:i/><w:iCs/>');
@@ -534,7 +537,9 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     ? `<w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:left w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:bottom w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:right w:val="single" w:sz="8" w:space="24" w:color="475569"/></w:pgBorders>`
     : '';
 
-  const defaultFont = escXml(opts.defaultFont || 'David');
+  const defaultPair = resolveWordFontPair(opts.defaultFont);
+  const defaultAscii = escXml(defaultPair.ascii);
+  const defaultCs = escXml(defaultPair.cs);
   const isRtlDoc = opts.direction === 'rtl';
 
   const extraExts = Array.from(new Set(media.map((m) => m.ext)));
@@ -578,7 +583,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <w:docDefaults>
     <w:rPrDefault>
       <w:rPr>
-        <w:rFonts w:ascii="Frank Ruhl Libre" w:hAnsi="Frank Ruhl Libre" w:cs="${defaultFont}"/>
+        <w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/>
         <w:sz w:val="26"/><w:szCs w:val="26"/>
         <w:lang w:val="en-US" w:bidi="he-IL"/>
       </w:rPr>
@@ -587,7 +592,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>'}</w:pPr>
-    <w:rPr><w:rFonts w:ascii="Frank Ruhl Libre" w:hAnsi="Frank Ruhl Libre" w:cs="${defaultFont}"/><w:sz w:val="26"/><w:szCs w:val="26"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+    <w:rPr><w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/><w:sz w:val="26"/><w:szCs w:val="26"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>

@@ -3,6 +3,30 @@ export type PageSize = 'A4' | 'Letter';
 export type MarginPreset = 'normal' | 'narrow' | 'wide';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type SpellMode = 'auto' | 'he' | 'arc' | 'en' | 'off';
+export type SpellLanguage = 'he' | 'arc' | 'en';
+export type AramaicStrictness = 'conservative' | 'balanced';
+
+export type FontCategory =
+  | 'hebrew-traditional'
+  | 'hebrew-modern'
+  | 'english-serif'
+  | 'english-sans';
+
+export interface FontDefinition {
+  id: string;
+  label: string;
+  hebrewLabel?: string;
+  category: FontCategory;
+  cssStack: string;
+  wordAsciiFont: string;
+  wordCsFont: string;
+  bundled: boolean;
+  license: string;
+  sample: string;
+  sampleDir: 'rtl' | 'ltr';
+}
+
 export type DrawerKind =
   | null
   | 'outline'
@@ -25,6 +49,8 @@ export interface KtavDocument {
   footnotesCount: number;
   endnotesCount: number;
   tags: string[];
+  spellMode?: SpellMode;
+  ignoredWords?: string[];
   scrollTop: number;
   dirty: boolean;
   protected: boolean;
@@ -111,6 +137,7 @@ export interface WorkspaceSettings {
   authorName: string;
   showExtendedBar: boolean;
   spellCheckOnType: boolean;
+  aramaicStrictness: AramaicStrictness;
   keybindings: Record<string, string>;
 }
 
@@ -178,6 +205,7 @@ export interface HeadingOutlineItem {
 export interface SpellIssue {
   word: string;
   clean: string;
+  language: SpellLanguage;
   count: number;
   suggestions: string[];
 }

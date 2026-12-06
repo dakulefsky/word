@@ -1,5 +1,30 @@
 # Changelog — Ktav (כתב)
 
+## v2.1.0 — Typography, 3-Language Offline Spell-Checking & UX Polish
+
+### Offline Typography & Searchable Font Selector
+- Expanded the offline font collection to **24 curated entries** across 4 categories (**Traditional Hebrew**, **Modern Hebrew**, **English Serif**, **English Sans-Serif**): **17 legally bundled offline fonts** (SIL OFL 1.1 / MIT) plus **7 Windows system font references** (`David`, `Narkisim`, `Miriam`, `Guttman Vilna`, `Georgia`, `Times New Roman`, `Arial`).
+- Paired every font with a **dual-script CSS fallback stack** so mixed Hebrew and English text renders harmoniously within the same paragraph while preserving RTL/LTR directionality, niqqud, cantillation, numbers, and punctuation.
+- Replaced the native font `<select>` with a compact, **searchable `FontPicker` dropdown** featuring live native previews (`אבג` / `Aa`), keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), active selection preservation, and computed font detection under the cursor.
+- Upgraded OpenXML `.docx` export (`styles.xml` and run properties) to map each font to separate **`w:ascii` / `w:hAnsi`** (Latin) and **`w:cs`** (complex-script Hebrew/Aramaic) Word font faces.
+
+### Serious Offline 3-Language Spell-Checking (Zero AGPL/GPL)
+- **English**: Bundled `nspell` (MIT) + SCOWL `dictionary-en` (MIT AND BSD) offline in `public/vendor/en/` (~542 KB) augmented with ~195 scholarly Judaica/Torah transliterations.
+- **Hebrew / לשון הקודש**: Upgraded the morphological analyzer over the bundled 102,465-entry Torah lexicon (`public/vendor/dictionary.js`) with compound prefix chains, possessive/plural/verbal suffixes, medial-to-final letter normalization, rabbinic acronyms/gematria, full niqqud/cantillation preservation, and conservative *Ktiv Male/Chaser* recognition.
+- **Rabbinic Aramaic / ארמית**: Added a dedicated Babylonian & Palestinian Talmudic lexicon (`src/services/aramaicLexicon.ts`), proclitic/suffix inflectional analyzer, and configurable strictness (`Conservative` default vs. `Standard`) tolerating legitimate `-א`/`-ה` and plene/defective Talmudic variants. Documented transparently as a lexical/inflectional recognizer rather than a full syntactic parser.
+- **License Audit (`LICENSES.md`)**: Audited and explicitly **excluded Hspell** (GNU AGPLv3, including derived word lists) and CAL (restricted academic distribution) to preserve permissive/closed distribution compatibility.
+- **Behavior & UX**:
+  - Subtle wavy red underline (`1.1px`, dark-paper calibrated) with **debounced caret-safe auto-check while typing** that skips the active word touching the collapsed caret and never auto-replaces words.
+  - Right-click context menu now displays the detected language (`Hebrew` / `Aramaic` / `English`), up to 5 suggestions (replacing only the clicked occurrence), **Add to Personal Dictionary**, **Ignore Once**, and **Ignore Throughout Document**.
+  - Per-document spell language mode (`Auto`, `Hebrew`, `Aramaic`, `English`, `Off`) persisted on each document and accessible from the Tools menu, Spell-Check review drawer, and a quiet bottom status-bar trigger.
+  - Updated Electron CSP `connect-src` from `'none'` to `'self'` so the bundled local English Hunspell files load offline inside Electron while still blocking all external origins.
+
+### Distraction-Free UX Polish
+- Added a subtle one-click floating **Exit Focus** button in the top-right corner during Focus/Read mode (`F11`).
+- Upgraded the `Spell-Check` side drawer with language mode selector, Aramaic strictness selector, auto-check toggle, offline dictionary status, jump-to-word scrolling, restore ignored words, and multi-language Personal Dictionary management.
+
+---
+
 ## v2.0.0 — Standalone Release (Separated from Otzaria)
 
 ### Upstream Separation & Removed Otzaria Dependencies

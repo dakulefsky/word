@@ -45,9 +45,11 @@ import type {
   DrawerKind,
   KtavDocument,
   QuickClip,
+  SpellMode,
   WorkspaceSettings,
 } from '../types/ktav';
-import { AVAILABLE_FONTS, FONT_SIZES_PT, LINE_HEIGHT_OPTIONS } from '../services/defaults';
+import { FONT_SIZES_PT, LINE_HEIGHT_OPTIONS } from '../services/defaults';
+import { FontPicker } from './FontPicker';
 
 export interface TopBarProps {
   doc: KtavDocument;
@@ -111,6 +113,8 @@ export interface TopBarProps {
   onToggleDarkPaper: () => void;
   onToggleReadMode: () => void;
   onToggleSpellMarks: () => void;
+  onSetSpellMode: (mode: SpellMode) => void;
+  onToggleAutoSpell: () => void;
   onToggleTrackChanges: () => void;
   onToggleProtected: () => void;
   onToggleRecordMacro: () => void;
@@ -283,8 +287,15 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
         : []),
     ],
     tools: [
-      { label: 'Torah Spell-Check Panel', onClick: () => props.onToggleDrawer('spellcheck') },
-      { label: 'Highlight Misspelled Words', checked: isSpellMarked, onClick: props.onToggleSpellMarks },
+      { label: 'Spell-Check Review Panel', onClick: () => props.onToggleDrawer('spellcheck') },
+      { label: 'Auto-Check While Typing', checked: settings.spellCheckOnType, onClick: props.onToggleAutoSpell },
+      { label: 'Show Spelling Underlines', checked: isSpellMarked, onClick: props.onToggleSpellMarks },
+      { divider: true, label: '' },
+      { label: 'Spell Language: Auto (All)', checked: (doc.spellMode || 'auto') === 'auto', onClick: () => props.onSetSpellMode('auto') },
+      { label: 'Spell Language: Hebrew · לשון הקודש', checked: doc.spellMode === 'he', onClick: () => props.onSetSpellMode('he') },
+      { label: 'Spell Language: Aramaic · ארמית', checked: doc.spellMode === 'arc', onClick: () => props.onSetSpellMode('arc') },
+      { label: 'Spell Language: English', checked: doc.spellMode === 'en', onClick: () => props.onSetSpellMode('en') },
+      { label: 'Spell Language: Off for Document', checked: doc.spellMode === 'off', onClick: () => props.onSetSpellMode('off') },
       { divider: true, label: '' },
       { label: isRecordingMacro ? 'Stop Recording Macro' : 'Record Macro', checked: isRecordingMacro, onClick: props.onToggleRecordMacro },
       { label: 'Macros & Keyboard Shortcuts…', onClick: () => props.onOpenDialog('macros') },
@@ -454,18 +465,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               <option value="blockquote">Quote</option>
             </select>
 
-            <select
-              aria-label="Font family"
-              value={format.fontName}
-              onChange={(e) => props.onSetFont(e.target.value)}
-              className="h-7 w-32 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer truncate shrink-0"
-            >
-              {AVAILABLE_FONTS.map((f) => (
-                <option key={f.label} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+            <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
 
             <select
               aria-label="Font size"
@@ -663,8 +663,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           <button
             type="button"
             onClick={() => props.onToggleDrawer('spellcheck')}
-            className={iconBtn(activeDrawer === 'spellcheck' || isSpellMarked)}
-            title="Hebrew Torah Spell-Check"
+            className={iconBtn(activeDrawer === 'spellcheck')}
+            title="Spell-Check (English · Hebrew · Aramaic)"
           >
             <SpellCheck className="w-3.5 h-3.5" />
           </button>

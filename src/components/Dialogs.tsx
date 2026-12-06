@@ -11,13 +11,13 @@ import type {
   WorkspaceSettings,
 } from '../types/ktav';
 import {
-  AVAILABLE_FONTS,
   DOCUMENT_TEMPLATES,
   FONT_SIZES_PT,
   LINE_HEIGHT_OPTIONS,
 } from '../services/defaults';
 import { KtavHost } from '../services/hostAdapter';
-import { getTorahDictSize, isTorahDictLoaded } from '../services/spellService';
+import { getDictionaryStatus } from '../services/spellService';
+import { FontPicker } from './FontPicker';
 
 /* ── Shared Modal Frame ── */
 const ModalFrame: React.FC<{
@@ -469,20 +469,10 @@ export const PageSetupDialog: React.FC<{
       </label>
 
       <div className="pt-3 border-t border-line grid grid-cols-2 gap-3">
-        <label className="space-y-1">
+        <div className="space-y-1">
           <span className="text-[11.5px] text-muted block">Default Font</span>
-          <select
-            value={defaultFont}
-            onChange={(e) => setDefaultFont(e.target.value)}
-            className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
-          >
-            {AVAILABLE_FONTS.map((f) => (
-              <option key={f.label} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <FontPicker value={defaultFont} onChange={setDefaultFont} compact={false} />
+        </div>
         <label className="space-y-1">
           <span className="text-[11.5px] text-muted block">Default Size (pt)</span>
           <select
@@ -850,43 +840,57 @@ export const BookCompilerDialog: React.FC<{
 };
 
 /* ── About Modal ── */
-export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <ModalFrame title="About Ktav (כתב)" onClose={onClose} widthClass="max-w-md">
-    <div className="flex items-center gap-3.5">
-      <img
-        src="/src/assets/images/ktav_app_icon_1796585635824.jpg"
-        alt="Ktav application icon"
-        referrerPolicy="no-referrer"
-        className="w-12 h-12 rounded-lg object-cover border border-line shrink-0"
-      />
-      <div>
-        <div className="text-base font-semibold text-ink">Ktav (כתב)</div>
-        <div className="text-[12px] text-muted">{KtavHost.getRuntimeLabel()}</div>
+export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const st = getDictionaryStatus();
+  return (
+    <ModalFrame title="About Ktav (כתב)" onClose={onClose} widthClass="max-w-md">
+      <div className="flex items-center gap-3.5">
+        <img
+          src="/src/assets/images/ktav_app_icon_1796585635824.jpg"
+          alt="Ktav application icon"
+          referrerPolicy="no-referrer"
+          className="w-12 h-12 rounded-lg object-cover border border-line shrink-0"
+        />
+        <div>
+          <div className="text-base font-semibold text-ink">Ktav (כתב)</div>
+          <div className="text-[12px] text-muted">{KtavHost.getRuntimeLabel()}</div>
+        </div>
       </div>
-    </div>
-    <p className="text-[12px] text-muted leading-relaxed">
-      Standalone, offline-first Hebrew and bilingual word processor engineered for Torah scholarship and long-form writing. Runs completely independently with zero external cloud or plugin dependencies.
-    </p>
-    <div className="p-3 rounded border border-line bg-surface-subtle space-y-1.5 text-[11.5px]">
-      <div className="font-medium text-ink">Attribution & Upstream Heritage</div>
-      <p className="text-muted leading-relaxed">
-        Adapted with explicit permission from <span className="text-ink">otzaria-word-plugin</span> (v1.3.6) by <span className="text-ink">Yair Daniel</span>. All Otzaria SDK hooks have been removed and replaced with native local storage, backups, crash recovery, and offline cross-document search.
+      <p className="text-[12px] text-muted leading-relaxed">
+        Standalone, offline-first word processor for Hebrew, Rabbinic Aramaic, and English scholarly writing. Zero cloud services, zero telemetry, and zero AGPL/GPL dependencies.
       </p>
-    </div>
-    <div className="space-y-1 text-[11.5px] text-muted">
-      <div className="font-medium text-ink">Bundled Offline Components</div>
-      <div>· JSZip v3.10.1 (MIT / GPLv3) — OpenXML .docx packaging</div>
-      <div>· Mammoth.js (BSD-2-Clause) — .docx document import</div>
-      <div>
-        · Hebrew Torah Dictionary —{' '}
-        <span className="tabular-nums">
-          {isTorahDictLoaded() ? `${getTorahDictSize().toLocaleString()} entries loaded` : 'loading'}
-        </span>
+      <div className="p-3 rounded border border-line bg-surface-subtle space-y-1.5 text-[11.5px]">
+        <div className="font-medium text-ink">Attribution & Upstream Heritage</div>
+        <p className="text-muted leading-relaxed">
+          Adapted with explicit permission from <span className="text-ink">otzaria-word-plugin</span> (v1.3.6) by <span className="text-ink">Yair Daniel</span>. All Otzaria SDK hooks have been removed and replaced with native local storage, backups, crash recovery, and offline cross-document search.
+        </p>
       </div>
-      <div>· Fonts: Frank Ruhl Libre, Heebo, Plus Jakarta Sans, Selawik (SIL OFL / MIT)</div>
-    </div>
-  </ModalFrame>
-);
+      <div className="space-y-1 text-[11.5px] text-muted">
+        <div className="font-medium text-ink">Bundled Offline Components (Permissive Licenses)</div>
+        <div>· JSZip v3.10.1 (MIT / GPLv3) — OpenXML .docx packaging</div>
+        <div>· Mammoth.js (BSD-2-Clause) — .docx import</div>
+        <div>
+          · English Spell-Check — nspell (MIT) + SCOWL dictionary-en (MIT & BSD){' '}
+          {st.englishLoaded ? '· Ready' : ''}
+        </div>
+        <div>
+          · Hebrew Torah Lexicon —{' '}
+          <span className="tabular-nums">
+            {st.hebrewLoaded ? `${st.hebrewSize.toLocaleString()} entries` : 'loading'}
+          </span>{' '}
+          + morphological analyzer (Hspell AGPLv3 excluded)
+        </div>
+        <div>
+          · Rabbinic Aramaic Layer —{' '}
+          <span className="tabular-nums">{st.aramaicSize.toLocaleString()} entries</span> (original + public-domain stems)
+        </div>
+        <div>
+          · 17 Offline Fonts — Frank Ruhl Libre, David Libre, Noto Serif Hebrew, Noto Rashi Hebrew, Tinos, Heebo, Assistant, IBM Plex Sans Hebrew, Miriam Libre, Rubik, Alef, Selawik, EB Garamond, Source Serif 4, Lora, Plus Jakarta Sans, DM Sans (SIL OFL 1.1 / MIT)
+        </div>
+      </div>
+    </ModalFrame>
+  );
+};
 
 /* ── Confirm Close Unsaved Tab Modal ── */
 export const ConfirmCloseDialog: React.FC<{

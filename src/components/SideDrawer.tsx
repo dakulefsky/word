@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AramaicStrictness,
   ArchiveEntry,
   BackupSnapshot,
   DocComment,
@@ -18,10 +19,15 @@ import type {
   KtavDocument,
   QuickClip,
   SpellIssue,
+  SpellMode,
   StickyNote,
 } from '../types/ktav';
 import { formatTimestamp } from '../services/defaults';
-import { getTorahDictSize, isTorahDictLoaded } from '../services/spellService';
+import {
+  getDictionaryStatus,
+  SPELL_LANG_SHORT,
+  SPELL_MODE_LABELS,
+} from '../services/spellService';
 
 export interface SideDrawerProps {
   kind: Exclude<DrawerKind, null>;
@@ -35,6 +41,8 @@ export interface SideDrawerProps {
   clips: QuickClip[];
   spellIssues: SpellIssue[];
   isSpellMarked: boolean;
+  spellCheckOnType: boolean;
+  aramaicStrictness: AramaicStrictness;
   customDictionary: string[];
   onClose: () => void;
   onJumpToHeading: (index: number) => void;
@@ -46,12 +54,17 @@ export interface SideDrawerProps {
   onAddComment: (text: string) => void;
   onToggleResolveComment: (id: string) => void;
   onDeleteComment: (id: string) => void;
+  onSetSpellMode: (mode: SpellMode) => void;
+  onToggleAutoSpell: () => void;
+  onSetAramaicStrictness: (s: AramaicStrictness) => void;
   onRunSpellCheck: () => void;
   onToggleSpellMarks: () => void;
+  onJumpToSpellWord: (cleanWord: string) => void;
   onReplaceSpellWord: (oldWord: string, replacement: string) => void;
   onAddCustomWord: (word: string) => void;
   onRemoveCustomWord: (word: string) => void;
   onIgnoreSpellWord: (word: string) => void;
+  onClearIgnoredWords: () => void;
   onSaveToArchive: () => void;
   onRestoreArchive: (entry: ArchiveEntry) => void;
   onDeleteArchive: (id: string) => void;
@@ -66,7 +79,7 @@ const TITLES: Record<Exclude<DrawerKind, null>, string> = {
   outline: 'Document Outline',
   notes: 'Sticky Notes',
   comments: 'Comments',
-  spellcheck: 'Torah Spell-Check',
+  spellcheck: 'Spell-Check',
   archive: 'Document Archive',
   backups: 'Backups & Recovery',
   search: 'Search Local Library',
@@ -186,8 +199,9 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
     return results.slice(0, 40);
   }, [libQuery, props]);
 
-  const dictLoaded = isTorahDictLoaded();
-  const dictSize = getTorahDictSize();
+  const dictStatus = getDictionaryStatus();
+  const docSpellMode: SpellMode = activeDoc.spellMode || 'auto';
+  const ignoredCount = activeDoc.ignoredWords?.length || 0;
 
   return (
     <aside className="ktav-no-print w-72 shrink-0 bg-surface border-e border-line flex flex-col h-full overflow-hidden">
@@ -506,60 +520,119 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
           </>
         )}
 
-        {/* ══ TORAH SPELL-CHECK ══ */}
+        {/* ══ MULTI-LANGUAGE SPELL-CHECK ══ */}
         {kind === 'spellcheck' && (
           <>
-            <div className="space-y-2 pb-3 border-b border-line">
-              <div className="text-[11.5px] text-muted tabular-nums">
-                {dictLoaded
-                  ? `Offline Torah dictionary · ${dictSize.toLocaleString()} entries`
-                  : 'Loading offline Torah dictionary…'}
-              </div>
-              <div className="flex items-center gap-1.5">
+            <div className="space-y-2.5 pb-3 border-b border-line">
+              <label className="space-y-1 block">
+                <span className="text-[11px] font-medium text-muted block">
+                  Document Language Mode
+                </span>
+                <select
+                  value={docSpellMode}
+                  onChange={(e) => props.onSetSpellMode(e.target.value as SpellMode)}
+                  className="w-full h-7.5 px-2 text-[12px] bg-surface-subtle border border-line rounded text-ink"
+                >
+                  {(['auto', 'he', 'arc', 'en', 'off'] as const).map((m) => (
+                    <option key={m} value={m}>
+                      {SPELL_MODE_LABELS[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {(docSpellMode === 'auto' || docSpellMode === 'arc') && (
+                <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="text-muted">Aramaic matching</span>
+                  <select
+                    aria-label="Aramaic matching strictness"
+                    value={props.aramaicStrictness}
+                    onChange={(e) =>
+                      props.onSetAramaicStrictness(e.target.value as AramaicStrictness)
+                    }
+                    className="h-6 px-1.5 text-[11px] bg-surface-subtle border border-line rounded text-ink"
+                  >
+                    <option value="conservative">Conservative</option>
+                    <option value="balanced">Balanced</option>
+                  </select>
+                </div>
+              )}
+
+              <label className="flex items-center justify-between gap-2 text-[11.5px] cursor-pointer">
+                <span className="text-muted">Auto-check while typing</span>
+                <input
+                  type="checkbox"
+                  checked={props.spellCheckOnType}
+                  onChange={props.onToggleAutoSpell}
+                />
+              </label>
+
+              <div className="flex items-center gap-1.5 pt-0.5">
                 <button
                   type="button"
+                  disabled={docSpellMode === 'off'}
                   onClick={props.onRunSpellCheck}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium disabled:opacity-40"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>Check Document</span>
+                  <span>Recheck</span>
                 </button>
                 <button
                   type="button"
+                  disabled={docSpellMode === 'off'}
                   onClick={props.onToggleSpellMarks}
-                  className={`px-2.5 h-7 rounded border text-[11.5px] ${
+                  className={`px-2.5 h-7 rounded border text-[11.5px] disabled:opacity-40 ${
                     props.isSpellMarked
                       ? 'border-accent bg-accent-soft text-accent'
                       : 'border-line text-muted hover:text-ink'
                   }`}
                 >
-                  {props.isSpellMarked ? 'Hide' : 'Mark'}
+                  {props.isSpellMarked ? 'Hide Marks' : 'Show Marks'}
                 </button>
+              </div>
+
+              <div className="text-[10.5px] text-muted tabular-nums leading-relaxed">
+                Offline · Hebrew{' '}
+                {dictStatus.hebrewLoaded ? dictStatus.hebrewSize.toLocaleString() : '…'} · Aramaic{' '}
+                {dictStatus.aramaicSize.toLocaleString()} · English{' '}
+                {dictStatus.englishLoaded ? 'Ready' : '…'}
               </div>
             </div>
 
-            {props.spellIssues.length === 0 ? (
-              <p className="text-muted text-[12px]">
-                {dictLoaded
-                  ? 'No unrecognized Hebrew words found. Click Check Document after editing to rescan.'
-                  : 'Waiting for dictionary to initialize…'}
+            {docSpellMode === 'off' ? (
+              <p className="text-muted text-[12px] leading-relaxed">
+                Spell-checking is disabled for this document. Select a language mode above to enable it.
+              </p>
+            ) : props.spellIssues.length === 0 ? (
+              <p className="text-muted text-[12px] leading-relaxed">
+                No unrecognized words found in this document.
               </p>
             ) : (
               <div className="space-y-2.5">
-                <div className="text-[11.5px] text-muted tabular-nums">
-                  {props.spellIssues.length} unrecognized{' '}
-                  {props.spellIssues.length === 1 ? 'term' : 'terms'}
+                <div className="flex items-center justify-between text-[11.5px] text-muted tabular-nums">
+                  <span>
+                    {props.spellIssues.length} unrecognized{' '}
+                    {props.spellIssues.length === 1 ? 'word' : 'words'}
+                  </span>
                 </div>
                 {props.spellIssues.map((issue) => (
                   <div
                     key={issue.clean}
                     className="p-2.5 rounded border border-line bg-surface-subtle space-y-2"
                   >
-                    <div className="flex items-center justify-between">
-                      <span dir="rtl" className="text-[13.5px] font-semibold text-ink">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        dir={issue.language === 'en' ? 'ltr' : 'rtl'}
+                        onClick={() => props.onJumpToSpellWord(issue.clean)}
+                        className="text-[13.5px] font-semibold text-ink hover:text-accent text-start truncate"
+                        title="Jump to occurrence in document"
+                      >
                         {issue.word}
+                      </button>
+                      <span className="text-[10.5px] text-muted tabular-nums shrink-0">
+                        {SPELL_LANG_SHORT[issue.language]} · ×{issue.count}
                       </span>
-                      <span className="text-[11px] text-muted tabular-nums">×{issue.count}</span>
                     </div>
                     {issue.suggestions.length > 0 && (
                       <div className="flex flex-wrap gap-1">
@@ -567,7 +640,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                           <button
                             key={sug}
                             type="button"
-                            dir="rtl"
+                            dir={issue.language === 'en' ? 'ltr' : 'rtl'}
                             onClick={() => props.onReplaceSpellWord(issue.word, sug)}
                             className="px-2 py-0.5 text-[12px] rounded border border-line bg-surface text-ink hover:border-accent hover:text-accent"
                           >
@@ -579,7 +652,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                     <div className="flex items-center gap-3 text-[11px]">
                       <button
                         type="button"
-                        onClick={() => props.onAddCustomWord(issue.clean)}
+                        onClick={() => props.onAddCustomWord(issue.word)}
                         className="text-accent hover:underline"
                       >
                         Add to Dictionary
@@ -589,7 +662,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                         onClick={() => props.onIgnoreSpellWord(issue.clean)}
                         className="text-muted hover:text-ink"
                       >
-                        Ignore
+                        Ignore in Doc
                       </button>
                     </div>
                   </div>
@@ -597,9 +670,22 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
               </div>
             )}
 
+            {ignoredCount > 0 && (
+              <div className="pt-2 border-t border-line flex items-center justify-between text-[11px] text-muted tabular-nums">
+                <span>{ignoredCount} ignored in this document</span>
+                <button
+                  type="button"
+                  onClick={props.onClearIgnoredWords}
+                  className="text-accent hover:underline"
+                >
+                  Restore
+                </button>
+              </div>
+            )}
+
             <div className="pt-3 border-t border-line space-y-2">
               <div className="text-[11.5px] font-medium text-ink tabular-nums">
-                Custom Dictionary ({props.customDictionary.length})
+                Personal Dictionary ({props.customDictionary.length})
               </div>
               <form
                 onSubmit={(e) => {
@@ -615,13 +701,14 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                   type="text"
                   value={newDictWord}
                   onChange={(e) => setNewDictWord(e.target.value)}
-                  placeholder="Add Hebrew term…"
-                  dir="rtl"
+                  placeholder="Add Hebrew, Aramaic, or English…"
+                  dir="auto"
                   className="flex-1 min-w-0 h-7 px-2 text-[12px] bg-surface-subtle border border-line rounded text-ink"
                 />
                 <button
                   type="submit"
                   className="px-2 h-7 rounded border border-line text-muted hover:text-ink hover:bg-surface-subtle"
+                  title="Add to personal dictionary"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -633,7 +720,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                       key={w}
                       className="px-2 py-1 flex items-center justify-between text-[12px]"
                     >
-                      <span dir="rtl" className="text-ink">
+                      <span dir="auto" className="text-ink">
                         {w}
                       </span>
                       <button
@@ -648,6 +735,9 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                   ))}
                 </div>
               )}
+              <p className="text-[10.5px] text-muted leading-relaxed pt-1">
+                Aramaic mode uses an offline lexical and inflectional recognizer with conservative variant matching; right-click any underlined word for Ignore Once.
+              </p>
             </div>
           </>
         )}

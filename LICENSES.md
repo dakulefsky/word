@@ -1,0 +1,77 @@
+# Third-Party Licenses & Distribution Audit — Ktav (כתב)
+
+Ktav is designed for **100% offline**, permissive or closed-source distribution with **zero GNU AGPL / GPL dependencies** in the distributed application bundle.
+
+---
+
+## 1. Upstream Attribution
+
+- **Project**: `YairDaniel11/otzaria-word-plugin` (v1.3.6)
+- **Author**: Yair Daniel
+- **Status**: Adapted and separated into the standalone **Ktav (כתב)** application with explicit permission from the original author. All Otzaria SDK hooks and plugin manifests have been removed.
+
+---
+
+## 2. Excluded Copyleft / Restricted Resources (License Audit)
+
+| Resource | License | Decision | Rationale |
+| --- | --- | --- | --- |
+| **Hspell** (`hspell`, `hunspell-he`, `aspell-he`) | **GNU AGPLv3** | **Excluded** | Hspell's AGPLv3 license covers both the morphological engine source code and the generated word lists / affix tables. Excluded to preserve permissive / closed-source distribution compatibility. |
+| **Comprehensive Aramaic Lexicon (CAL)** | Academic / restricted redistribution | **Excluded** | CAL lexical databases prohibit unrestricted redistribution inside commercial or standalone desktop bundles without separate institutional licensing. |
+| **Microsoft Proprietary Fonts** (`David`, `Narkisim`, `Miriam`, `Guttman Vilna`, `Georgia`, `Times New Roman`, `Arial`) | Windows EULA (non-redistributable) | **Referenced as system fonts only** | Never bundled or redistributed in `public/fonts/`. Referenced purely by CSS family name with bundled SIL OFL 1.1 offline fallback equivalents (`David Libre`, `Miriam Libre`, `Tinos`, `Frank Ruhl Libre`, `EB Garamond`, `Heebo`). |
+
+---
+
+## 3. Bundled Offline Spell-Checking Components
+
+| Component | Version / Size | License | Role |
+| --- | --- | --- | --- |
+| **`nspell`** | `^2.1.5` | **MIT** | Offline Hunspell-compatible spell-checking and suggestion engine for English. |
+| **`dictionary-en`** (SCOWL) | `^4.0.0` (`index.aff` + `index.dic`, ~542 KB) | **MIT AND BSD** | Bundled locally under `public/vendor/en/` for offline English spell-checking. |
+| **English Judaica Vocabulary** | ~195 scholarly terms | Original (Ktav) | Common transliterated Torah/halachic terms (e.g., *Halacha*, *Rambam*, *Sugya*, *Rishonim*, *Shulchan Aruch*). |
+| **Bundled Hebrew Torah Dictionary** (`public/vendor/dictionary.js`) | 102,465 entries (~1.5 MB) | Adapted with permission from `otzaria-word-plugin` | Core Hebrew/Torah lexicon combined with Ktav's offline compound prefix, suffix, final-letter, acronym/gematria, niqqud, and plene/defective morphological analyzer. |
+| **Rabbinic Aramaic Layer** (`src/services/aramaicLexicon.ts`) | Dedicated Talmudic lexicon + proclitic/suffix analyzer | Original (Ktav) + public-domain Talmudic stems | Lexical and inflectional recognizer for Babylonian & Palestinian Talmudic Aramaic with conservative variant spelling normalization (`-א`↔`-ה`, `יי`↔`י`, `וו`↔`ו`, internal plene/defective `ו`/`י`). *Scope note: this is a lexical/inflectional recognizer intended to prevent false positives and flag clear typos, not a full syntactic/morphological academic parser.* |
+
+---
+
+## 4. Bundled Offline Fonts (17 Families)
+
+All 17 bundled fonts are loaded locally via `@fontsource/*` packages or `public/fonts/` with zero external CDN requests.
+
+### Traditional Hebrew
+- **Frank Ruhl Libre** (`@fontsource/frank-ruhl-libre`) — SIL OFL 1.1
+- **David Libre** (`@fontsource/david-libre`) — SIL OFL 1.1
+- **Noto Serif Hebrew** (`@fontsource/noto-serif-hebrew`) — SIL OFL 1.1
+- **Noto Rashi Hebrew** (`@fontsource/noto-rashi-hebrew`) — SIL OFL 1.1
+- **Tinos** (`@fontsource/tinos`) — Apache-2.0 / SIL OFL 1.1 (metric-compatible with Times New Roman, full Hebrew + Latin coverage)
+
+### Modern Hebrew
+- **Heebo** (`@fontsource/heebo`) — SIL OFL 1.1
+- **Assistant** (`@fontsource/assistant`) — SIL OFL 1.1
+- **IBM Plex Sans Hebrew** (`@fontsource/ibm-plex-sans-hebrew`) — SIL OFL 1.1
+- **Miriam Libre** (`@fontsource/miriam-libre`) — SIL OFL 1.1
+- **Rubik** (`@fontsource/rubik`) — SIL OFL 1.1
+- **Alef** (`@fontsource/alef`) — SIL OFL 1.1
+- **Selawik** (`public/fonts/selawk.woff2`, `selawkb.woff2`) — MIT
+
+### English Serif
+- **EB Garamond** (`@fontsource/eb-garamond`) — SIL OFL 1.1
+- **Source Serif 4** (`@fontsource/source-serif-4`) — SIL OFL 1.1
+- **Lora** (`@fontsource/lora`) — SIL OFL 1.1
+
+### English Sans-Serif
+- **Plus Jakarta Sans** (`@fontsource/plus-jakarta-sans`) — SIL OFL 1.1
+- **DM Sans** (`@fontsource/dm-sans`) — SIL OFL 1.1
+
+---
+
+## 5. Core Runtime Libraries
+
+| Library | License | Role |
+| --- | --- | --- |
+| **React / React DOM** | MIT | UI rendering layer |
+| **Lucide React** | ISC | Minimalist iconography |
+| **JSZip** (`v3.10.1`) | Dual **MIT** / GPLv3 (used under **MIT**) | Offline OpenXML `.docx` ZIP packaging |
+| **Mammoth.js** | **BSD-2-Clause** | Offline `.docx` import |
+| **Tailwind CSS** | MIT | Utility styling |
+| **Electron** (Windows desktop build) | MIT | Standalone Windows shell |

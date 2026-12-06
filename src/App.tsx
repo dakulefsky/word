@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Upload, X } from 'lucide-react';
+import { Minimize2, Minus, Plus, RotateCcw, Upload, X } from 'lucide-react';
 import type {
   ActiveFormatState,
+  AramaicStrictness,
   ArchiveEntry,
   BackupSnapshot,
   DocComment,
@@ -16,6 +17,8 @@ import type {
   QuickClip,
   RecoveryJournal,
   SpellIssue,
+  SpellLanguage,
+  SpellMode,
   StickyNote,
   WorkspaceSettings,
 } from './types/ktav';
@@ -28,11 +31,15 @@ import {
 } from './services/docxService';
 import {
   clearSpellMarks,
-  getHebrewSuggestions,
+  getSuggestions,
+  initEnglishDictionary,
   markSpellErrorsInDom,
-  normalizeHebrewWord,
+  normalizePersonalWord,
   scanHtmlForSpellIssues,
+  SPELL_LANG_SHORT,
+  SPELL_MODE_LABELS,
 } from './services/spellService';
+import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
 import {
   countDocumentStats,
   createNewDocument,
@@ -74,6 +81,9 @@ interface ContextMenuState {
   x: number;
   y: number;
   spellWord: string | null;
+  spellClean: string | null;
+  spellLang: SpellLanguage | null;
+  spellOccKey: string | null;
   spellSuggestions: string[];
   inTable: boolean;
 }
@@ -88,7 +98,7 @@ const DEFAULT_FORMAT: ActiveFormatState = {
   align: 'right',
   direction: 'rtl',
   blockTag: 'p',
-  fontName: '"Frank Ruhl Libre", "David", serif',
+  fontName: DEFAULT_FONT_STACK,
   fontSizePt: '13',
   foreColor: '#181a1f',
   backColor: 'transparent',
@@ -146,7 +156,8 @@ export default function App() {
   const [macros, setMacros] = useState<KtavMacro[]>(DEFAULT_MACROS);
   const [clips, setClips] = useState<QuickClip[]>(DEFAULT_CLIPS);
   const [customDictionary, setCustomDictionary] = useState<string[]>([]);
-  const [ignoredSpellWords, setIgnoredSpellWords] = useState<Set<string>>(() => new Set());
+  const [ignoredOnceKeys, setIgnoredOnceKeys] = useState<Set<string>>(() => new Set());
+  const [englishDictReady, setEnglishDictReady] = useState(false);
   const [settings, setSettings] = useState<WorkspaceSettings>(DEFAULT_SETTINGS);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -209,6 +220,7 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadedDocIdRef = useRef<string | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
+  const spellTimerRef = useRef<number | null>(null);
   const lastBackupTimeRef = useRef<number>(0);
   const undoStacksRef = useRef<Map<string, { stack: string[]; idx: number }>>(new Map());
   const [undoVersion, setUndoVersion] = useState(0);
@@ -218,9 +230,19 @@ export default function App() {
     [documents, activeDocId]
   );
 
+  const activeSpellMode: SpellMode = activeDoc?.spellMode || 'auto';
+
   const customDictSet = useMemo(
-    () => new Set(customDictionary.map((w) => normalizeHebrewWord(w))),
+    () => new Set(customDictionary.map((w) => normalizePersonalWord(w)).filter(Boolean)),
     [customDictionary]
+  );
+
+  const ignoredDocWordsSet = useMemo(
+    () =>
+      new Set(
+        (activeDoc?.ignoredWords || []).map((w) => normalizePersonalWord(w)).filter(Boolean)
+      ),
+    [activeDoc?.ignoredWords]
   );
 
   const resolvedDark = useMemo(() => {
@@ -311,6 +333,9 @@ export default function App() {
         if (!cancelled) setReady(true);
       }
     })();
+    void initEnglishDictionary().then((ok) => {
+      if (!cancelled && ok) setEnglishDictReady(true);
+    });
     return () => {
       cancelled = true;
     };
@@ -337,6 +362,7 @@ export default function App() {
     loadedDocIdRef.current = activeDoc.id;
     setSelectedImg(null);
     setIsSpellMarked(false);
+    setIgnoredOnceKeys(new Set());
 
     if (!undoStacksRef.current.has(activeDoc.id)) {
       pushUndoSnapshot(activeDoc.id, activeDoc.contentHtml);
@@ -498,6 +524,7 @@ export default function App() {
         : sel.anchorNode?.parentElement;
     const cs = anchorEl ? window.getComputedStyle(anchorEl) : null;
     const ptSize = cs ? String(Math.round(parseFloat(cs.fontSize) * 0.75)) : '13';
+    const detectedFont = findFontByCss(cs?.fontFamily)?.cssStack || settings.defaultFont;
 
     setFormat({
       bold: document.queryCommandState('bold'),
@@ -509,7 +536,7 @@ export default function App() {
       align,
       direction: computedDir === 'ltr' ? 'ltr' : 'rtl',
       blockTag: normalizedBlock,
-      fontName: settings.defaultFont,
+      fontName: detectedFont,
       fontSizePt: ptSize,
       foreColor: cs?.color || '#181a1f',
       backColor: cs?.backgroundColor || 'transparent',
@@ -604,12 +631,25 @@ export default function App() {
 
   const handleSetFont = useCallback(
     (font: string) => {
-      if (activeDoc.protected) return;
-      editorRef.current?.focus();
-      document.execCommand('fontName', false, font);
-      commitEditorChange(true);
+      if (activeDoc.protected || !editorRef.current) return;
+      editorRef.current.focus();
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && !sel.isCollapsed && editorRef.current.contains(sel.anchorNode)) {
+        document.execCommand('fontName', false, 'KTAV_FONT_SENTINEL');
+        editorRef.current.querySelectorAll('font[face="KTAV_FONT_SENTINEL"]').forEach((f) => {
+          const span = document.createElement('span');
+          span.style.fontFamily = font;
+          span.innerHTML = f.innerHTML;
+          f.replaceWith(span);
+        });
+        commitEditorChange(true);
+      } else {
+        setSettings((s) => ({ ...s, defaultFont: font }));
+      }
+      setFormat((prev) => ({ ...prev, fontName: font }));
+      refreshFormatState();
     },
-    [activeDoc.protected, commitEditorChange]
+    [activeDoc.protected, commitEditorChange, refreshFormatState]
   );
 
   const handleSetFontSizePt = useCallback(
@@ -997,7 +1037,7 @@ export default function App() {
             pageSize: activeDoc.pageSize,
             margins: activeDoc.margins,
             pageBorder: activeDoc.pageBorder,
-            defaultFont: 'David',
+            defaultFont: settings.defaultFont,
           });
         } else if (formatKind === 'ktav') {
           bytes = new TextEncoder().encode(
@@ -1037,7 +1077,7 @@ export default function App() {
         showToast(`Export failed: ${(err as Error).message}`);
       }
     },
-    [activeDoc, showToast]
+    [activeDoc, settings.defaultFont, showToast]
   );
 
   // Switch active document tab safely
@@ -1094,28 +1134,93 @@ export default function App() {
     [documents, finalizeCloseTab]
   );
 
+  // Spell-check options helper
+  const buildSpellOpts = useCallback(
+    (skipActiveWord = false) => ({
+      mode: activeSpellMode,
+      customDict: customDictSet,
+      ignoredDocWords: ignoredDocWordsSet,
+      ignoredOnceKeys,
+      aramaicStrictness: settings.aramaicStrictness,
+      skipActiveWord,
+    }),
+    [
+      activeSpellMode,
+      customDictSet,
+      ignoredDocWordsSet,
+      ignoredOnceKeys,
+      settings.aramaicStrictness,
+    ]
+  );
+
   // Spell-check actions
   const runSpellCheck = useCallback(
-    (applyMarks = true) => {
+    (applyMarks = true, silent = false) => {
       const el = editorRef.current;
       if (!el) return;
+      if (activeSpellMode === 'off') {
+        clearSpellMarks(el);
+        setSpellIssues([]);
+        setIsSpellMarked(false);
+        if (!silent) showToast('Spell-check is turned off for this document.');
+        return;
+      }
       if (applyMarks) {
-        const issues = markSpellErrorsInDom(el, customDictSet, ignoredSpellWords);
+        const issues = markSpellErrorsInDom(el, buildSpellOpts(silent));
         setSpellIssues(issues);
         setIsSpellMarked(true);
-        showToast(
-          issues.length === 0
-            ? 'Spell-check complete: no unrecognized Hebrew terms.'
-            : `Found ${issues.length} unrecognized Hebrew ${issues.length === 1 ? 'term' : 'terms'}.`
-        );
+        if (!silent) {
+          showToast(
+            issues.length === 0
+              ? 'Spell-check complete: no unrecognized terms.'
+              : `Found ${issues.length} unrecognized ${issues.length === 1 ? 'term' : 'terms'}.`
+          );
+        }
       } else {
-        setSpellIssues(
-          scanHtmlForSpellIssues(activeDoc.contentHtml, customDictSet, ignoredSpellWords)
-        );
+        setSpellIssues(scanHtmlForSpellIssues(activeDoc.contentHtml, buildSpellOpts(false)));
       }
     },
-    [activeDoc.contentHtml, customDictSet, ignoredSpellWords, showToast]
+    [activeDoc.contentHtml, activeSpellMode, buildSpellOpts, showToast]
   );
+
+  // Debounced caret-safe auto-check while typing & on mode/dictionary changes
+  useEffect(() => {
+    if (!ready || !editorRef.current) return;
+    if (spellTimerRef.current) window.clearTimeout(spellTimerRef.current);
+
+    if (activeSpellMode === 'off') {
+      clearSpellMarks(editorRef.current);
+      setSpellIssues([]);
+      setIsSpellMarked(false);
+      return;
+    }
+
+    if (!settings.spellCheckOnType && !isSpellMarked) return;
+
+    spellTimerRef.current = window.setTimeout(() => {
+      const el = editorRef.current;
+      if (!el || loadedDocIdRef.current !== activeDoc.id) return;
+      const issues = markSpellErrorsInDom(el, buildSpellOpts(true));
+      setSpellIssues(issues);
+      setIsSpellMarked(true);
+    }, 1100);
+
+    return () => {
+      if (spellTimerRef.current) window.clearTimeout(spellTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    ready,
+    activeDoc.id,
+    activeDoc.contentHtml,
+    activeSpellMode,
+    settings.spellCheckOnType,
+    settings.aramaicStrictness,
+    customDictSet,
+    ignoredDocWordsSet,
+    ignoredOnceKeys,
+    englishDictReady,
+  ]);
 
   const toggleSpellMarks = useCallback(() => {
     const el = editorRef.current;
@@ -1124,9 +1229,134 @@ export default function App() {
       clearSpellMarks(el);
       setIsSpellMarked(false);
     } else {
-      runSpellCheck(true);
+      runSpellCheck(true, false);
     }
   }, [isSpellMarked, runSpellCheck]);
+
+  const handleSetSpellMode = useCallback(
+    (mode: SpellMode) => {
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === activeDoc.id ? { ...d, spellMode: mode } : d))
+      );
+      if (mode === 'off' && editorRef.current) {
+        clearSpellMarks(editorRef.current);
+        setSpellIssues([]);
+        setIsSpellMarked(false);
+      }
+      showToast(`Spell-check: ${SPELL_MODE_LABELS[mode]}`);
+    },
+    [activeDoc.id, showToast]
+  );
+
+  const handleAddCustomWord = useCallback(
+    (word: string) => {
+      const clean = normalizePersonalWord(word);
+      if (!clean) return;
+      if (!customDictionary.some((w) => normalizePersonalWord(w) === clean)) {
+        const next = [...customDictionary, clean].sort((a, b) => a.localeCompare(b));
+        setCustomDictionary(next);
+      }
+      setSpellIssues((prev) => prev.filter((i) => i.clean !== clean));
+      if (editorRef.current) {
+        editorRef.current
+          .querySelectorAll(`mark.spell-err[data-word="${CSS.escape(clean)}"]`)
+          .forEach((m) => {
+            const p = m.parentNode;
+            if (!p) return;
+            while (m.firstChild) p.insertBefore(m.firstChild, m);
+            p.removeChild(m);
+          });
+      }
+      showToast(`Added "${clean}" to personal dictionary.`);
+    },
+    [customDictionary, showToast]
+  );
+
+  const handleIgnoreSpellWordInDoc = useCallback(
+    (cleanWord: string) => {
+      const clean = normalizePersonalWord(cleanWord);
+      if (!clean) return;
+      setDocuments((prev) =>
+        prev.map((d) => {
+          if (d.id !== activeDoc.id) return d;
+          const existing = d.ignoredWords || [];
+          if (existing.includes(clean)) return d;
+          return { ...d, ignoredWords: [...existing, clean] };
+        })
+      );
+      setSpellIssues((prev) => prev.filter((i) => i.clean !== clean));
+      if (editorRef.current) {
+        editorRef.current
+          .querySelectorAll(`mark.spell-err[data-word="${CSS.escape(clean)}"]`)
+          .forEach((m) => {
+            const p = m.parentNode;
+            if (!p) return;
+            while (m.firstChild) p.insertBefore(m.firstChild, m);
+            p.removeChild(m);
+          });
+      }
+    },
+    [activeDoc.id]
+  );
+
+  const handleIgnoreSpellOnce = useCallback((occKey: string, cleanWord: string) => {
+    setIgnoredOnceKeys((prev) => {
+      const next = new Set(prev);
+      next.add(occKey);
+      return next;
+    });
+    if (editorRef.current) {
+      const mk = editorRef.current.querySelector(
+        `mark.spell-err[data-occ="${CSS.escape(occKey)}"]`
+      );
+      if (mk && mk.parentNode) {
+        while (mk.firstChild) mk.parentNode.insertBefore(mk.firstChild, mk);
+        mk.parentNode.removeChild(mk);
+      }
+    }
+    setSpellIssues((prev) =>
+      prev
+        .map((i) => (i.clean === cleanWord ? { ...i, count: i.count - 1 } : i))
+        .filter((i) => i.count > 0)
+    );
+  }, []);
+
+  const handleJumpToSpellWord = useCallback((cleanWord: string) => {
+    const el = editorRef.current;
+    if (!el) return;
+    const mk = el.querySelector(
+      `mark.spell-err[data-word="${CSS.escape(cleanWord)}"]`
+    ) as HTMLElement | null;
+    if (mk) {
+      mk.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const range = document.createRange();
+      range.selectNodeContents(mk);
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+  }, []);
+
+  const replaceSingleSpellMark = useCallback(
+    (occKey: string, oldWord: string, replacement: string) => {
+      const el = editorRef.current;
+      if (!el || activeDoc.protected) return;
+      const mk = el.querySelector(`mark.spell-err[data-occ="${CSS.escape(occKey)}"]`);
+      if (mk && mk.parentNode) {
+        mk.parentNode.replaceChild(document.createTextNode(replacement), mk);
+        el.normalize();
+        commitEditorChange(true);
+        if (isSpellMarked) {
+          const nextIssues = markSpellErrorsInDom(el, buildSpellOpts(false));
+          setSpellIssues(nextIssues);
+        }
+        showToast(`Replaced "${oldWord}" with "${replacement}"`);
+      }
+    },
+    [activeDoc.protected, buildSpellOpts, commitEditorChange, isSpellMarked, showToast]
+  );
 
   const replaceSpellWord = useCallback(
     (oldWord: string, replacement: string) => {
@@ -1144,14 +1374,14 @@ export default function App() {
       });
       commitEditorChange(true);
       if (isSpellMarked) {
-        const nextIssues = markSpellErrorsInDom(el, customDictSet, ignoredSpellWords);
+        const nextIssues = markSpellErrorsInDom(el, buildSpellOpts(false));
         setSpellIssues(nextIssues);
       } else {
         setSpellIssues((prev) => prev.filter((i) => i.word !== oldWord));
       }
       showToast(`Replaced "${oldWord}" with "${replacement}"`);
     },
-    [activeDoc.protected, commitEditorChange, customDictSet, ignoredSpellWords, isSpellMarked, showToast]
+    [activeDoc.protected, buildSpellOpts, commitEditorChange, isSpellMarked, showToast]
   );
 
   // Live Find & Replace highlighting
@@ -1503,6 +1733,14 @@ export default function App() {
         onToggleDarkPaper={() => setSettings((s) => ({ ...s, darkPaper: !s.darkPaper }))}
         onToggleReadMode={() => setIsReadMode((r) => !r)}
         onToggleSpellMarks={toggleSpellMarks}
+        onSetSpellMode={handleSetSpellMode}
+        onToggleAutoSpell={() => {
+          setSettings((s) => {
+            const next = !s.spellCheckOnType;
+            showToast(next ? 'Auto spell-check enabled.' : 'Auto spell-check paused.');
+            return { ...s, spellCheckOnType: next };
+          });
+        }}
         onToggleTrackChanges={() => {
           setIsTrackChanges((t) => {
             showToast(!t ? 'Track Changes enabled.' : 'Track Changes paused.');
@@ -1708,6 +1946,8 @@ export default function App() {
             clips={clips}
             spellIssues={spellIssues}
             isSpellMarked={isSpellMarked}
+            spellCheckOnType={settings.spellCheckOnType}
+            aramaicStrictness={settings.aramaicStrictness}
             customDictionary={customDictionary}
             onClose={() => setActiveDrawer(null)}
             onJumpToHeading={(idx) => {
@@ -1774,33 +2014,33 @@ export default function App() {
                 commitEditorChange(true);
               }
             }}
-            onRunSpellCheck={() => runSpellCheck(true)}
-            onToggleSpellMarks={toggleSpellMarks}
-            onReplaceSpellWord={replaceSpellWord}
-            onAddCustomWord={(word) => {
-              const clean = normalizeHebrewWord(word);
-              if (!clean || customDictionary.includes(clean)) return;
-              const next = [...customDictionary, clean].sort((a, b) => a.localeCompare(b, 'he'));
-              setCustomDictionary(next);
-              setSpellIssues((prev) => prev.filter((i) => i.clean !== clean));
-              if (isSpellMarked && editorRef.current) {
-                editorRef.current
-                  .querySelectorAll(`mark.spell-err[data-word="${CSS.escape(clean)}"]`)
-                  .forEach((m) => {
-                    const p = m.parentNode;
-                    if (!p) return;
-                    while (m.firstChild) p.insertBefore(m.firstChild, m);
-                    p.removeChild(m);
-                  });
-              }
-              showToast(`Added "${clean}" to custom dictionary.`);
+            onSetSpellMode={handleSetSpellMode}
+            onToggleAutoSpell={() =>
+              setSettings((s) => ({ ...s, spellCheckOnType: !s.spellCheckOnType }))
+            }
+            onSetAramaicStrictness={(val: AramaicStrictness) => {
+              setSettings((s) => ({ ...s, aramaicStrictness: val }));
+              showToast(
+                val === 'conservative'
+                  ? 'Aramaic strictness: Conservative'
+                  : 'Aramaic strictness: Standard'
+              );
             }}
+            onRunSpellCheck={() => runSpellCheck(true, false)}
+            onToggleSpellMarks={toggleSpellMarks}
+            onJumpToSpellWord={handleJumpToSpellWord}
+            onReplaceSpellWord={replaceSpellWord}
+            onAddCustomWord={handleAddCustomWord}
             onRemoveCustomWord={(word) =>
               setCustomDictionary((prev) => prev.filter((w) => w !== word))
             }
-            onIgnoreSpellWord={(word) => {
-              setIgnoredSpellWords((prev) => new Set(prev).add(word));
-              setSpellIssues((prev) => prev.filter((i) => i.clean !== word));
+            onIgnoreSpellWord={handleIgnoreSpellWordInDoc}
+            onClearIgnoredWords={() => {
+              setDocuments((prev) =>
+                prev.map((d) => (d.id === activeDoc.id ? { ...d, ignoredWords: [] } : d))
+              );
+              setIgnoredOnceKeys(new Set());
+              showToast('Restored ignored words for this document.');
             }}
             onSaveToArchive={() => {
               const html = editorRef.current
@@ -1879,6 +2119,19 @@ export default function App() {
             }
           }}
         >
+          {/* Subtle floating Exit Focus trigger in Focus / Read mode */}
+          {isReadMode && (
+            <button
+              type="button"
+              onClick={() => setIsReadMode(false)}
+              title="Exit Focus Mode (F11)"
+              className="ktav-no-print fixed top-3 right-4 z-30 h-7 px-2.5 inline-flex items-center gap-1.5 rounded bg-surface/90 border border-line shadow-xs text-[11.5px] text-muted hover:text-ink hover:bg-surface transition-colors whitespace-nowrap"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span>Exit Focus</span>
+            </button>
+          )}
+
           {/* Floating image resize bar when an inline image is selected */}
           {selectedImg && !activeDoc.protected && (
             <div className="ktav-no-print sticky top-2 z-20 mb-3 px-3 py-1.5 bg-surface border border-line rounded-md shadow-md flex items-center gap-3 text-[12px]">
@@ -2030,14 +2283,21 @@ export default function App() {
                 const target = e.target as HTMLElement;
                 const spellEl = target.closest('mark.spell-err') as HTMLElement | null;
                 const spellWord = spellEl ? spellEl.textContent || null : null;
-                const spellSuggestions = spellWord
-                  ? getHebrewSuggestions(spellWord, customDictSet, 4)
-                  : [];
+                const spellClean = spellEl?.dataset.word || null;
+                const spellLang = (spellEl?.dataset.lang as SpellLanguage | undefined) || null;
+                const spellOccKey = spellEl?.dataset.occ || null;
+                const spellSuggestions =
+                  spellWord && spellLang
+                    ? getSuggestions(spellWord, spellLang, customDictSet, 5)
+                    : [];
                 const inTable = Boolean(target.closest('td, th, table'));
                 setCtxMenu({
-                  x: Math.min(e.clientX, window.innerWidth - 220),
-                  y: Math.min(e.clientY, window.innerHeight - 280),
+                  x: Math.min(e.clientX, window.innerWidth - 230),
+                  y: Math.min(e.clientY, window.innerHeight - 320),
                   spellWord,
+                  spellClean,
+                  spellLang,
+                  spellOccKey,
                   spellSuggestions,
                   inTable,
                 });
@@ -2082,8 +2342,24 @@ export default function App() {
         <div className="flex items-center gap-2 shrink-0 tabular-nums">
           <button
             type="button"
+            onClick={() => {
+              setActiveDrawer((prev) => {
+                const next = prev === 'spellcheck' ? null : 'spellcheck';
+                if (next === 'spellcheck') setTimeout(() => runSpellCheck(false, true), 30);
+                return next;
+              });
+            }}
+            className="hover:text-ink transition-colors whitespace-nowrap"
+            title="Open Spell-Check language & review panel"
+          >
+            Spell: {activeSpellMode === 'auto' ? 'Auto' : activeSpellMode === 'he' ? 'Hebrew' : activeSpellMode === 'arc' ? 'Aramaic' : activeSpellMode === 'en' ? 'English' : 'Off'}
+            {activeSpellMode !== 'off' && spellIssues.length > 0 ? ` (${spellIssues.length})` : ''}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
             onClick={() => handleSetParagraphDir(format.direction === 'rtl' ? 'ltr' : 'rtl')}
-            className="hover:text-ink transition-colors"
+            className="hover:text-ink transition-colors whitespace-nowrap"
             title="Toggle current paragraph direction"
           >
             {format.direction === 'rtl' ? 'RTL (Hebrew)' : 'LTR (English)'}
@@ -2133,36 +2409,74 @@ export default function App() {
         >
           {ctxMenu.spellWord && (
             <>
-              <div className="px-3 py-1 text-[11px] text-muted" dir="rtl">
-                {ctxMenu.spellWord}
-              </div>
-              {ctxMenu.spellSuggestions.map((sug) => (
-                <button
-                  key={sug}
-                  type="button"
-                  dir="rtl"
-                  onClick={() => {
-                    replaceSpellWord(ctxMenu.spellWord!, sug);
-                    setCtxMenu(null);
-                  }}
-                  className="w-full px-3 py-1.5 text-right font-semibold text-accent hover:bg-surface-subtle"
+              <div className="px-3 py-1 flex items-center justify-between gap-2 text-[11px] text-muted">
+                <span>{ctxMenu.spellLang ? SPELL_LANG_SHORT[ctxMenu.spellLang] : 'Spelling'}</span>
+                <span
+                  dir={ctxMenu.spellLang === 'en' ? 'ltr' : 'rtl'}
+                  className="truncate max-w-28 text-ink/80"
                 >
-                  {sug}
-                </button>
-              ))}
+                  {ctxMenu.spellWord}
+                </span>
+              </div>
+              {ctxMenu.spellSuggestions.length > 0 ? (
+                ctxMenu.spellSuggestions.map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    dir={ctxMenu.spellLang === 'en' ? 'ltr' : 'rtl'}
+                    onClick={() => {
+                      if (ctxMenu.spellOccKey) {
+                        replaceSingleSpellMark(ctxMenu.spellOccKey, ctxMenu.spellWord!, sug);
+                      } else {
+                        replaceSpellWord(ctxMenu.spellWord!, sug);
+                      }
+                      setCtxMenu(null);
+                    }}
+                    className={`w-full px-3 py-1.5 font-semibold text-accent hover:bg-surface-subtle ${
+                      ctxMenu.spellLang === 'en' ? 'text-left' : 'text-right'
+                    }`}
+                  >
+                    {sug}
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-1 text-[11px] text-muted italic">No suggestions</div>
+              )}
+              <div className="my-1 border-t border-line" />
               <button
                 type="button"
                 onClick={() => {
-                  const clean = normalizeHebrewWord(ctxMenu.spellWord!);
-                  if (clean && !customDictionary.includes(clean)) {
-                    setCustomDictionary((p) => [...p, clean]);
-                  }
+                  handleAddCustomWord(ctxMenu.spellClean || ctxMenu.spellWord!);
                   setCtxMenu(null);
-                  showToast(`Added "${clean}" to dictionary.`);
                 }}
                 className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
               >
-                Add to Custom Dictionary
+                Add to Personal Dictionary
+              </button>
+              {ctxMenu.spellOccKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleIgnoreSpellOnce(
+                      ctxMenu.spellOccKey!,
+                      ctxMenu.spellClean || normalizePersonalWord(ctxMenu.spellWord!)
+                    );
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+                >
+                  Ignore Once
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  handleIgnoreSpellWordInDoc(ctxMenu.spellClean || ctxMenu.spellWord!);
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+              >
+                Ignore Throughout Document
               </button>
               <div className="my-1 border-t border-line" />
             </>

@@ -1,11 +1,42 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
+import { buildSync } from 'esbuild';
 import JSZip from 'jszip';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+
+/** Helper: bundle a TS module from src/ with esbuild so plain `node --test` tests the real code */
+async function loadTsModule(relPath) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ktav-test-'));
+  const outfile = path.join(tmpDir, `${path.basename(relPath, '.ts')}.mjs`);
+  buildSync({
+    entryPoints: [path.join(ROOT, relPath)],
+    outfile,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    banner: {
+      js: `import { createRequire as _ktavReq } from 'node:module'; const require = _ktavReq(import.meta.url);`,
+    },
+    logLevel: 'silent',
+  });
+  return import(pathToFileURL(outfile).href);
+}
+
+/** Hydrate globalThis.window._torahDict from public/vendor/dictionary.js */
+function ensureTorahDictOnGlobal() {
+  if (!globalThis.window) globalThis.window = {};
+  if (globalThis.window._torahDict) return globalThis.window._torahDict;
+  const dictCode = fs.readFileSync(path.join(ROOT, 'public/vendor/dictionary.js'), 'utf-8');
+  const sandbox = { window: globalThis.window };
+  vm.runInNewContext(dictCode, sandbox);
+  return globalThis.window._torahDict;
+}
 
 test('Zero Otzaria SDK calls remain in application source or Electron shell', () => {
   const dirs = ['src', 'electron'];
@@ -26,6 +57,22 @@ test('Zero Otzaria SDK calls remain in application source or Electron shell', ()
   assert.deepEqual(hits, [], `Found leftover Otzaria SDK references in: ${hits.join(', ')}`);
 });
 
+test('Zero Hspell or AGPL/GPL spell-check packages in package.json', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'));
+  const allDeps = {
+    ...(pkg.dependencies || {}),
+    ...(pkg.devDependencies || {}),
+  };
+  const forbidden = Object.keys(allDeps).filter((name) =>
+    /hspell|hunspell-he|aspell-he|dictionary-he/i.test(name)
+  );
+  assert.deepEqual(
+    forbidden,
+    [],
+    `Found AGPL/GPL Hebrew dictionary package(s): ${forbidden.join(', ')}`
+  );
+});
+
 test('Zero external CDN links in index.html or CSS', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
   const css = fs.readFileSync(path.join(ROOT, 'src', 'index.css'), 'utf-8');
@@ -33,13 +80,16 @@ test('Zero external CDN links in index.html or CSS', () => {
   assert.equal(/https?:\/\//i.test(css), false, 'src/index.css should not reference external CDNs');
 });
 
-test('All offline bundled vendor assets and fonts exist and are non-empty', () => {
+test('All offline bundled vendor assets, dictionaries, and fonts exist', () => {
   const required = [
     'public/vendor/dictionary.js',
     'public/vendor/jszip.min.js',
     'public/vendor/mammoth.min.js',
+    'public/vendor/en/index.aff',
+    'public/vendor/en/index.dic',
     'public/fonts/selawk.woff2',
     'public/fonts/selawkb.woff2',
+    'LICENSES.md',
   ];
   for (const rel of required) {
     const stat = fs.statSync(path.join(ROOT, rel));
@@ -47,28 +97,134 @@ test('All offline bundled vendor assets and fonts exist and are non-empty', () =
   }
 });
 
-test('Bundled Hebrew Torah dictionary loads offline and supports upstream prefix rule', () => {
-  const dictCode = fs.readFileSync(path.join(ROOT, 'public/vendor/dictionary.js'), 'utf-8');
-  const sandbox = { window: {} };
-  vm.runInNewContext(dictCode, sandbox);
-  const dict = sandbox.window._torahDict;
-  assert.ok(dict && typeof dict.has === 'function' && typeof dict.size === 'number', 'window._torahDict must be a Set-like collection');
-  assert.ok(dict.size > 50000, `Expected >50k Torah dictionary terms, got ${dict.size}`);
-
-  const prefixes = ['ד', 'ו', 'ב', 'כ', 'ל', 'מ', 'ה', 'ש'];
-  const isKnown = (w) => {
-    const clean = w.replace(/[\u05B0-\u05C7]/g, '').replace(/״/g, '"').replace(/׳/g, "'");
-    if (dict.has(clean)) return true;
-    return prefixes.some((p) => dict.has(p + clean));
-  };
-
-  for (const term of ['תורה', 'גמרא', 'רש״י', 'הלכה', 'ברכות', 'מַאימָתַי']) {
-    assert.equal(isKnown(term), true, `Expected Torah term "${term}" to be recognized`);
-  }
-  assert.equal(isKnown('בדיקהשגויהלגמרי123'), false, 'Invalid nonsense word should be flagged');
+test('Bundled Hebrew Torah dictionary loads offline with >100k entries', () => {
+  const dict = ensureTorahDictOnGlobal();
+  assert.ok(
+    dict && typeof dict.has === 'function' && typeof dict.size === 'number',
+    'window._torahDict must be a Set-like collection'
+  );
+  assert.ok(dict.size > 100000, `Expected >100k Torah dictionary terms, got ${dict.size}`);
 });
 
-test('Electron main & preload enforce hardened security settings', () => {
+test('3-language offline spell engine: English (SCOWL + Judaica terms + suggestions)', async () => {
+  ensureTorahDictOnGlobal();
+  const spell = await loadTsModule('src/services/spellService.ts');
+  const aff = fs.readFileSync(path.join(ROOT, 'public/vendor/en/index.aff'), 'utf-8');
+  const dic = fs.readFileSync(path.join(ROOT, 'public/vendor/en/index.dic'), 'utf-8');
+  const ok = await spell.initEnglishDictionary({ aff, dic });
+  assert.equal(ok, true, 'English offline dictionary should initialize');
+
+  const empty = new Set();
+  for (const valid of [
+    'manuscript',
+    'commentary',
+    'Halachic',
+    'Rambam',
+    'Sugya',
+    'Rishonim',
+    'Shulchan',
+    'niqqud',
+  ]) {
+    const res = spell.checkToken(valid, 'auto', empty, empty, 'conservative');
+    assert.equal(res.valid, true, `Expected valid English/Judaica term "${valid}"`);
+  }
+
+  for (const typo of ['mispelled', 'recieve', 'definately']) {
+    const res = spell.checkToken(typo, 'auto', empty, empty, 'conservative');
+    assert.equal(res.valid, false, `Expected English typo "${typo}" to be flagged`);
+    assert.equal(res.language, 'en');
+    const sugs = spell.getSuggestions(typo, 'en', empty, 5);
+    assert.ok(sugs.length > 0, `Expected suggestions for English typo "${typo}"`);
+  }
+});
+
+test('3-language offline spell engine: Hebrew morphology, niqqud, acronyms & typos', async () => {
+  ensureTorahDictOnGlobal();
+  const spell = await loadTsModule('src/services/spellService.ts');
+  const empty = new Set();
+
+  const validHebrew = [
+    'תורה',
+    'הלכה',
+    'ברכות',
+    'בְּרֵאשִׁית',
+    'שָׁלוֹם',
+    'ובהלכותיהם',
+    'שמצינו',
+    'רש״י',
+    'שו״ע',
+    'ס״ק',
+    'בס״ד',
+    'רמב״ם',
+    'כ״ג',
+  ];
+  for (const word of validHebrew) {
+    const res = spell.checkToken(word, 'he', empty, empty, 'conservative');
+    assert.equal(res.valid, true, `Expected valid Hebrew term "${word}"`);
+  }
+
+  const typo = 'תורההה';
+  const bad = spell.checkToken(typo, 'he', empty, empty, 'conservative');
+  assert.equal(bad.valid, false, `Expected deliberate Hebrew typo "${typo}" to be flagged`);
+
+  const nearTypo = 'תורא';
+  const sugs = spell.getSuggestions(nearTypo, 'he', empty, 5);
+  assert.ok(Array.isArray(sugs) && sugs.length > 0, 'Expected Hebrew correction suggestions');
+});
+
+test('3-language offline spell engine: Rabbinic Aramaic lexicon, variants & typos', async () => {
+  ensureTorahDictOnGlobal();
+  const spell = await loadTsModule('src/services/spellService.ts');
+  const empty = new Set();
+
+  const validAramaic = [
+    'מאימתי',
+    'מיתיבי',
+    'איבעיא',
+    'להו',
+    'אשכחן',
+    'למימרא',
+    'הלכתא',
+    'תיובתא',
+    'תיקו',
+    'שפיר',
+    'קאמר',
+    'דאמר',
+    'מנלן',
+  ];
+  for (const word of validAramaic) {
+    const res = spell.checkToken(word, 'arc', empty, empty, 'conservative');
+    assert.equal(res.valid, true, `Expected valid Rabbinic Aramaic term "${word}"`);
+  }
+
+  // Conservative variant spelling recognition (plene/defective & -א/-ה)
+  for (const variant of ['אדרבה', 'אדרבא', 'דווקא', 'דוקא', 'הילכתא', 'הלכתא']) {
+    const res = spell.checkToken(variant, 'auto', empty, empty, 'conservative');
+    assert.equal(res.valid, true, `Expected conservative variant "${variant}" to be accepted`);
+  }
+
+  // Deliberate Aramaic typo
+  const badArc = spell.checkToken('מאימתיייז', 'arc', empty, empty, 'conservative');
+  assert.equal(badArc.valid, false, 'Expected deliberate Aramaic typo to be flagged');
+});
+
+test('Font collection resolves dual-script Word DOCX font pairs cleanly', async () => {
+  const fonts = await loadTsModule('src/services/fonts.ts');
+  assert.ok(fonts.FONT_COLLECTION.length >= 20, 'Expected expanded curated font collection');
+
+  const frank = fonts.resolveWordFontPair('"Frank Ruhl Libre", "EB Garamond", serif');
+  assert.equal(frank.cs, 'Frank Ruhl Libre');
+  assert.ok(frank.ascii.length > 0);
+
+  const eb = fonts.resolveWordFontPair('"EB Garamond", "Frank Ruhl Libre", serif');
+  assert.equal(eb.ascii, 'EB Garamond');
+  assert.ok(eb.cs.length > 0);
+
+  const david = fonts.findFontByCss('David, "David Libre", serif');
+  assert.ok(david, 'Expected legacy David font to be preserved');
+});
+
+test('Electron main & preload enforce hardened offline security settings', () => {
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
   const preloadSrc = fs.readFileSync(path.join(ROOT, 'electron/preload.cjs'), 'utf-8');
 
@@ -76,18 +232,18 @@ test('Electron main & preload enforce hardened security settings', () => {
   assert.match(mainSrc, /nodeIntegration:\s*false/);
   assert.match(mainSrc, /sandbox:\s*true/);
   assert.match(mainSrc, /Content-Security-Policy/);
-  assert.match(mainSrc, /connect-src 'none'/);
+  assert.match(mainSrc, /connect-src 'self'/);
   assert.match(mainSrc, /atomicWriteFile/);
   assert.match(preloadSrc, /contextBridge\.exposeInMainWorld\('ktavElectron'/);
 });
 
-test('OpenXML DOCX package structure contains valid RTL/bidi XML', async () => {
+test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XML', async () => {
   const zip = new JSZip();
   const sampleXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
     <w:body>
-      <w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t>שלום עולם 123</w:t></w:r></w:p>
-      <w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t>English mixed with </w:t></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:t>רמב״ם</w:t></w:r></w:p>
+      <w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="EB Garamond" w:hAnsi="EB Garamond" w:cs="Frank Ruhl Libre"/><w:rtl/></w:rPr><w:t>שלום עולם 123</w:t></w:r></w:p>
+      <w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="EB Garamond" w:hAnsi="EB Garamond" w:cs="Frank Ruhl Libre"/></w:rPr><w:t>English mixed with </w:t></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:t>רמב״ם</w:t></w:r></w:p>
       <w:sectPr><w:bidi/><w:rtlGutter/></w:sectPr>
     </w:body>
   </w:document>`;
@@ -97,6 +253,8 @@ test('OpenXML DOCX package structure contains valid RTL/bidi XML', async () => {
   const xml = await reloaded.file('word/document.xml').async('string');
   assert.match(xml, /<w:bidi\/>/);
   assert.match(xml, /<w:rtl\/>/);
+  assert.match(xml, /w:ascii="EB Garamond"/);
+  assert.match(xml, /w:cs="Frank Ruhl Libre"/);
   assert.match(xml, /שלום עולם 123/);
   assert.match(xml, /רמב״ם/);
 });
