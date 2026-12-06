@@ -159,9 +159,9 @@ export const KtavHost = {
 
   getRuntimeLabel(): string {
     if (this.isElectron()) {
-      return `Windows Desktop · v${window.ktavElectron?.appVersion || '2.0.0'}`;
+      return `Windows Desktop · v${window.ktavElectron?.appVersion || 'unknown'}`;
     }
-    return 'Standalone Offline Mode · v2.0.0';
+    return 'Standalone Offline Mode';
   },
 
   async loadWorkspace(): Promise<PersistedWorkspace | null> {
