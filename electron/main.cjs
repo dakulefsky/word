@@ -56,15 +56,22 @@ function validateFilePath(filePath) {
 }
 
 function createWindow(openFilePath = null) {
-  const iconPath = path.join(
-    __dirname,
-    '..',
-    'dist',
-    'src',
-    'assets',
-    'images',
-    'ktav_app_icon_1796585635824.jpg'
-  );
+  // Packaged builds carry the generated Windows ICO in process.resourcesPath.
+  // Keep the bundled JPG as a development/fallback icon.
+  let iconPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.ico')
+    : path.join(__dirname, '..', 'build', 'icon.ico');
+  if (!fs.existsSync(iconPath)) {
+    iconPath = path.join(
+      __dirname,
+      '..',
+      'dist',
+      'src',
+      'assets',
+      'images',
+      'ktav_app_icon_1796585635824.jpg'
+    );
+  }
 
   const win = new BrowserWindow({
     width: 1320,
