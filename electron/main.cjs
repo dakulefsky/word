@@ -13,7 +13,8 @@ const windows = new Set();
 const closingConfirmed = new WeakSet();
 const readyWindows = new WeakSet();
 const registeredWindows = new WeakSet();
-let pendingOpenFiles = [];
+const pendingOpenFiles = new WeakMap();
+let startupOpenFiles = [];
 
 function getDataDir() {
   const dir = path.join(app.getPath('userData'), 'ktav-data');
@@ -97,11 +98,15 @@ function createWindow(openFilePath = null) {
   });
 
   windows.add(win);
+  if (openFilePath) enqueueOpenFile(win, openFilePath);
+  if (startupOpenFiles.length) {
+    startupOpenFiles.forEach((filePath) => enqueueOpenFile(win, filePath));
+    startupOpenFiles = [];
+  }
 
   win.once('ready-to-show', () => {
     readyWindows.add(win);
     win.show();
-    if (openFilePath) pendingOpenFiles.push(openFilePath);
     flushPendingOpenFiles(win);
   });
 
@@ -163,8 +168,7 @@ if (!gotLock) {
       if (targetWin.isMinimized()) targetWin.restore();
       targetWin.focus();
       if (fileArg) {
-        if (registeredWindows.has(targetWin)) targetWin.webContents.send('ktav:openExternalFile', fileArg);
-        else pendingOpenFiles.push(fileArg);
+        enqueueOpenFile(targetWin, fileArg);
       }
     } else {
       createWindow(fileArg || null);
@@ -205,19 +209,26 @@ app.on('window-all-closed', () => {
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   const win = Array.from(windows)[0];
-  if (win && !win.isDestroyed() && registeredWindows.has(win)) {
-    win.webContents.send('ktav:openExternalFile', filePath);
-  } else {
-    pendingOpenFiles.push(filePath);
-  }
+  if (win && !win.isDestroyed()) enqueueOpenFile(win, filePath);
+  else startupOpenFiles.push(filePath);
 });
+
+function enqueueOpenFile(win, filePath) {
+  if (!win || win.isDestroyed()) return;
+  if (registeredWindows.has(win)) {
+    win.webContents.send('ktav:openExternalFile', filePath);
+    return;
+  }
+  const queued = pendingOpenFiles.get(win) || [];
+  queued.push(filePath);
+  pendingOpenFiles.set(win, queued);
+}
 
 function flushPendingOpenFiles(win) {
   if (!win || win.isDestroyed() || !registeredWindows.has(win)) return;
-  while (pendingOpenFiles.length > 0) {
-    const next = pendingOpenFiles.shift();
-    win.webContents.send('ktav:openExternalFile', next);
-  }
+  const queued = pendingOpenFiles.get(win) || [];
+  pendingOpenFiles.delete(win);
+  queued.forEach((filePath) => win.webContents.send('ktav:openExternalFile', filePath));
 }
 
 ipcMain.on('ktav:openExternalFileReady', (event) => {
