@@ -365,26 +365,25 @@ export default function App() {
   }, [ready, activeDoc, pushUndoSnapshot]);
 
   // Persist workspace reliably + crash recovery journal
-  const persistNow = useCallback(async () => {
-    if (!workspaceRef.current) return;
+  const persistNow = useCallback(async (): Promise<boolean> => {
+    const snapshot = workspaceRef.current;
+    if (!snapshot) return false;
     setSaveStatus('Saving…');
     try {
-      await KtavHost.saveWorkspace(workspaceRef.current);
+      await KtavHost.saveWorkspace(snapshot);
       await KtavHost.writeRecovery({
         cleanShutdown: false,
         timestamp: Date.now(),
-        activeDocId: workspaceRef.current.activeDocId,
-        documents: workspaceRef.current.documents,
+        activeDocId: snapshot.activeDocId,
+        documents: snapshot.documents,
       });
       setSaveStatus('Saved');
 
-      // Rolling automatic backup every 3 minutes while editing
+      // Backup history is secondary: a backup failure must not mark a successfully
+      // saved workspace as unsaved or block the user's next edit.
       const now = Date.now();
-      const curDoc = workspaceRef.current.documents.find(
-        (d) => d.id === workspaceRef.current!.activeDocId
-      );
+      const curDoc = snapshot.documents.find((d) => d.id === snapshot.activeDocId);
       if (curDoc && now - lastBackupTimeRef.current > 180_000) {
-        lastBackupTimeRef.current = now;
         const snap: BackupSnapshot = {
           id: `bak_${now}`,
           docId: curDoc.id,
@@ -394,11 +393,19 @@ export default function App() {
           reason: 'autosave',
           wordCount: countDocumentStats(curDoc.contentHtml).words,
         };
-        await KtavHost.saveBackup(snap);
-        setBackups(await KtavHost.loadBackups());
+        try {
+          await KtavHost.saveBackup(snap);
+          lastBackupTimeRef.current = now;
+          const savedBackups = await KtavHost.loadBackups();
+          setBackups(savedBackups);
+        } catch {
+          // The primary workspace and recovery journal are already safely saved.
+        }
       }
+      return true;
     } catch {
       setSaveStatus('Unsaved');
+      return false;
     }
   }, []);
 
@@ -501,7 +508,7 @@ export default function App() {
     if (!ready) return;
     scheduleAutosave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archive, stickyNotes, comments, macros, clips, customDictionary, settings]);
+  }, [documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings]);
 
   // Sync editor DOM -> React document state
   const commitEditorChange = useCallback(
@@ -1751,7 +1758,9 @@ export default function App() {
         }}
         onOpenFile={() => void handleOpenFile()}
         onSaveWorkspace={() =>
-          void persistNow().then(() => showToast('Workspace saved locally.'))
+          void persistNow().then((saved) =>
+            showToast(saved ? 'Workspace saved locally.' : 'Could not save the workspace. Please try again.')
+          )
         }
         onExport={(fmt, force) => void handleExport(fmt, force)}
         onCreateBackup={async () => {
