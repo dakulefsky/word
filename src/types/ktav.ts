@@ -255,6 +255,7 @@ declare global {
       installUpdate: () => Promise<{ started: boolean }>;
       onUpdateProgress: (cb: (progress: { percent: number | null; transferred: number; total: number }) => void) => () => void;
       onUpdateAvailable: (cb: (info: { latestVersion: string; currentVersion: string }) => void) => () => void;
+      loadEnglishDictionary: () => Promise<{ aff: string; dic: string }>;
       loadWorkspace: () => Promise<PersistedWorkspace | null>;
       saveWorkspace: (data: PersistedWorkspace) => Promise<void>;
       loadBackups: () => Promise<BackupSnapshot[]>;
