@@ -51,9 +51,9 @@ export function parseKtavDocument(
     ? parsed.ignoredWords.filter((w): w is string => typeof w === 'string' && w.length > 0)
     : [];
   const contentHtml = sanitizeImportedHtml(parsed.contentHtml || '<p dir="rtl"><br></p>');
-  const footnoteIds = Array.from(contentHtml.matchAll(/data-fn="(\\d+)"/g), (match) => Number(match[1]))
+  const footnoteIds = Array.from(contentHtml.matchAll(/data-fn="(\d+)"/g), (match) => Number(match[1]))
     .filter((id) => Number.isSafeInteger(id) && id > 0);
-  const endnoteIds = Array.from(contentHtml.matchAll(/data-en="(\\d+)"/g), (match) => Number(match[1]))
+  const endnoteIds = Array.from(contentHtml.matchAll(/data-en="(\d+)"/g), (match) => Number(match[1]))
     .filter((id) => Number.isSafeInteger(id) && id > 0);
 
   return createNewDocument({
