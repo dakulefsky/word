@@ -39,4 +39,9 @@ Do not copy or adapt Klei Kodesh source code into Ktav without an explicit licen
 
 ## Current status
 
-The Otzaria bridge is implemented and packaged. DOCX import/export exists in Ktav, but full Klei Kodesh round-trip compatibility has not yet been certified against a representative set of real Klei Kodesh documents. The next engineering step is a fixture-based DOCX audit, followed by targeted fixes for any formatting loss.
+- The Otzaria bridge is implemented and packaged.
+- Ktav exports its editable footnotes as native WordprocessingML footnotes (`word/footnotes.xml`) with native reference markers, instead of flattening them into ordinary body text.
+- DOCX import/export exists, but native Word/Klei Kodesh footnote import and full round-trip compatibility have not yet been certified against a representative set of real documents.
+- The next engineering step is a fixture-based DOCX audit, including footnote-heavy Hebrew documents, followed by targeted fixes for any formatting loss.
+
+Do not describe compatibility as complete until imported Word footnotes can be edited in Ktav and exported back without loss, and the result has been opened and checked in Microsoft Word.
