@@ -250,6 +250,7 @@ declare global {
         installerName?: string | null;
       }>;
       downloadUpdate: () => Promise<{ downloaded: boolean; version: string; fileName: string; verified: boolean }>;
+      cancelUpdateDownload: () => Promise<boolean>;
       installUpdate: () => Promise<{ started: boolean }>;
       onUpdateProgress: (cb: (progress: { percent: number | null; transferred: number; total: number }) => void) => () => void;
       onUpdateAvailable: (cb: (info: { latestVersion: string; currentVersion: string }) => void) => () => void;
