@@ -334,7 +334,7 @@ test('Imported HTML sanitizer removes active content and restricts navigation an
   assert.match(defaultsSrc, /name\.startsWith\('on'\)/);
   assert.match(defaultsSrc, /lower\.startsWith\('https:\/\/'\)/);
   assert.match(defaultsSrc, /lower\.startsWith\('http:\/\/'\)/);
-  assert.match(defaultsSrc, /data:image\\//);
+  assert.match(defaultsSrc, /data:image/);
   assert.match(defaultsSrc, /srcdoc/);
 });
 
