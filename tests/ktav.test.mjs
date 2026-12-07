@@ -597,7 +597,7 @@ test('Otzaria selections are inserted with their book and reference attribution'
 
 test('Document-list changes trigger workspace autosave and manual save reports failures', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
-  assert.match(appSrc, /\}, \[documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings\]\);/);
+  assert.match(appSrc, /\}, \[ready, startupError, documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings\]\);/);
   assert.match(appSrc, /const persistNow = useCallback\(async \(\): Promise<boolean> =>/);
   assert.match(appSrc, /persistNow\(\)\.then\(\(saved\) =>[\s\S]*saved \? 'Workspace saved locally\.'/);
 });
