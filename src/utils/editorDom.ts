@@ -56,6 +56,8 @@ export function parseKtavDocument(
     : [];
   const rawHtml = typeof parsed.contentHtml === 'string' ? parsed.contentHtml : '';
   const contentHtml = sanitizeImportedHtml(rawHtml || '<p dir="rtl"><br></p>');
+  const headerHtml =
+    typeof parsed.headerHtml === 'string' ? sanitizeImportedHtml(parsed.headerHtml) : '';
   const safeTitle =
     typeof parsed.title === 'string' && parsed.title.trim()
       ? parsed.title.trim().slice(0, 240)
@@ -81,6 +83,7 @@ export function parseKtavDocument(
     title: safeTitle,
     filePath,
     contentHtml,
+    headerHtml,
     footnotesCount: footnoteIds.length ? Math.max(...footnoteIds) : 0,
     endnotesCount: endnoteIds.length ? Math.max(...endnoteIds) : 0,
     direction: parsed.direction === 'ltr' ? 'ltr' : 'rtl',
