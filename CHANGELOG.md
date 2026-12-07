@@ -1,5 +1,13 @@
 # Changelog — Ktav (כתב)
 
+## v2.3.0 — In-app updates
+
+- Added a Windows desktop update checker under Tools → Check for Updates.
+- Downloads the official GitHub Release installer and verifies its SHA-256 checksum before installation.
+- Saves the live editor contents, workspace, and recovery journal before restarting to apply an update.
+- Windows version tags now publish the installer, portable executable, Otzaria plugin, and checksum manifest as GitHub Release assets.
+- Background checks are periodic and non-blocking; offline editing remains available.
+
 ## v2.2.0 — Reliability, Hebrew & Aramaic Spell-Checking Accuracy & Windows Packaging Fixes
 
 ### Windows Build, Packaging & File Associations
@@ -7,7 +15,7 @@
 - Generated a real 6-layer Windows application icon (`build/icon.ico`: 256, 128, 64, 48, 32, and 16 px RGBA) plus `public/icon.png` (256×256) and fixed Electron's runtime icon path resolution in `electron/main.cjs`.
 - Updated `electron-builder.yml` with separate `artifactName` templates (`Ktav-Setup-${version}-${arch}.${ext}` and `Ktav-Portable-${version}-${arch}.${ext}`) so portable builds no longer overwrite the NSIS installer.
 - Scoped Windows default file associations exclusively to `.ktav` (removed `.docx` takeover by default; `.docx` remains fully supported via File → Open, drag-and-drop, and export).
-- Note: Auto-updater publishing and Windows code signing are not yet configured, and the Windows `.exe` installer must be built on a Windows runner (`windows-latest` GitHub Actions or local Windows machine).
+- At v2.2.0, automatic release publishing and in-app updating were not yet configured. v2.3.0 adds the release and update pipeline; Windows code signing remains a separate future step. The Windows `.exe` installer must be built on a Windows runner.
 
 ### Hebrew & Rabbinic Aramaic Spell-Checking Accuracy
 - Fixed Unicode Hebrew tokenizer bug where `\u05BE` (maqaf `־`), `\u05C0` (paseq `׀`), and `\u05C3` (sof pasuq `׃`) were swallowed inside `\u0591-\u05C7`, gluing pointed Tanakh words together.
