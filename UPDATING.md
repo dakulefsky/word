@@ -26,7 +26,7 @@ can be downloaded and installed directly from inside Ktav.
 6. Starts the same per-user NSIS installer in silent mode, targeting the
    current installation directory, then exits Ktav.
 
-For safety, in-app installation is blocked while multiple Ktav windows are open. Close extra windows first.
+For safety, in-app installation is blocked while multiple Ktav windows are open. Ktav currently persists one shared workspace across windows, so concurrent multi-window editing is not safe; use one window and save or export any work in other windows before closing them.
 
 The installer is configured to launch Ktav again after installation. If workspace or recovery verification fails, Ktav does not proceed with an update or silently close the window; it asks you to retry or keep working.
 
