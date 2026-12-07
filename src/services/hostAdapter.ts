@@ -13,6 +13,8 @@ const DB_VERSION = 1;
 const STORE_KV = 'kv';
 const STORE_BACKUPS = 'backups';
 const MAX_BACKUPS = 40;
+const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
+const SUPPORTED_IMPORT_EXTENSIONS = new Set(['docx', 'ktav', 'html', 'htm', 'txt']);
 
 let cachedDbPromise: Promise<IDBDatabase> | null = null;
 
@@ -250,7 +252,7 @@ export const KtavHost = {
     }
 
     // Standard browser file picker (works reliably inside iframes & desktop browsers)
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = '.docx,.ktav,.html,.htm,.txt';
@@ -262,6 +264,8 @@ export const KtavHost = {
         }
         try {
           const extension = getExtension(file.name);
+          if (!SUPPORTED_IMPORT_EXTENSIONS.has(extension)) throw new Error('Unsupported document type.');
+          if (file.size > MAX_IMPORT_BYTES) throw new Error('The selected document exceeds Ktav’s 100 MB import limit.');
           const buf = await file.arrayBuffer();
           const data = new Uint8Array(buf);
           const text =
@@ -274,8 +278,8 @@ export const KtavHost = {
             data,
             text,
           });
-        } catch {
-          resolve({ canceled: true });
+        } catch (error) {
+          reject(error);
         }
       };
       input.oncancel = () => resolve({ canceled: true });
@@ -285,6 +289,12 @@ export const KtavHost = {
 
   async readDroppedFile(file: File): Promise<OpenFileResult> {
     const extension = getExtension(file.name);
+    if (!SUPPORTED_IMPORT_EXTENSIONS.has(extension)) {
+      throw new Error('Unsupported file type. Drop a DOCX, Ktav, HTML, or TXT document.');
+    }
+    if (file.size > MAX_IMPORT_BYTES) {
+      throw new Error('The selected document exceeds Ktav’s 100 MB import limit.');
+    }
     const buf = await file.arrayBuffer();
     const data = new Uint8Array(buf);
     const text =
