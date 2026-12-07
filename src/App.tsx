@@ -1106,11 +1106,16 @@ export default function App() {
           showToast(`Opened ${res.fileName}`);
         } else if ((ext === 'html' || ext === 'htm') && res.text) {
           const parsed = new DOMParser().parseFromString(res.text, 'text/html');
+          const exportedHeader = parsed.body.querySelector('.ktav-page-header-export');
+          const headerHtml = sanitizeImportedHtml(exportedHeader?.innerHTML || '');
+          exportedHeader?.remove();
           const safeHtml = sanitizeImportedHtml(parsed.body.innerHTML || res.text);
           const doc = createNewDocument({
             title: baseTitle,
             filePath: res.filePath || null,
             contentHtml: safeHtml,
+            headerHtml,
+            direction: parsed.documentElement.dir === 'ltr' ? 'ltr' : 'rtl',
             dirty: false,
           });
           setDocuments((prev) => [...prev, doc]);
