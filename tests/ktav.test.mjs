@@ -767,3 +767,26 @@ test('DOCX import reads a separate OpenXML page header', () => {
   assert.match(docxSrc, /return \{ html, headerHtml, direction: docDirection, warnings \}/);
   assert.match(appSrc, /headerHtml: sanitizeImportedHtml\(imported\.headerHtml\)/);
 });
+
+
+test('DOCX page headers survive export and re-import as real repeating Word headers', async () => {
+  const { exportToDocxBytes, importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const bytes = await exportToDocxBytes({
+    title: 'Header round trip',
+    html: '<p dir="rtl">גוף המסמך</p>',
+    headerHtml: '<p dir="rtl">בס״ד · כותרת עליונה</p>',
+    direction: 'rtl',
+    pageSize: 'A4',
+    margins: 'normal',
+  });
+  const zip = await JSZip.loadAsync(bytes);
+  const headerXml = await zip.file('word/header1.xml')?.async('string');
+  const documentXml = await zip.file('word/document.xml')?.async('string');
+  const headerRels = await zip.file('word/_rels/header1.xml.rels');
+  assert.ok(headerXml);
+  assert.match(headerXml, /כותרת עליונה/);
+  assert.match(documentXml || '', /w:headerReference w:type="default" r:id="rIdHeader"/);
+  assert.equal(headerRels, null, 'text-only headers do not need a separate relationship part');
+  const imported = await importDocxBytes(bytes);
+  assert.match(imported.headerHtml, /כותרת עליונה/);
+});
