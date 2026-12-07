@@ -23,7 +23,7 @@ test('updater requires a checksum that names the exact installer', () => {
   assert.throws(() => updater.checksumForAsset('not-a-hash  Ktav-Setup-2.3.0-x64.exe', 'Ktav-Setup-2.3.0-x64.exe'), /checksum/);
 });
 
-test('Windows release workflow publishes verified assets for the in-app updater', async () => {
+test('Windows release workflow builds checksum-verified update assets and protects installation', async () => {
   const fs = await import('node:fs/promises');
   const workflow = await fs.readFile(new URL('../.github/workflows/build-windows.yml', import.meta.url), 'utf8');
   const pkg = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -49,4 +49,25 @@ test('Windows release workflow publishes verified assets for the in-app updater'
   assert.match(app, /KtavHost\.saveWorkspace\(workspace\)/);
   assert.match(app, /KtavHost\.writeRecovery/);
   assert.match(app, /workspaceRef\.current = workspace/);
+});
+
+
+test('Updater clears any previous verified installer before a new download attempt', async () => {
+  const source = await (await import('node:fs/promises')).readFile(
+    new URL('../electron/updater.cjs', import.meta.url),
+    'utf8'
+  );
+  assert.match(source, /const previousInstaller = downloadedInstallerPath/);
+  assert.match(source, /downloadedInstallerPath = null/);
+  assert.match(source, /downloadedInstallerHash = null/);
+  assert.match(source, /await fs\.unlink\(previousInstaller\)/);
+});
+
+test('Private source repository update-feed limitation is explicit', async () => {
+  const fs = await import('node:fs/promises');
+  const updaterSource = await fs.readFile(new URL('../electron/updater.cjs', import.meta.url), 'utf8');
+  const docs = await fs.readFile(new URL('../UPDATING.md', import.meta.url), 'utf8');
+  assert.match(updaterSource, /source repository is private/);
+  assert.match(docs, /not currently operational/);
+  assert.match(docs, /Do not embed a personal access token/);
 });
