@@ -264,9 +264,22 @@ function createWindow(openFilePath = null) {
   });
 
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('file://') && !url.startsWith('http://localhost:3000')) {
-      event.preventDefault();
+    const currentUrl = win.webContents.getURL();
+    let sameDevOrigin = false;
+    try {
+      const current = new URL(currentUrl);
+      const target = new URL(url);
+      sameDevOrigin =
+        current.protocol === 'http:' &&
+        current.hostname === 'localhost' &&
+        target.origin === current.origin;
+    } catch {
+      sameDevOrigin = false;
     }
+    // Only allow the current app document (or same-origin local dev navigation).
+    // Do not treat every file:// URL as trusted: imported links must not navigate
+    // the renderer to arbitrary local files.
+    if (url !== currentUrl && !sameDevOrigin) event.preventDefault();
   });
 
   // Graceful shutdown handshake to flush workspace & mark recovery journal clean
