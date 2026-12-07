@@ -416,10 +416,12 @@ if (!gotLock) {
     const initialArg = process.argv.find(
       (a) => /\.(docx|ktav|html?|txt)$/i.test(a) && fs.existsSync(a)
     );
-    await startOtzariaBridge().catch((error) => {
+    // Never make the editor wait for the optional Otzaria bridge.
+    // A port conflict or slow local initialization must not delay first paint.
+    createWindow(initialArg || null);
+    void startOtzariaBridge().catch((error) => {
       console.error('Ktav Otzaria bridge could not start:', error);
     });
-    createWindow(initialArg || null);
     scheduleUpdateChecks();
   });
 }
