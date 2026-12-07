@@ -911,7 +911,7 @@ export async function importDocxBytes(
     // editable markers and remove Mammoth's generated list; the OpenXML part above
     // is the authoritative source for the note text and original IDs.
     root.querySelectorAll('a[href]').forEach((anchor) => {
-      const match = /#(?:footnote|footnote-ref)-?(\\d+)/i.exec(anchor.getAttribute('href') || '');
+      const match = /#(?:footnote|footnote-ref)-?(\d+)/i.exec(anchor.getAttribute('href') || '');
       if (!match || !rawFootnotesXml) return;
       const marker = parsed.createElement('sup');
       marker.className = 'ktav-fn-ref';
