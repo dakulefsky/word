@@ -27,7 +27,22 @@ const pendingOpenFiles = new WeakMap();
 let startupOpenFiles = [];
 const readyOtzariaWindows = new WeakSet();
 const pendingOtzariaSelections = new WeakMap();
+
 const startupOtzariaSelections = [];
+
+function writeStartupDiagnostic(message, details = {}) {
+  try {
+    const logPath = path.join(app.getPath('userData'), 'ktav-startup.log');
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.appendFileSync(
+      logPath,
+      `[${new Date().toISOString()}] ${message} ${JSON.stringify(details)}\\n`,
+      'utf8'
+    );
+  } catch (error) {
+    console.error('Could not write Ktav startup diagnostic:', error);
+  }
+}
 
 const OTZARIA_BRIDGE_PORT = 43127;
 const OTZARIA_BRIDGE_MAX_BODY = 128 * 1024;
@@ -303,6 +318,37 @@ function createWindow(openFilePath = null) {
   });
 
   windows.add(win);
+
+  // Capture packaged-renderer failures to a local log so a blank window is
+  // diagnosable without opening DevTools or losing the user's documents.
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    writeStartupDiagnostic('Main frame failed to load', {
+      errorCode, errorDescription, validatedURL,
+    });
+    dialog.showErrorBox(
+      'Ktav could not load',
+      `The application window failed to load (\\${errorCode}: ${errorDescription}).\\n\\nDiagnostic log: ${path.join(app.getPath('userData'), 'ktav-startup.log')}`
+    );
+  });
+  win.webContents.on('render-process-gone', (_event, details) => {
+    writeStartupDiagnostic('Renderer process exited unexpectedly', details || {});
+  });
+  win.webContents.on('preload-error', (_event, preloadPath, error) => {
+    writeStartupDiagnostic('Preload script failed', {
+      preloadPath, error: error?.stack || String(error),
+    });
+  });
+  win.webContents.on('console-message', (_event, details) => {
+    if (details && typeof details === 'object' && details.level >= 3) {
+      writeStartupDiagnostic('Renderer console error', {
+        message: details.message,
+        sourceId: details.sourceId,
+        lineNumber: details.lineNumber,
+      });
+    }
+  });
+
   if (openFilePath) enqueueOpenFile(win, openFilePath);
   if (startupOpenFiles.length) {
     startupOpenFiles.forEach((filePath) => enqueueOpenFile(win, filePath));
