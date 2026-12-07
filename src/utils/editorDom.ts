@@ -54,14 +54,31 @@ export function parseKtavDocument(
   const ignoredWords = Array.isArray(parsed.ignoredWords)
     ? parsed.ignoredWords.filter((w): w is string => typeof w === 'string' && w.length > 0)
     : [];
-  const contentHtml = sanitizeImportedHtml(parsed.contentHtml || '<p dir="rtl"><br></p>');
+  const rawHtml = typeof parsed.contentHtml === 'string' ? parsed.contentHtml : '';
+  const contentHtml = sanitizeImportedHtml(rawHtml || '<p dir="rtl"><br></p>');
+  const safeTitle =
+    typeof parsed.title === 'string' && parsed.title.trim()
+      ? parsed.title.trim().slice(0, 240)
+      : fallbackTitle;
+  const safeScrollTop =
+    typeof parsed.scrollTop === 'number' && Number.isFinite(parsed.scrollTop)
+      ? Math.max(0, Math.min(10_000_000, parsed.scrollTop))
+      : 0;
+  const safeCreatedAt =
+    typeof parsed.createdAt === 'number' && Number.isFinite(parsed.createdAt) && parsed.createdAt > 0
+      ? parsed.createdAt
+      : Date.now();
+  const safeUpdatedAt =
+    typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) && parsed.updatedAt > 0
+      ? parsed.updatedAt
+      : safeCreatedAt;
   const footnoteIds = Array.from(contentHtml.matchAll(/data-fn="(\d+)"/g), (match) => Number(match[1]))
     .filter((id) => Number.isSafeInteger(id) && id > 0);
   const endnoteIds = Array.from(contentHtml.matchAll(/data-en="(\d+)"/g), (match) => Number(match[1]))
     .filter((id) => Number.isSafeInteger(id) && id > 0);
 
   return createNewDocument({
-    title: parsed.title || fallbackTitle,
+    title: safeTitle,
     filePath,
     contentHtml,
     footnotesCount: footnoteIds.length ? Math.max(...footnoteIds) : 0,
@@ -70,12 +87,16 @@ export function parseKtavDocument(
     pageSize: parsed.pageSize === 'Letter' ? 'Letter' : 'A4',
     margins:
       parsed.margins === 'narrow' || parsed.margins === 'wide' ? parsed.margins : 'normal',
-    pageBorder: Boolean(parsed.pageBorder),
+    pageBorder: parsed.pageBorder === true,
     tags: Array.isArray(parsed.tags)
       ? parsed.tags.filter((t): t is string => typeof t === 'string')
       : [],
     spellMode,
     ignoredWords,
+    scrollTop: safeScrollTop,
+    protected: parsed.protected === true,
+    createdAt: safeCreatedAt,
+    updatedAt: safeUpdatedAt,
     dirty: false,
   });
 }
