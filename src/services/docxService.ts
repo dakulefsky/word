@@ -765,7 +765,7 @@ function extractXmlParaMeta(pm: string): XmlParaMeta {
 }
 
 function parseRunXmlToHtml(runXml: string): string {
-  const footnoteRef = /<w:footnoteReference\\b[^>]*w:id="(\\d+)"/.exec(runXml);
+  const footnoteRef = /<w:footnoteReference\b[^>]*w:id="(\d+)"/.exec(runXml);
   if (footnoteRef) {
     const id = footnoteRef[1];
     return `<sup class="ktav-fn-ref" data-fn="${id}">[${id}]</sup>`;
@@ -885,13 +885,13 @@ export async function importDocxBytes(
 
   // Rebuild native Word footnotes as Ktav's editable footnote section.
   if (rawFootnotesXml) {
-    const noteBlocks = rawFootnotesXml.match(/<w:footnote\\b(?=[^>]*w:id="(\\d+)")[^>]*>[\\s\\S]*?<\\/w:footnote>/g) || [];
+    const noteBlocks = rawFootnotesXml.match(/<w:footnote\b(?=[^>]*w:id="(\d+)")[^>]*>[\s\S]*?<\/w:footnote>/g) || [];
     const noteHtml = noteBlocks.flatMap((block) => {
-      const id = /<w:footnote\\b[^>]*w:id="(\\d+)"/.exec(block)?.[1];
+      const id = /<w:footnote\b[^>]*w:id="(\d+)"/.exec(block)?.[1];
       if (!id || Number(id) <= 0) return [];
-      const paragraphs = block.match(/<w:p(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:p>/g) || [];
+      const paragraphs = block.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
       const body = paragraphs.map((paragraph) => {
-        const runs = paragraph.match(/<w:r(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:r>/g) || [];
+        const runs = paragraph.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
         return runs.map(parseRunXmlToHtml).join('');
       }).join('<br>');
       return [`<p dir="${docDirection}"><strong>[${id}]</strong> ${body}</p>`];
