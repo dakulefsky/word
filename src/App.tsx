@@ -454,7 +454,7 @@ export default function App() {
   // Mark clean shutdown on graceful close (Electron IPC + beforeunload)
   useEffect(() => {
     const onUnload = () => {
-      if (workspaceRef.current && !startupError) {
+      if (workspaceRef.current && ready && !startupError) {
         void KtavHost.saveWorkspace(workspaceRef.current);
         void KtavHost.writeRecovery({
           cleanShutdown: true,
@@ -469,8 +469,8 @@ export default function App() {
     let unsubClose: (() => void) | undefined;
     if (window.ktavElectron) {
       unsubClose = window.ktavElectron.onAppBeforeClose(async () => {
-        if (startupError) {
-          // The saved workspace could not be read. Close without writing the
+        if (startupError || !ready) {
+          // The saved workspace could not be read, or startup has not finished. Close without writing the
           // placeholder starter document over the user's existing data.
           window.ktavElectron?.confirmCloseReady();
           return;
@@ -541,7 +541,7 @@ export default function App() {
       window.removeEventListener('beforeunload', onUnload);
       unsubClose?.();
     };
-  }, [startupError]);
+  }, [startupError, ready]);
 
   // Auto-save whenever non-editor metadata changes after boot
   useEffect(() => {
