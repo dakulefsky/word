@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const {
   fetchLatestRelease,
   downloadUpdate,
+  cancelUpdateDownload,
   installDownloadedUpdate,
 } = require('./updater.cjs');
 
@@ -660,6 +661,8 @@ ipcMain.handle('ktav:checkForUpdates', async () => fetchLatestRelease(app));
 ipcMain.handle('ktav:downloadUpdate', async (event) => {
   return downloadUpdate({ app, sender: event.sender });
 });
+
+ipcMain.handle('ktav:cancelUpdateDownload', () => cancelUpdateDownload());
 
 ipcMain.handle('ktav:installUpdate', async () => installDownloadedUpdate({ app }));
 
