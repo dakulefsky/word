@@ -19,6 +19,7 @@ const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 
 const windows = new Set();
 const closingConfirmed = new WeakSet();
+const closingPending = new WeakSet();
 const readyWindows = new WeakSet();
 const registeredWindows = new WeakSet();
 const pendingOpenFiles = new WeakMap();
@@ -209,6 +210,58 @@ function validateFilePath(filePath) {
   return { resolved, ext };
 }
 
+function requestWindowCloseConfirmation(win) {
+  const channel = `ktav:closeReady:${win.id}`;
+  let timer;
+  const onReady = () => {
+    clearTimeout(timer);
+    ipcMain.removeListener(channel, onReady);
+    closingPending.delete(win);
+    closingConfirmed.add(win);
+    if (!win.isDestroyed()) win.close();
+  };
+
+  ipcMain.on(channel, onReady);
+  timer = setTimeout(async () => {
+    ipcMain.removeListener(channel, onReady);
+    if (win.isDestroyed()) {
+      closingPending.delete(win);
+      return;
+    }
+
+    let response = 2;
+    try {
+      const result = await dialog.showMessageBox(win, {
+        type: 'warning',
+        title: 'Ktav could not confirm your save',
+        message: 'Ktav has not confirmed that your documents are saved.',
+        detail: 'Your work is still open. You can try saving again, keep editing, or explicitly close without saving.',
+        buttons: ['Try saving again', 'Close without saving', 'Keep editing'],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true,
+      });
+      response = result.response;
+    } catch (error) {
+      console.error('Ktav close confirmation dialog failed:', error);
+    }
+
+    if (response === 0) {
+      requestWindowCloseConfirmation(win);
+    } else if (response === 1) {
+      closingPending.delete(win);
+      closingConfirmed.add(win);
+      if (!win.isDestroyed()) win.close();
+    } else {
+      closingPending.delete(win);
+    }
+  }, 15000);
+
+  if (!win.webContents.isDestroyed()) {
+    win.webContents.send('ktav:beforeClose');
+  }
+}
+
 function createWindow(openFilePath = null) {
   // Packaged builds carry the generated Windows ICO in process.resourcesPath.
   // Keep the bundled JPG as a development/fallback icon.
@@ -288,22 +341,17 @@ function createWindow(openFilePath = null) {
     if (url !== currentUrl && !sameDevOrigin) event.preventDefault();
   });
 
-  // Graceful shutdown handshake to flush workspace & mark recovery journal clean
+  // Graceful shutdown handshake. Never force-close after a save timeout.
+  // If the renderer cannot confirm persistence, keep the document open unless
+  // the user explicitly chooses to close without saving.
   win.on('close', (event) => {
     if (closingConfirmed.has(win) || win.webContents.isDestroyed()) {
       return;
     }
     event.preventDefault();
-    const timer = setTimeout(() => {
-      closingConfirmed.add(win);
-      if (!win.isDestroyed()) win.close();
-    }, 2500);
-    ipcMain.once(`ktav:closeReady:${win.id}`, () => {
-      clearTimeout(timer);
-      closingConfirmed.add(win);
-      if (!win.isDestroyed()) win.close();
-    });
-    win.webContents.send('ktav:beforeClose');
+    if (closingPending.has(win)) return;
+    closingPending.add(win);
+    requestWindowCloseConfirmation(win);
   });
 
   win.on('closed', () => {
