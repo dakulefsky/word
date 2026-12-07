@@ -112,6 +112,7 @@ const DEFAULT_FORMAT: ActiveFormatState = {
 export default function App() {
   const initialDoc = useMemo(() => createStarterDocument(), []);
   const [ready, setReady] = useState(false);
+  const [startupError, setStartupError] = useState<string | null>(null);
   const [documents, setDocuments] = useState<KtavDocument[]>([initialDoc]);
   const [activeDocId, setActiveDocId] = useState<string>(initialDoc.id);
   const [archive, setArchive] = useState<ArchiveEntry[]>([]);
@@ -309,8 +310,16 @@ export default function App() {
         if (recovery && !recovery.cleanShutdown && recovery.documents?.length > 0) {
           setRecoveryBanner(recovery);
         }
-      } catch {
-        // Fresh start if workspace storage is unavailable
+      } catch (error) {
+        // Never silently replace an unreadable existing workspace with a fresh
+        // starter document: the first autosave would overwrite the user's data.
+        if (!cancelled) {
+          setStartupError(
+            error instanceof Error
+              ? error.message
+              : 'Ktav could not read the saved workspace. Your existing files have not been changed.'
+          );
+        }
       } finally {
         if (!cancelled) setReady(true);
       }
@@ -420,7 +429,7 @@ export default function App() {
   // Mark clean shutdown on graceful close (Electron IPC + beforeunload)
   useEffect(() => {
     const onUnload = () => {
-      if (workspaceRef.current) {
+      if (workspaceRef.current && !startupError) {
         void KtavHost.saveWorkspace(workspaceRef.current);
         void KtavHost.writeRecovery({
           cleanShutdown: true,
@@ -435,6 +444,12 @@ export default function App() {
     let unsubClose: (() => void) | undefined;
     if (window.ktavElectron) {
       unsubClose = window.ktavElectron.onAppBeforeClose(async () => {
+        if (startupError) {
+          // The saved workspace could not be read. Close without writing the
+          // placeholder starter document over the user's existing data.
+          window.ktavElectron?.confirmCloseReady();
+          return;
+        }
         try {
           const current = workspaceRef.current;
           if (!current) {
@@ -501,14 +516,14 @@ export default function App() {
       window.removeEventListener('beforeunload', onUnload);
       unsubClose?.();
     };
-  }, []);
+  }, [startupError]);
 
   // Auto-save whenever non-editor metadata changes after boot
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || startupError) return;
     scheduleAutosave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings]);
+  }, [ready, startupError, documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings]);
 
   // Sync editor DOM -> React document state
   const commitEditorChange = useCallback(
@@ -1661,6 +1676,28 @@ export default function App() {
     activeDoc.margins === 'narrow' ? 48 : activeDoc.margins === 'wide' ? 112 : 76;
 
   const closingDoc = closingDocId ? documents.find((d) => d.id === closingDocId) : null;
+
+  if (startupError) {
+    return (
+      <div className="h-full w-full flex items-center justify-center bg-desk text-ink p-8">
+        <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-7 shadow-sm">
+          <h1 className="text-xl font-semibold mb-3">Ktav couldn’t open your saved workspace</h1>
+          <p className="text-sm leading-6 mb-3">
+            Ktav stopped before opening an empty document because it could not safely read your existing workspace.
+            Your saved workspace and recovery files have not been overwritten.
+          </p>
+          <pre className="text-xs whitespace-pre-wrap break-words rounded bg-desk p-3 mb-5">{startupError}</pre>
+          <button
+            type="button"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white"
+            onClick={() => window.location.reload()}
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
