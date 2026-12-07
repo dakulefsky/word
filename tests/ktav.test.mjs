@@ -656,3 +656,16 @@ test('Malformed native Ktav metadata cannot inject non-string titles or invalid 
   assert.equal(typeof doc.createdAt, 'number');
   assert.equal(typeof doc.updatedAt, 'number');
 });
+
+
+test('English dictionary assets use base-aware browser URLs and Electron IPC', () => {
+  const spellSrc = fs.readFileSync(path.join(ROOT, 'src/services/spellService.ts'), 'utf-8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  const preloadSrc = fs.readFileSync(path.join(ROOT, 'electron/preload.cjs'), 'utf-8');
+  assert.match(spellSrc, /import\.meta\.env\.BASE_URL/);
+  assert.match(spellSrc, /window\.ktavElectron\.loadEnglishDictionary\(\)/);
+  assert.doesNotMatch(spellSrc, /fetch\(['"]\/vendor\//);
+  assert.match(mainSrc, /ktav:loadEnglishDictionary/);
+  assert.match(mainSrc, /app\.getAppPath\(\).*dist/);
+  assert.match(preloadSrc, /loadEnglishDictionary: \(\) => ipcRenderer\.invoke/);
+});
