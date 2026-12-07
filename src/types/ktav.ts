@@ -65,6 +65,7 @@ export interface BackupSnapshot {
   docId: string;
   title: string;
   contentHtml: string;
+  headerHtml?: string;
   savedAt: number;
   reason: 'autosave' | 'manual' | 'crash-recovery';
   wordCount: number;
@@ -74,6 +75,7 @@ export interface ArchiveEntry {
   id: string;
   title: string;
   contentHtml: string;
+  headerHtml?: string;
   direction: DocDirection;
   tags: string[];
   archivedAt: number;
