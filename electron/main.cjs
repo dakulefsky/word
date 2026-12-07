@@ -736,6 +736,13 @@ ipcMain.handle('ktav:downloadUpdate', async (event) => {
 
 ipcMain.handle('ktav:cancelUpdateDownload', () => cancelUpdateDownload());
 
+ipcMain.handle('ktav:checkUpdateInstallSafety', () => ({
+  canInstall: windows.size === 1,
+  reason: windows.size === 1
+    ? null
+    : 'For safety, close other Ktav windows before installing an update.',
+}));
+
 ipcMain.handle('ktav:installUpdate', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || !windows.has(win)) {
