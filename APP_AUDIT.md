@@ -38,6 +38,13 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 - JavaScript, data, file, relative, and other unsupported targets are removed while visible link text is preserved.
 - Added regression tests for allowed and rejected link schemes.
 
+## Data-loss prevention fix
+
+- The previous Electron close handler forcibly closed the window after 2.5 seconds even if the renderer had not confirmed a successful save.
+- Replaced that silent timeout with a retry / keep-editing / explicitly-close-without-saving dialog.
+- The renderer now captures the live editor DOM, saves the workspace and recovery journal, reads both back, and only acknowledges close after verification.
+- The NSIS updater is configured to relaunch Ktav after a successful silent install.
+
 ## Remaining verification
 
 - Run the pull-request workflow and inspect automated tests, TypeScript, Electron syntax, and renderer build results.
