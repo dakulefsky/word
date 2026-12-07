@@ -118,6 +118,13 @@ jobs:
           if ($html -match '(?i)(src|href)="/') {
             throw "Packaged index.html contains a root-relative asset path that will fail under file://."
           }
+          $cssFiles = Get-ChildItem "dist" -Recurse -Filter "*.css"
+          foreach ($cssFile in $cssFiles) {
+            $css = Get-Content $cssFile.FullName -Raw
+            if ($css -match 'url\(\s*["'']?/') {
+              throw "Packaged stylesheet contains a root-relative URL that will fail under file://: $($cssFile.FullName)"
+            }
+          }
           $refs = [regex]::Matches($html, '(?:src|href)="([^"]+)"')
           foreach ($match in $refs) {
             $asset = $match.Groups[1].Value
