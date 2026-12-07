@@ -408,6 +408,7 @@ test('Imported HTML sanitizer removes active content and restricts navigation an
   assert.match(defaultsSrc, /data:image/);
   assert.match(defaultsSrc, /srcdoc/);
   assert.doesNotMatch(defaultsSrc, /lower\.startsWith\('blob:'\)/);
+  assert.match(defaultsSrc, /replaceWith\\(doc\\.createTextNode\\(altText\\)\\)/);
 });
 
 test('Electron renderer cannot navigate to arbitrary file URLs', () => {
