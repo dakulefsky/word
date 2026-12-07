@@ -777,9 +777,9 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   <w:body>
     ${bodyXml}
     <w:sectPr>
+      ${hasHeader ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : ''}
       ${pgSz}
       <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="709" w:footer="709" w:gutter="0"/>
-      ${hasHeader ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : ''}
       ${borderXml}
       ${isRtlDoc ? '<w:bidi/><w:rtlGutter/>' : ''}
     </w:sectPr>
