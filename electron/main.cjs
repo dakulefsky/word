@@ -328,7 +328,7 @@ function createWindow(openFilePath = null) {
     });
     dialog.showErrorBox(
       'Ktav could not load',
-      `The application window failed to load (\\${errorCode}: ${errorDescription}).\\n\\nDiagnostic log: ${path.join(app.getPath('userData'), 'ktav-startup.log')}`
+      `The application window failed (${errorCode}: ${errorDescription}).\n\nDiagnostic log: ${path.join(app.getPath('userData'), 'ktav-startup.log')}`
     );
   });
   win.webContents.on('render-process-gone', (_event, details) => {
