@@ -704,9 +704,10 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.match(appSrc, /const \[startupError, setStartupError\] = useState<string \| null>\(null\)/);
   assert.match(appSrc, /catch \(error\) \{[\s\S]*setStartupError\(/);
   assert.match(appSrc, /if \(!ready \|\| startupError\) return;/);
-  assert.match(appSrc, /const invalidWorkspace =/);
-  assert.match(appSrc, /saved\.documents\.length === 0/);
+  assert.match(appSrc, /function isValidDocumentCollection\(value: unknown\)/);
   assert.match(appSrc, /typeof doc\.contentHtml !== 'string'/);
+  assert.match(appSrc, /isValidDocumentCollection\(recovery\.documents\)/);
+  assert.match(appSrc, /recovery\.documents\.some\(\(doc\) => doc\.id === recovery\.activeDocId\)/);
   assert.match(appSrc, /workspaceRef\.current && ready && !startupError/);
   assert.match(appSrc, /if \(startupError \|\| !ready\) \{/);
   assert.match(appSrc, /if \(startupError \|\| !ready\) \{[\s\S]*confirmCloseReady\(\)/);
