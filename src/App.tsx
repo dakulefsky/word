@@ -1075,15 +1075,23 @@ export default function App() {
   useEffect(() => {
     if (!window.ktavElectron) return;
     return window.ktavElectron.onOpenExternalFile(async (filePath) => {
-      const res = await window.ktavElectron!.readFileByPath(filePath);
-      await handleLoadedFile(res);
+      try {
+        const res = await window.ktavElectron!.readFileByPath(filePath);
+        await handleLoadedFile(res);
+      } catch (error) {
+        showToast(`Could not open file: ${error instanceof Error ? error.message : 'Unknown file error'}`);
+      }
     });
-  }, [handleLoadedFile]);
+  }, [handleLoadedFile, showToast]);
 
   const handleOpenFile = useCallback(async () => {
-    const res = await KtavHost.openFile();
-    await handleLoadedFile(res);
-  }, [handleLoadedFile]);
+    try {
+      const res = await KtavHost.openFile();
+      await handleLoadedFile(res);
+    } catch (error) {
+      showToast(`Could not open file: ${error instanceof Error ? error.message : 'Unknown file error'}`);
+    }
+  }, [handleLoadedFile, showToast]);
 
   const handleExport = useCallback(
     async (formatKind: 'docx' | 'ktav' | 'html' | 'txt', forceDialog = false) => {
@@ -1661,20 +1669,34 @@ export default function App() {
         setIsDragOver(false);
         const file = e.dataTransfer.files?.[0];
         if (!file) return;
+        if (file.size > 100 * 1024 * 1024) {
+          showToast('The dropped file exceeds Ktav’s 100 MB import limit.');
+          return;
+        }
         if (file.type.startsWith('image/')) {
+          if (file.size > 20 * 1024 * 1024) {
+            showToast('Images larger than 20 MB cannot be inserted.');
+            return;
+          }
           const reader = new FileReader();
+          reader.onerror = () => showToast('Could not read the dropped image.');
           reader.onload = () => {
             if (typeof reader.result === 'string') {
+              const safeName = file.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
               handleInsertHtml(
-                `<img src="${reader.result}" alt="${file.name.replace(/"/g, '&quot;')}" style="width:65%;" />`
+                `<img src="${reader.result}" alt="${safeName}" style="width:65%;" />`
               );
               showToast(`Inserted image: ${file.name}`);
             }
           };
           reader.readAsDataURL(file);
         } else {
-          const res = await KtavHost.readDroppedFile(file);
-          await handleLoadedFile(res);
+          try {
+            const res = await KtavHost.readDroppedFile(file);
+            await handleLoadedFile(res);
+          } catch (error) {
+            showToast(`Could not open dropped file: ${error instanceof Error ? error.message : 'Unsupported file'}`);
+          }
         }
       }}
     >
