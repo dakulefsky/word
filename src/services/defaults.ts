@@ -305,14 +305,39 @@ export function sanitizeImportedHtml(raw: string): string {
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<div>${raw}</div>`, 'text/html');
   const root = doc.body.firstElementChild as HTMLElement;
-  root.querySelectorAll('script, iframe, object, embed, form, meta, link').forEach((n) => n.remove());
+  root.querySelectorAll(
+    'script, iframe, object, embed, form, meta, link, base, style, svg, math, audio, video, source, track'
+  ).forEach((n) => n.remove());
+
   root.querySelectorAll('*').forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {
       const name = attr.name.toLowerCase();
-      const val = attr.value.trim().toLowerCase();
-      if (name.startsWith('on')) {
+      const value = attr.value.trim();
+      const lower = value.toLowerCase();
+      if (
+        name.startsWith('on') ||
+        ['srcdoc', 'formaction', 'action', 'srcset', 'poster', 'xlink:href'].includes(name)
+      ) {
         el.removeAttribute(attr.name);
-      } else if ((name === 'href' || name === 'src') && val.startsWith('javascript:')) {
+        return;
+      }
+      if (name === 'href') {
+        const safe =
+          lower.startsWith('#') ||
+          lower.startsWith('https://') ||
+          lower.startsWith('http://') ||
+          lower.startsWith('mailto:') ||
+          lower.startsWith('tel:');
+        if (!safe) el.removeAttribute(attr.name);
+      } else if (name === 'src') {
+        // Imported document images are embedded as data URIs; never load arbitrary local or remote files.
+        if (!/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(value) && !lower.startsWith('blob:')) {
+          el.removeAttribute(attr.name);
+        }
+      } else if (
+        name === 'style' &&
+        /url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding/i.test(value)
+      ) {
         el.removeAttribute(attr.name);
       }
     });
