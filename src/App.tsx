@@ -2512,9 +2512,47 @@ export default function App() {
           onCancel={() => setClosingDocId(null)}
           onDiscardAndClose={() => finalizeCloseTab(closingDoc.id)}
           onExportAndClose={async () => {
-            if (closingDoc.id !== activeDoc.id) switchTab(closingDoc.id);
-            await handleExport('docx', true);
-            finalizeCloseTab(closingDoc.id);
+            const target = closingDoc;
+            const html =
+              target.id === activeDoc.id && editorRef.current
+                ? getCleanEditorHtml(editorRef.current)
+                : target.contentHtml;
+            try {
+              const bytes = await exportToDocxBytes({
+                title: target.title,
+                html,
+                direction: target.direction,
+                pageSize: target.pageSize,
+                margins: target.margins,
+                pageBorder: target.pageBorder,
+                defaultFont: settings.defaultFont,
+              });
+              const result = await KtavHost.saveFile({
+                defaultName: target.title,
+                format: 'docx',
+                data: bytes,
+                existingPath: target.filePath,
+                forceDialog: true,
+              });
+              // A cancelled dialog is not a save. Keep the tab and its edits open.
+              if (result.canceled) return;
+              setDocuments((prev) =>
+                prev.map((doc) =>
+                  doc.id === target.id
+                    ? {
+                        ...doc,
+                        contentHtml: html,
+                        dirty: false,
+                        filePath: result.filePath ?? doc.filePath,
+                        updatedAt: Date.now(),
+                      }
+                    : doc
+                )
+              );
+              finalizeCloseTab(target.id);
+            } catch (err) {
+              showToast(`Could not save before closing: ${(err as Error).message}`);
+            }
           }}
         />
       )}
