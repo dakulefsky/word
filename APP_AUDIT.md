@@ -47,7 +47,7 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 
 ## Known multi-window limitation
 
-- The File menu's **New Window** command creates another renderer while all windows persist to the same installation-wide workspace file. Concurrent edits can overwrite one another because there is no per-window isolation or merge protocol.
+- The File menu's **New Window** command creates another renderer while all windows persist to the same installation-wide workspace file. Concurrent edits can overwrite one another because there is no per-window isolation or merge protocol; the app now warns before opening another window, and the updater refuses to run with multiple windows open.
 - The in-app updater refuses to install while multiple windows are open, but ordinary multi-window editing remains a data-integrity risk. The long-term fix is per-window document state or a main-process shared workspace coordinator; until then, use one Ktav window.
 
 ## Remaining verification
