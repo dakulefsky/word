@@ -331,8 +331,12 @@ export function sanitizeImportedHtml(raw: string): string {
         if (!safe) el.removeAttribute(attr.name);
       } else if (name === 'src') {
         // Imported document images are embedded as data URIs; never load arbitrary local or remote files.
-        if (!/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(value)) {
+        if (!/^data:image\\/(?:png|jpe?g|gif|webp);base64,/i.test(value)) {
           el.removeAttribute(attr.name);
+          if (el.tagName.toLowerCase() === 'img') {
+            const altText = el.getAttribute('alt') || '';
+            el.replaceWith(doc.createTextNode(altText));
+          }
         }
       } else if (
         name === 'style' &&
