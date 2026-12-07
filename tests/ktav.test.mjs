@@ -293,6 +293,28 @@ test('DOCX exporter writes Ktav footnotes as native OpenXML footnotes', () => {
   assert.match(docxSrc, /footnoteSection\?\.remove\(\)/);
 });
 
+test('DOCX importer restores native Word footnotes as editable Ktav notes', async () => {
+  const zip = new JSZip();
+  zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body><w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>טקסט</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+  <w:sectPr><w:bidi/></w:sectPr></w:body>
+</w:document>`);
+  zip.file('word/footnotes.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+  <w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
+  <w:footnote w:id="2"><w:p><w:r><w:t>הערת שוליים</w:t></w:r></w:p></w:footnote>
+</w:footnotes>`);
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const result = await importDocxBytes(bytes);
+  assert.match(result.html, /class="ktav-fn-ref" data-fn="2"/);
+  assert.match(result.html, /class="ktav-fn-section"/);
+  assert.match(result.html, /הערת שוליים/);
+  assert.match(result.html, /<strong>\[2\]<\/strong>/);
+});
+
 test('Ctrl+S exports the active document in its existing format instead of only saving workspace state', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
