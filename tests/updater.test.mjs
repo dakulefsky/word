@@ -22,3 +22,28 @@ test('updater requires a checksum that names the exact installer', () => {
   assert.throws(() => updater.checksumForAsset(`${hash}  other.exe`, 'Ktav-Setup-2.3.0-x64.exe'), /checksum/);
   assert.throws(() => updater.checksumForAsset('not-a-hash  Ktav-Setup-2.3.0-x64.exe', 'Ktav-Setup-2.3.0-x64.exe'), /checksum/);
 });
+
+test('Windows release workflow publishes verified assets for the in-app updater', async () => {
+  const fs = await import('node:fs/promises');
+  const workflow = await fs.readFile(new URL('../.github/workflows/build-windows.yml', import.meta.url), 'utf8');
+  const pkg = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const main = await fs.readFile(new URL('../electron/main.cjs', import.meta.url), 'utf8');
+  const preload = await fs.readFile(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
+  const app = await fs.readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+
+  assert.equal(pkg.version, '2.3.0');
+  assert.match(workflow, /contents: write/);
+  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /Verify release tag matches package version/);
+  assert.match(workflow, /Generate SHA-256 checksums for release assets/);
+  assert.match(workflow, /softprops\/action-gh-release@v2/);
+  assert.match(workflow, /release\/SHA256SUMS/);
+  assert.match(workflow, /Ktav-Setup-\*\.exe/);
+  assert.match(main, /scheduleUpdateChecks/);
+  assert.match(main, /ktav:checkForUpdates/);
+  assert.match(main, /ktav:cancelUpdateDownload/);
+  assert.match(preload, /onUpdateProgress/);
+  assert.match(app, /onBeforeInstall={async/);
+  assert.match(app, /KtavHost\.saveWorkspace\(workspace\)/);
+  assert.match(app, /KtavHost\.writeRecovery/);
+});
