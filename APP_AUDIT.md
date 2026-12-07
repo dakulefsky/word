@@ -102,6 +102,6 @@ stable.
     console so the main-process diagnostic listener can capture it.
 14. **Browser and drag-drop imports read unbounded or unsupported files.**
     Browser file selection and drag-drop now validate extensions and a 100 MB
-    limit before reading bytes; image drops are separately capped at 20 MB.
+    limit before reading bytes; both image drops and image-picker imports are capped at 20 MB.
     File-open failures are surfaced to the user instead of becoming unhandled
     promise rejections.
