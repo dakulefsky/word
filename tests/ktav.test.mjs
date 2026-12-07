@@ -689,3 +689,11 @@ test('Browser and drag-drop imports reject unsupported and oversized files befor
   assert.match(appSrc, /file\.size > 20 \* 1024 \* 1024/);
   assert.match(appSrc, /Could not open dropped file/);
 });
+
+
+test('Image picker rejects oversized or unsupported images before base64 conversion', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(appSrc, /file\.size > 20 \* 1024 \* 1024/);
+  assert.match(appSrc, /Choose a PNG, JPEG, GIF, or WebP image/);
+  assert.match(appSrc, /reader\.onerror/);
+});
