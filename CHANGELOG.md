@@ -6,6 +6,7 @@
 - Downloads the official GitHub Release installer and verifies its SHA-256 checksum before installation.
 - Saves the live editor contents, workspace, and recovery journal before restarting to apply an update.
 - Windows version tags now publish the installer, portable executable, Otzaria plugin, and checksum manifest as GitHub Release assets.
+- Added safe native Word hyperlink export for HTTPS, HTTP, mailto, and tel targets; active-content and local-file targets are stripped while preserving visible text.
 - Background checks are periodic and non-blocking; offline editing remains available.
 
 ## v2.2.0 — Reliability, Hebrew & Aramaic Spell-Checking Accuracy & Windows Packaging Fixes
