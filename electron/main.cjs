@@ -6,6 +6,12 @@ const fsp = require('fs/promises');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
+const {
+  fetchLatestRelease,
+  downloadUpdate,
+  cancelUpdateDownload,
+  installDownloadedUpdate,
+} = require('./updater.cjs');
 
 const ALLOWED_EXTENSIONS = new Set(['docx', 'ktav', 'html', 'htm', 'txt']);
 const MAX_BACKUPS = 40;
@@ -360,7 +366,31 @@ if (!gotLock) {
       console.error('Ktav Otzaria bridge could not start:', error);
     });
     createWindow(initialArg || null);
+    scheduleUpdateChecks();
   });
+}
+
+function scheduleUpdateChecks() {
+  if (!app.isPackaged || process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_FILE) return;
+  const check = async () => {
+    try {
+      const info = await fetchLatestRelease(app);
+      if (!info.available) return;
+      windows.forEach((win) => {
+        if (!win.isDestroyed()) win.webContents.send('ktav:updateAvailable', {
+          latestVersion: info.latestVersion,
+          currentVersion: info.currentVersion,
+        });
+      });
+    } catch (error) {
+      // Update checks are best-effort; offline use must never be interrupted.
+      console.info('Ktav update check skipped:', error.message);
+    }
+  };
+  const initial = setTimeout(check, 12000);
+  initial.unref?.();
+  const recurring = setInterval(check, 6 * 60 * 60 * 1000);
+  recurring.unref?.();
 }
 
 app.on('window-all-closed', () => {
@@ -625,6 +655,16 @@ ipcMain.handle('ktav:resetOtzariaBridge', async () => {
     pairingCode: otzariaBridgePin,
   };
 });
+
+ipcMain.handle('ktav:checkForUpdates', async () => fetchLatestRelease(app));
+
+ipcMain.handle('ktav:downloadUpdate', async (event) => {
+  return downloadUpdate({ app, sender: event.sender });
+});
+
+ipcMain.handle('ktav:cancelUpdateDownload', () => cancelUpdateDownload());
+
+ipcMain.handle('ktav:installUpdate', async () => installDownloadedUpdate({ app }));
 
 ipcMain.on('ktav:getAppVersion', (event) => {
   event.returnValue = app.getVersion();

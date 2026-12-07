@@ -75,6 +75,7 @@ import {
   TemplatesDialog,
   OtzariaConnectDialog,
 } from './components/Dialogs';
+import { UpdateDialog } from './components/UpdateDialog';
 
 type ActiveDialog =
   | null
@@ -86,7 +87,8 @@ type ActiveDialog =
   | 'clips'
   | 'book'
   | 'about'
-  | 'otzaria';
+  | 'otzaria'
+  | 'updates';
 
 const DEFAULT_FORMAT: ActiveFormatState = {
   bold: false,
@@ -251,6 +253,14 @@ export default function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+
+  // Background update checks are non-blocking; offline use remains unaffected.
+  useEffect(() => {
+    const unsubscribe = window.ktavElectron?.onUpdateAvailable(({ latestVersion }) => {
+      showToast(`Ktav ${latestVersion} is available. Open Tools → Check for Updates.`);
+    });
+    return () => unsubscribe?.();
+  }, [showToast]);
 
   // Live workspace snapshot ref for shutdown / IPC handlers
   const workspaceRef = useRef<PersistedWorkspace | null>(null);
@@ -2505,6 +2515,56 @@ export default function App() {
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
 
       {activeDialog === 'otzaria' && <OtzariaConnectDialog onClose={() => setActiveDialog(null)} />}
+
+      {activeDialog === 'updates' && (
+        <UpdateDialog
+          onClose={() => setActiveDialog(null)}
+          onBeforeInstall={async () => {
+            const current = workspaceRef.current;
+            if (!current) throw new Error('The workspace is not ready to save. Please try again.');
+            const currentHtml = editorRef.current
+              ? getCleanEditorHtml(editorRef.current)
+              : activeDoc.contentHtml;
+            const documents = current.documents.map((doc) =>
+              doc.id === activeDoc.id
+                ? { ...doc, contentHtml: currentHtml, updatedAt: Date.now() }
+                : doc
+            );
+            const workspace = { ...current, documents };
+            await KtavHost.saveWorkspace(workspace);
+            const savedWorkspace = await KtavHost.loadWorkspace();
+            const workspaceVerified =
+              savedWorkspace &&
+              savedWorkspace.documents.length === documents.length &&
+              documents.every((doc, index) =>
+                savedWorkspace.documents[index]?.id === doc.id &&
+                savedWorkspace.documents[index]?.contentHtml === doc.contentHtml
+              );
+            if (!workspaceVerified) {
+              throw new Error('Ktav could not verify the saved workspace. The update was not started.');
+            }
+            const recovery = {
+              cleanShutdown: true,
+              timestamp: Date.now(),
+              activeDocId: workspace.activeDocId,
+              documents,
+            };
+            await KtavHost.writeRecovery(recovery);
+            const savedRecovery = await KtavHost.readRecovery();
+            if (
+              !savedRecovery ||
+              !savedRecovery.cleanShutdown ||
+              savedRecovery.documents.length !== documents.length ||
+              !documents.every((doc, index) =>
+                savedRecovery.documents[index]?.id === doc.id &&
+                savedRecovery.documents[index]?.contentHtml === doc.contentHtml
+              )
+            ) {
+              throw new Error('Ktav could not verify the recovery snapshot. The update was not started.');
+            }
+          }}
+        />
+      )}
 
       {closingDoc && (
         <ConfirmCloseDialog

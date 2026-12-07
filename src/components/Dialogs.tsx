@@ -990,7 +990,7 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
       </div>
       <p className="text-[12px] text-muted leading-relaxed">
-        Standalone, offline-first word processor for Hebrew, Rabbinic Aramaic, and English scholarly writing. Zero cloud services, zero telemetry, and zero AGPL/GPL dependencies.
+        Standalone, offline-first word processor for Hebrew, Rabbinic Aramaic, and English scholarly writing. Your documents stay on this computer; update checks contact GitHub Releases only. No telemetry or AGPL/GPL dependencies.
       </p>
       <div className="p-3 rounded border border-line bg-surface-subtle space-y-1.5 text-[11.5px]">
         <div className="font-medium text-ink">Attribution & Upstream Heritage</div>

@@ -7,6 +7,21 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   platform: process.platform,
   appVersion: ipcRenderer.sendSync('ktav:getAppVersion'),
 
+  checkForUpdates: () => ipcRenderer.invoke('ktav:checkForUpdates'),
+  downloadUpdate: () => ipcRenderer.invoke('ktav:downloadUpdate'),
+  cancelUpdateDownload: () => ipcRenderer.invoke('ktav:cancelUpdateDownload'),
+  installUpdate: () => ipcRenderer.invoke('ktav:installUpdate'),
+  onUpdateProgress: (cb) => {
+    const handler = (_event, progress) => cb(progress);
+    ipcRenderer.on('ktav:updateProgress', handler);
+    return () => ipcRenderer.removeListener('ktav:updateProgress', handler);
+  },
+  onUpdateAvailable: (cb) => {
+    const handler = (_event, info) => cb(info);
+    ipcRenderer.on('ktav:updateAvailable', handler);
+    return () => ipcRenderer.removeListener('ktav:updateAvailable', handler);
+  },
+
   loadWorkspace: () => ipcRenderer.invoke('ktav:loadWorkspace'),
   saveWorkspace: (data) => ipcRenderer.invoke('ktav:saveWorkspace', data),
 

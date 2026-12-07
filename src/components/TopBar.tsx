@@ -108,6 +108,7 @@ export interface TopBarProps {
       | 'book'
       | 'about'
       | 'otzaria'
+      | 'updates'
   ) => void;
   onToggleDrawer: (drawer: Exclude<DrawerKind, null>) => void;
   onToggleExtendedBar: () => void;
@@ -346,6 +347,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Document Archive', onClick: () => props.onToggleDrawer('archive') },
       { label: 'Backups & Recovery History', onClick: () => props.onToggleDrawer('backups') },
       { divider: true, label: '' },
+      { label: 'Check for Updates…', onClick: () => props.onOpenDialog('updates') },
       { label: 'About Ktav (כתב)…', onClick: () => props.onOpenDialog('about') },
     ],
     view: [

@@ -238,6 +238,22 @@ declare global {
       isElectron: true;
       platform: string;
       appVersion: string;
+      checkForUpdates: () => Promise<{
+        supported: boolean;
+        available: boolean;
+        currentVersion: string;
+        latestVersion?: string;
+        releaseName?: string;
+        releaseNotes?: string;
+        releaseUrl?: string;
+        reason?: string;
+        installerName?: string | null;
+      }>;
+      downloadUpdate: () => Promise<{ downloaded: boolean; version: string; fileName: string; verified: boolean }>;
+      cancelUpdateDownload: () => Promise<boolean>;
+      installUpdate: () => Promise<{ started: boolean }>;
+      onUpdateProgress: (cb: (progress: { percent: number | null; transferred: number; total: number }) => void) => () => void;
+      onUpdateAvailable: (cb: (info: { latestVersion: string; currentVersion: string }) => void) => () => void;
       loadWorkspace: () => Promise<PersistedWorkspace | null>;
       saveWorkspace: (data: PersistedWorkspace) => Promise<void>;
       loadBackups: () => Promise<BackupSnapshot[]>;

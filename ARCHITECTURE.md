@@ -11,6 +11,14 @@
 - **Torah Spell-Check (`src/services/spellService.ts`)**: Loads the bundled 1.5 MB `public/vendor/dictionary.js` (`window._torahDict`) with upstream single-letter prefix normalization (`ד/ו/ב/כ/ל/מ/ה/ש`), niqqud stripping, geresh/gershayim normalization, custom user dictionary persistence, and fast edit-distance-1 Hebrew suggestions.
 - **UI Layer (`src/App.tsx`, `src/components/TopBar.tsx`, `src/components/SideDrawer.tsx`, `src/components/Dialogs.tsx`)**: Minimal distraction-free English interface with 6 full dropdown menus, compact formatting strip, collapsible extended toolbar, multi-document tabs, single active side drawer, light/dark themes (plus Classic White Paper vs Dark Paper toggle), and clean print CSS.
 
+## In-app Windows updates
+
+The installed Windows build checks GitHub Releases for updates, offers a manual
+check under Tools → Check for Updates, verifies the installer against
+`SHA256SUMS`, and saves the live workspace before restarting. Portable and
+browser builds remain manually updated. See [UPDATING.md](UPDATING.md) for the
+release-tag workflow, verification steps, and current code-signing limitation.
+
 ## Building the Windows Installer (.exe)
 
 ### Option A — Automated GitHub Actions (Recommended)
