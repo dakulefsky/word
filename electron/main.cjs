@@ -14,6 +14,7 @@ const {
 } = require('./updater.cjs');
 
 const ALLOWED_EXTENSIONS = new Set(['docx', 'ktav', 'html', 'htm', 'txt']);
+const ALLOWED_SAVE_FORMATS = new Set(['docx', 'ktav', 'html', 'txt']);
 const MAX_BACKUPS = 40;
 const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 
@@ -724,7 +725,7 @@ ipcMain.handle('ktav:readFileByPath', async (_event, filePath) => {
 ipcMain.handle('ktav:saveFileDialog', async (event, opts) => {
   if (!opts || typeof opts !== 'object') throw new Error('Invalid save options');
   const format = String(opts.format || 'docx').toLowerCase();
-  if (!ALLOWED_EXTENSIONS.has(format)) throw new Error('Unsupported export format');
+  if (!ALLOWED_SAVE_FORMATS.has(format)) throw new Error('Unsupported export format');
 
   const bytes = Buffer.from(opts.data);
   if (bytes.length > MAX_PAYLOAD_BYTES) throw new Error('File too large');
