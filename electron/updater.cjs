@@ -73,7 +73,7 @@ async function fetchLatestRelease(app) {
   });
   if (!response.ok) {
     throw new Error(response.status === 404
-      ? 'No published Ktav release was found yet.'
+      ? 'The Ktav release feed is not publicly accessible. The source repository is private, so the in-app updater needs a separate public release feed before it can download updates.'
       : `GitHub update check failed (HTTP ${response.status}).`);
   }
 
