@@ -42,6 +42,8 @@ export interface KtavDocument {
   title: string;
   filePath: string | null;
   contentHtml: string;
+  /** Optional repeating page header HTML, edited separately from the body. */
+  headerHtml?: string;
   direction: DocDirection;
   pageSize: PageSize;
   margins: MarginPreset;
