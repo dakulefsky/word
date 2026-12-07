@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   checkForUpdates: () => ipcRenderer.invoke('ktav:checkForUpdates'),
   downloadUpdate: () => ipcRenderer.invoke('ktav:downloadUpdate'),
   cancelUpdateDownload: () => ipcRenderer.invoke('ktav:cancelUpdateDownload'),
+  checkUpdateInstallSafety: () => ipcRenderer.invoke('ktav:checkUpdateInstallSafety'),
   installUpdate: () => ipcRenderer.invoke('ktav:installUpdate'),
   onUpdateProgress: (cb) => {
     const handler = (_event, progress) => cb(progress);
