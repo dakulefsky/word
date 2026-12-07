@@ -741,5 +741,5 @@ test('Page header is a separate persisted editable field and top-margin double-c
   assert.match(appSrc, /onDoubleClick=\{\(e\) => \{/);
   assert.match(appSrc, /unscaledY <= marginPadPx/);
   assert.match(appSrc, /headerRef\.current\?\.innerHTML \|\| ''/);
-  assert.match(appSrc, /headerHtml: activeDoc\.headerHtml/);
+  assert.match(appSrc, /activeDoc\.headerHtml \|\| ''/);
 });
