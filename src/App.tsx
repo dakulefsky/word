@@ -420,6 +420,7 @@ export default function App() {
     let unsubClose: (() => void) | undefined;
     if (window.ktavElectron) {
       unsubClose = window.ktavElectron.onAppBeforeClose(async () => {
+        try {
         const current = workspaceRef.current;
         if (!current) {
           throw new Error('The workspace is not ready to save.');
@@ -474,6 +475,10 @@ export default function App() {
         workspaceRef.current = workspace;
         setSaveStatus('Saved');
         window.ktavElectron?.confirmCloseReady();
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : 'Please keep Ktav open and try again.';
+          showToast(`Could not verify your saved work: ${detail}`);
+        }
       });
     }
 
