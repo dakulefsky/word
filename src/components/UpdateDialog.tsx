@@ -104,7 +104,7 @@ export const UpdateDialog: React.FC<{
       <div role="dialog" aria-modal="true" aria-labelledby="ktav-update-title" className="w-full max-w-md bg-surface border border-line rounded-lg shadow-xl overflow-hidden">
         <div className="h-11 px-4 border-b border-line flex items-center justify-between">
           <h3 id="ktav-update-title" className="text-[13.5px] font-semibold text-ink">Ktav Updates</h3>
-          <button type="button" onClick={onClose} className="w-7 h-7 rounded text-muted hover:text-ink" aria-label="Close">×</button>
+          <button type="button" onClick={onClose} disabled={busy} className="w-7 h-7 rounded text-muted hover:text-ink disabled:opacity-40" aria-label="Close">×</button>
         </div>
         <div className="p-4 space-y-3 text-[12.5px] text-ink">
           <div className="flex items-center justify-between gap-3">
