@@ -728,6 +728,6 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.match(appSrc, /if \(startupError \|\| !ready\) \{[\s\S]*confirmCloseReady\(\)/);
   assert.match(appSrc, /Ktav couldn’t open your saved workspace/);
   assert.match(appSrc, /Your saved workspace and recovery files have not been overwritten/);
-  assert.ok(appSrc.includes('KtavHost.readRecovery().catch((error) =>'));
-  assert.ok(appSrc.includes('saved workspace opened, but the recovery journal could not be read'));
+  assert.ok(appSrc.includes('void KtavHost.readRecovery()'));
+  assert.ok(appSrc.includes('The saved workspace opened, but the recovery journal could not be read.'));
 });
