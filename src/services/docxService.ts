@@ -224,6 +224,15 @@ function serializeInline(
     return '<w:r><w:br/></w:r>';
   }
 
+  // Ktav footnote markers become real WordprocessingML references, not decorative superscript text.
+  if (tag === 'sup' && el.classList.contains('ktav-fn-ref')) {
+    const footnoteId = Number(el.getAttribute('data-fn'));
+    if (Number.isSafeInteger(footnoteId) && footnoteId > 0) {
+      return `<w:r><w:footnoteReference w:id="${footnoteId}"/></w:r>`;
+    }
+    // Endnotes and legacy markers remain visible if they do not identify a footnote.
+  }
+
   if (tag === 'img') {
     const src = el.getAttribute('src') || '';
     const decoded = decodeDataUri(src);
@@ -521,6 +530,27 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   let imgCounter = 0;
   const nextImgId = () => ++imgCounter;
 
+  // Ktav stores editable footnotes in a dedicated editor section. Move that section
+  // into the DOCX footnotes part and remove it from the ordinary document flow.
+  const footnoteSection = root.querySelector('.ktav-fn-section');
+  const footnoteParagraphs = footnoteSection
+    ? Array.from(footnoteSection.querySelectorAll(':scope > p')) as HTMLElement[]
+    : [];
+  const footnotes = footnoteParagraphs.map((paragraph, index) => {
+    const clone = paragraph.cloneNode(true) as HTMLElement;
+    const label = clone.querySelector('strong');
+    const labelNumber = Number((label?.textContent || '').replace(/[^0-9]/g, ''));
+    label?.remove();
+    const id = Number.isSafeInteger(labelNumber) && labelNumber > 0 ? labelNumber : index + 1;
+    const content = serializeParagraph(clone, opts.direction, media, nextImgId);
+    const withMarker = content.replace(
+      '</w:pPr>',
+      '</w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>'
+    );
+    return { id, xml: `<w:footnote w:id="${id}">${withMarker}</w:footnote>` };
+  });
+  footnoteSection?.remove();
+
   const bodyXml =
     serializeBlockContainer(root, opts.direction, media, nextImgId) ||
     `<w:p><w:pPr>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr></w:p>`;
@@ -556,6 +586,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
   <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
+  ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' : ''}
 </Types>`;
 
   const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -575,6 +606,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
+  ${footnotes.length ? '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>' : ''}
   ${imgRels}
 </Relationships>`;
 
@@ -653,6 +685,15 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   zip.file('word/styles.xml', stylesXml);
   zip.file('word/numbering.xml', numberingXml);
   zip.file('word/settings.xml', settingsXml);
+  if (footnotes.length) {
+    const footnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:footnotes xmlns:w="${NS_W}">
+  <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+  <w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
+  ${footnotes.map((item) => item.xml).join('\\n  ')}
+</w:footnotes>`;
+    zip.file('word/footnotes.xml', footnotesXml);
+  }
   for (const m of media) {
     zip.file(`word/media/${m.fileName}`, m.bytes);
   }
