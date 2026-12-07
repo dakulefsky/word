@@ -20,6 +20,7 @@ const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 const windows = new Set();
 const closingConfirmed = new WeakSet();
 const closingPending = new WeakSet();
+const preverifiedClose = new WeakSet();
 const readyWindows = new WeakSet();
 const registeredWindows = new WeakSet();
 const pendingOpenFiles = new WeakMap();
@@ -345,6 +346,11 @@ function createWindow(openFilePath = null) {
   // If the renderer cannot confirm persistence, keep the document open unless
   // the user explicitly chooses to close without saving.
   win.on('close', (event) => {
+    if (preverifiedClose.has(win)) {
+      preverifiedClose.delete(win);
+      closingConfirmed.add(win);
+      return;
+    }
     if (closingConfirmed.has(win) || win.webContents.isDestroyed()) {
       return;
     }
@@ -712,7 +718,25 @@ ipcMain.handle('ktav:downloadUpdate', async (event) => {
 
 ipcMain.handle('ktav:cancelUpdateDownload', () => cancelUpdateDownload());
 
-ipcMain.handle('ktav:installUpdate', async () => installDownloadedUpdate({ app }));
+ipcMain.handle('ktav:installUpdate', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || !windows.has(win)) {
+    throw new Error('The Ktav window requesting the update is no longer available.');
+  }
+  if (windows.size !== 1) {
+    throw new Error('For safety, close other Ktav windows before installing an update.');
+  }
+  // The renderer has already saved and read-verified its live workspace and
+  // recovery journal. Do not repeat an asynchronous close save after starting
+  // the installer; that could race with the NSIS file replacement.
+  preverifiedClose.add(win);
+  try {
+    return await installDownloadedUpdate({ app });
+  } catch (error) {
+    preverifiedClose.delete(win);
+    throw error;
+  }
+});
 
 ipcMain.on('ktav:getAppVersion', (event) => {
   event.returnValue = app.getVersion();
