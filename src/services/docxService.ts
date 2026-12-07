@@ -1075,10 +1075,10 @@ export async function importDocxBytes(
     html = root.innerHTML || '<p><br></p>';
   }
 
-  const headerParagraphs = rawHeaderXml.match(/<w:p(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:p>/g) || [];
+  const headerParagraphs = rawHeaderXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
   const headerHtml = headerParagraphs.map((paragraph) => {
     const meta = extractXmlParaMeta(paragraph);
-    const runs = paragraph.match(/<w:r(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:r>/g) || [];
+    const runs = paragraph.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
     const inner = runs.map(parseRunXmlToHtml).join('');
     const dir = meta.dir || detectTextDirection(inner.replace(/<[^>]+>/g, ''), docDirection);
     const style = meta.align ? ` style="text-align:${meta.align}"` : '';
