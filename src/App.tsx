@@ -874,11 +874,21 @@ export default function App() {
     input.onchange = () => {
       const file = input.files?.[0];
       if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) {
+        showToast('Choose a PNG, JPEG, GIF, or WebP image.');
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        showToast('Images larger than 20 MB cannot be inserted.');
+        return;
+      }
       const reader = new FileReader();
+      reader.onerror = () => showToast('Could not read the selected image.');
       reader.onload = () => {
         if (typeof reader.result === 'string') {
+          const safeName = file.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           handleInsertHtml(
-            `<img src="${reader.result}" alt="${file.name.replace(/"/g, '&quot;')}" style="width:65%;" />`
+            `<img src="${reader.result}" alt="${safeName}" style="width:65%;" />`
           );
           showToast(`Inserted image: ${file.name}`);
         }
