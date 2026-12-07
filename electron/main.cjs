@@ -670,8 +670,26 @@ ipcMain.handle('ktav:print', async (event) => {
   });
 });
 
-ipcMain.handle('ktav:newWindow', async () => {
+ipcMain.handle('ktav:newWindow', async (event) => {
+  if (windows.size > 0) {
+    const current = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      type: 'warning',
+      title: 'Multiple windows share one workspace',
+      message: 'Opening another Ktav window can cause one window to overwrite changes from another.',
+      detail: 'Ktav currently stores one shared workspace for the installation. Use one window whenever possible.',
+      buttons: ['Cancel', 'Open another window anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    };
+    const result = current
+      ? await dialog.showMessageBox(current, options)
+      : await dialog.showMessageBox(options);
+    if (result.response !== 1) return false;
+  }
   createWindow();
+  return true;
 });
 
 ipcMain.handle('ktav:openOtzariaReference', async (_event, reference) => {
