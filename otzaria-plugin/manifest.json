@@ -21,7 +21,7 @@
   ],
   "network": {
     "enabled": true,
-    "allowlist": []
+    "allowlist": ["127.0.0.1"]
   },
   "contributes": {
     "toolTab": {
