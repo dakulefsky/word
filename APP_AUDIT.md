@@ -90,3 +90,18 @@ Do not describe Klei Kodesh/Word compatibility or the Windows upgrade path as ce
 These fixes have regression checks in the current branch. Windows packaging and
 a real installed-app smoke test remain necessary before declaring the app
 stable.
+
+
+12. **Malformed native-document metadata could reach React unvalidated.** A
+    damaged or hand-edited `.ktav` file could provide an object as its title or
+    invalid scroll/protection metadata. The parser now normalizes those fields
+    before creating a document.
+13. **Renderer exceptions had no visible fallback.** A React render exception
+    could leave the Electron window blank. A root error boundary now shows the
+    error message and reload action, and writes the exception to the renderer
+    console so the main-process diagnostic listener can capture it.
+14. **Browser and drag-drop imports read unbounded or unsupported files.**
+    Browser file selection and drag-drop now validate extensions and a 100 MB
+    limit before reading bytes; image drops are separately capped at 20 MB.
+    File-open failures are surfaced to the user instead of becoming unhandled
+    promise rejections.
