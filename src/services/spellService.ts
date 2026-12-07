@@ -246,12 +246,21 @@ export async function initEnglishDictionary(override?: {
 
   _enLoading = (async () => {
     try {
-      const [affRes, dicRes] = await Promise.all([
-        fetch('/vendor/en/index.aff'),
-        fetch('/vendor/en/index.dic'),
-      ]);
-      if (!affRes.ok || !dicRes.ok) return false;
-      const [aff, dic] = await Promise.all([affRes.text(), dicRes.text()]);
+      let aff: string;
+      let dic: string;
+      if (typeof window !== 'undefined' && window.ktavElectron) {
+        // fetch(file://...) is blocked by Chromium's local-file origin rules.
+        // Read the bundled dictionary in Electron's main process instead.
+        ({ aff, dic } = await window.ktavElectron.loadEnglishDictionary());
+      } else {
+        const base = import.meta.env.BASE_URL;
+        const [affRes, dicRes] = await Promise.all([
+          fetch(`${base}vendor/en/index.aff`),
+          fetch(`${base}vendor/en/index.dic`),
+        ]);
+        if (!affRes.ok || !dicRes.ok) throw new Error('English dictionary assets could not be loaded.');
+        [aff, dic] = await Promise.all([affRes.text(), dicRes.text()]);
+      }
       _enSpell = nspell(aff, dic);
       for (const w of ENGLISH_JUDAICA_TERMS) {
         _enSpell.add(w);
@@ -260,6 +269,9 @@ export async function initEnglishDictionary(override?: {
       return true;
     } catch {
       return false;
+    } finally {
+      // Permit retry after a transient read/fetch failure.
+      _enLoading = null;
     }
   })();
 
