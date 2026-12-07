@@ -704,6 +704,9 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.match(appSrc, /const \[startupError, setStartupError\] = useState<string \| null>\(null\)/);
   assert.match(appSrc, /catch \(error\) \{[\s\S]*setStartupError\(/);
   assert.match(appSrc, /if \(!ready \|\| startupError\) return;/);
+  assert.match(appSrc, /const invalidWorkspace =/);
+  assert.match(appSrc, /saved\.documents\.length === 0/);
+  assert.match(appSrc, /typeof doc\.contentHtml !== 'string'/);
   assert.match(appSrc, /workspaceRef\.current && !startupError/);
   assert.match(appSrc, /if \(startupError\) \{[\s\S]*confirmCloseReady\(\)/);
   assert.match(appSrc, /Ktav couldn’t open your saved workspace/);
