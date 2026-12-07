@@ -62,6 +62,7 @@ export const UpdateDialog: React.FC<{
     if (!window.ktavElectron) return;
     setBusy(true);
     setIsDownloading(true);
+    setProgress(null);
     setError('');
     setMessage('Downloading and verifying the update…');
     try {
