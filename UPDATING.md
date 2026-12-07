@@ -4,6 +4,13 @@ Ktav's installed Windows build checks the public GitHub Releases page for
 `dakulefsky/word`. The updater does not require a token, account sign-in, or a
 running Otzaria installation.
 
+## First installation
+
+The updater first ships in Ktav 2.3.0. An already-installed 2.2.0 copy does
+not contain updater code and therefore cannot update itself. Install 2.3.0
+once using the published Windows installer. From 2.3.0 onward, later versions
+can be downloaded and installed directly from inside Ktav.
+
 ## What the updater does
 
 1. Checks the latest stable GitHub Release after startup and every six hours.
@@ -18,6 +25,10 @@ running Otzaria installation.
    the installer from starting.
 6. Starts the same per-user NSIS installer in silent mode, targeting the
    current installation directory, then exits Ktav.
+
+For safety, in-app installation is blocked while multiple Ktav windows are open. Ktav currently persists one shared workspace across windows, so concurrent multi-window editing is not safe; use one window and save or export any work in other windows before closing them.
+
+The installer is configured to launch Ktav again after installation. If workspace or recovery verification fails, Ktav does not proceed with an update or silently close the window; it asks you to retry or keep working.
 
 The portable executable and browser build are not self-updated. Use the
 installer build for in-app updates. Ktav remains usable offline; failed or

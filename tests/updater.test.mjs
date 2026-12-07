@@ -42,8 +42,11 @@ test('Windows release workflow publishes verified assets for the in-app updater'
   assert.match(main, /scheduleUpdateChecks/);
   assert.match(main, /ktav:checkForUpdates/);
   assert.match(main, /ktav:cancelUpdateDownload/);
+  assert.match(main, /ktav:checkUpdateInstallSafety/);
+  assert.match(preload, /checkUpdateInstallSafety/);
   assert.match(preload, /onUpdateProgress/);
   assert.match(app, /onBeforeInstall={async/);
   assert.match(app, /KtavHost\.saveWorkspace\(workspace\)/);
   assert.match(app, /KtavHost\.writeRecovery/);
+  assert.match(app, /workspaceRef\.current = workspace/);
 });

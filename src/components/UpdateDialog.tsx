@@ -84,6 +84,10 @@ export const UpdateDialog: React.FC<{
     setError('');
     setMessage('Saving your open workspace before restarting…');
     try {
+      const safety = await window.ktavElectron.checkUpdateInstallSafety();
+      if (!safety.canInstall) {
+        throw new Error(safety.reason || 'Close other Ktav windows before installing.');
+      }
       await onBeforeInstall();
       await window.ktavElectron.installUpdate();
       setMessage('Installer started. Ktav will close and update.');

@@ -8,6 +8,8 @@
 - Windows version tags now publish the installer, portable executable, Otzaria plugin, and checksum manifest as GitHub Release assets.
 - Added safe native Word hyperlink export for HTTPS, HTTP, mailto, and tel targets; active-content and local-file targets are stripped while preserving visible text.
 - Background checks are periodic and non-blocking; offline editing remains available.
+- Window closing now verifies the live editor, workspace, and recovery journal; if saving cannot be verified, Ktav stays open unless the user explicitly chooses to close without saving.
+- The silent NSIS update installer relaunches Ktav after installation.
 
 ## v2.2.0 — Reliability, Hebrew & Aramaic Spell-Checking Accuracy & Windows Packaging Fixes
 

@@ -420,16 +420,65 @@ export default function App() {
     let unsubClose: (() => void) | undefined;
     if (window.ktavElectron) {
       unsubClose = window.ktavElectron.onAppBeforeClose(async () => {
-        if (workspaceRef.current) {
-          await KtavHost.saveWorkspace(workspaceRef.current);
-          await KtavHost.writeRecovery({
+        try {
+          const current = workspaceRef.current;
+          if (!current) {
+            throw new Error('The workspace is not ready to save.');
+          }
+          const activeDocId = current.activeDocId;
+          if (!current.documents.some((doc) => doc.id === activeDocId)) {
+            throw new Error('The active document could not be found in the workspace.');
+          }
+          const activeHtml = editorRef.current
+            ? getCleanEditorHtml(editorRef.current)
+            : current.documents.find((doc) => doc.id === activeDocId)?.contentHtml ?? '';
+          const documents = current.documents.map((doc) =>
+            doc.id === activeDocId
+              ? { ...doc, contentHtml: activeHtml, updatedAt: Date.now() }
+              : doc
+          );
+          const workspace = { ...current, documents };
+
+          await KtavHost.saveWorkspace(workspace);
+          const savedWorkspace = await KtavHost.loadWorkspace();
+          const workspaceVerified =
+            savedWorkspace &&
+            savedWorkspace.activeDocId === workspace.activeDocId &&
+            savedWorkspace.documents.length === documents.length &&
+            documents.every((doc, index) =>
+              JSON.stringify(savedWorkspace.documents[index]) === JSON.stringify(doc)
+            );
+          if (!workspaceVerified) {
+            throw new Error('Ktav could not verify the saved workspace.');
+          }
+
+          const recovery = {
             cleanShutdown: true,
             timestamp: Date.now(),
-            activeDocId: workspaceRef.current.activeDocId,
-            documents: workspaceRef.current.documents,
-          });
+            activeDocId,
+            documents,
+          };
+          await KtavHost.writeRecovery(recovery);
+          const savedRecovery = await KtavHost.readRecovery();
+          const recoveryVerified =
+            savedRecovery &&
+            savedRecovery.cleanShutdown &&
+            savedRecovery.activeDocId === activeDocId &&
+            savedRecovery.documents.length === documents.length &&
+            documents.every((doc, index) =>
+              JSON.stringify(savedRecovery.documents[index]) === JSON.stringify(doc)
+            );
+          if (!recoveryVerified) {
+            throw new Error('Ktav could not verify the recovery snapshot.');
+          }
+
+          workspaceRef.current = workspace;
+          setSaveStatus('Saved');
+          window.ktavElectron?.confirmCloseReady();
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : 'Please keep Ktav open and try again.';
+          showToast(`Could not verify your saved work: ${detail}`);
         }
-        window.ktavElectron?.confirmCloseReady();
       });
     }
 
@@ -2562,6 +2611,8 @@ export default function App() {
             ) {
               throw new Error('Ktav could not verify the recovery snapshot. The update was not started.');
             }
+            workspaceRef.current = workspace;
+            setSaveStatus('Saved');
           }}
         />
       )}

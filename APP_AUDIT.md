@@ -38,6 +38,18 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 - JavaScript, data, file, relative, and other unsupported targets are removed while visible link text is preserved.
 - Added regression tests for allowed and rejected link schemes.
 
+## Data-loss prevention fix
+
+- The previous Electron close handler forcibly closed the window after 2.5 seconds even if the renderer had not confirmed a successful save.
+- Replaced that silent timeout with a retry / keep-editing / explicitly-close-without-saving dialog.
+- The renderer now captures the live editor DOM, saves the workspace and recovery journal, reads both back, and only acknowledges close after verification.
+- The NSIS updater is configured to relaunch Ktav after a successful silent install.
+
+## Known multi-window limitation
+
+- The File menu's **New Window** command creates another renderer while all windows persist to the same installation-wide workspace file. Concurrent edits can overwrite one another because there is no per-window isolation or merge protocol; the app now warns before opening another window, and the updater refuses to run with multiple windows open.
+- The in-app updater refuses to install while multiple windows are open, but ordinary multi-window editing remains a data-integrity risk. The long-term fix is per-window document state or a main-process shared workspace coordinator; until then, use one Ktav window.
+
 ## Remaining verification
 
 - Run the pull-request workflow and inspect automated tests, TypeScript, Electron syntax, and renderer build results.
