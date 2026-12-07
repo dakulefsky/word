@@ -1684,6 +1684,14 @@ export default function App() {
           return;
         }
         if (file.type.startsWith('image/')) {
+          if (activeDoc.protected) {
+            showToast('This document is protected. Unprotect it before inserting an image.');
+            return;
+          }
+          if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) {
+            showToast('Only PNG, JPEG, GIF, and WebP images can be inserted.');
+            return;
+          }
           if (file.size > 20 * 1024 * 1024) {
             showToast('Images larger than 20 MB cannot be inserted.');
             return;
