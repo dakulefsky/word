@@ -1175,6 +1175,7 @@ export default function App() {
           bytes = await exportToDocxBytes({
             title: activeDoc.title,
             html,
+            headerHtml: activeDoc.headerHtml || '',
             direction: activeDoc.direction,
             pageSize: activeDoc.pageSize,
             margins: activeDoc.margins,
@@ -1184,7 +1185,7 @@ export default function App() {
         } else if (formatKind === 'ktav') {
           bytes = serializeKtavDocument(activeDoc, html);
         } else if (formatKind === 'html') {
-          bytes = exportToStandaloneHtml(activeDoc.title, html, activeDoc.direction);
+          bytes = exportToStandaloneHtml(activeDoc.title, html, activeDoc.direction, activeDoc.headerHtml || '');
         } else {
           bytes = exportToPlainText(html);
         }
@@ -2822,6 +2823,7 @@ export default function App() {
               const bytes = await exportToDocxBytes({
                 title: target.title,
                 html,
+                headerHtml: target.headerHtml || '',
                 direction: target.direction,
                 pageSize: target.pageSize,
                 margins: target.margins,
