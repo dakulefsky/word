@@ -285,7 +285,7 @@ test('DOCX exporter writes Ktav footnotes as native OpenXML footnotes', () => {
   assert.match(docxSrc, /querySelector\('\.ktav-fn-section'\)/);
   assert.match(docxSrc, /word\/footnotes\.xml/);
   assert.match(docxSrc, /relationships\/footnotes/);
-  assert.match(docxSrc, /footnotes+xml/);
+  assert.match(docxSrc, /footnotes\+xml/);
   assert.match(docxSrc, /<w:footnote w:type="separator" w:id="-1">/);
   assert.match(docxSrc, /<w:footnoteRef\/>/);
   assert.match(docxSrc, /styleId: 'FootnoteText'/);
