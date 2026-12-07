@@ -277,6 +277,20 @@ test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XM
   assert.match(xml, /רמב״ם/);
 });
 
+test('DOCX exporter writes Ktav footnotes as native OpenXML footnotes', () => {
+  const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
+
+  assert.match(docxSrc, /classList\.contains\('ktav-fn-ref'\)/);
+  assert.match(docxSrc, /<w:footnoteReference w:id=/);
+  assert.match(docxSrc, /querySelector\('\.ktav-fn-section'\)/);
+  assert.match(docxSrc, /word\/footnotes\.xml/);
+  assert.match(docxSrc, /relationships\/footnotes/);
+  assert.match(docxSrc, /footnotes+xml/);
+  assert.match(docxSrc, /<w:footnote w:type="separator" w:id="-1">/);
+  assert.match(docxSrc, /<w:footnoteRef\/>/);
+  assert.match(docxSrc, /footnoteSection\?\.remove\(\)/);
+});
+
 test('Ctrl+S exports the active document in its existing format instead of only saving workspace state', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
