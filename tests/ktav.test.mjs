@@ -328,6 +328,29 @@ test('Ctrl+S exports the active document in its existing format instead of only 
   assert.match(mainSrc, /format === 'html' && checked\.ext === 'htm'/);
 });
 
+test('Imported HTML sanitizer removes active content and restricts navigation and resource URLs', () => {
+  const defaultsSrc = fs.readFileSync(path.join(ROOT, 'src/services/defaults.ts'), 'utf-8');
+  assert.match(defaultsSrc, /script, iframe, object, embed, form/);
+  assert.match(defaultsSrc, /name\.startsWith\('on'\)/);
+  assert.match(defaultsSrc, /lower\.startsWith\('https:\/\/'\)/);
+  assert.match(defaultsSrc, /lower\.startsWith\('http:\/\/'\)/);
+  assert.match(defaultsSrc, /data:image\\//);
+  assert.match(defaultsSrc, /srcdoc/);
+});
+
+test('Electron renderer cannot navigate to arbitrary file URLs', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  assert.match(mainSrc, /Only allow the current app document/);
+  assert.match(mainSrc, /url !== currentUrl && !sameDevOrigin/);
+  assert.doesNotMatch(mainSrc, /!url\.startsWith\('file:\/\/'\)/);
+});
+
+test('DOCX import carries the imported footnote number forward for new notes', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(appSrc, /importedFootnoteIds/);
+  assert.match(appSrc, /footnotesCount: importedFootnoteIds\.length \? Math\.max\(\.\.\.importedFootnoteIds\) : 0/);
+});
+
 test('Windows release workflow uses the Bun lockfile and verifies separate installer artifacts', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
   const builder = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf-8');
