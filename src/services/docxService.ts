@@ -614,8 +614,30 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   const bodyXml =
     serializeBlockContainer(root, opts.direction, media, nextImgId) ||
     `<w:p><w:pPr>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr></w:p>`;
+  const mediaBeforeHeader = media.length;
   const headerBodyXml = hasHeader
     ? serializeBlockContainer(headerRoot, opts.direction, media, nextImgId)
+    : '';
+  const headerMedia = media.slice(mediaBeforeHeader);
+  const headerImageRels = headerMedia.map((item) =>
+    `<Relationship Id="${item.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${item.fileName}"/>`
+  ).join('');
+  const headerHyperlinkRels = hasHeader
+    ? Array.from(headerRoot.querySelectorAll('a[data-ktav-hyperlink-id]'))
+        .map((anchor) => {
+          const target = sanitizeDocxHyperlinkTarget(anchor.getAttribute('href') || '');
+          const id = anchor.getAttribute('data-ktav-hyperlink-id');
+          return target && id
+            ? `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escXml(target)}" TargetMode="External"/>`
+            : '';
+        }).join('')
+    : '';
+  const headerRelsXml = headerImageRels || headerHyperlinkRels
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${headerImageRels}
+  ${headerHyperlinkRels}
+</Relationships>`
     : '';
 
   const pgSz =
@@ -777,6 +799,7 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
 <w:hdr xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="${NS_WP}" xmlns:a="${NS_A}" xmlns:pic="${NS_PIC}">
   ${headerBodyXml || `<w:p><w:pPr>${isRtlDoc ? '<w:bidi/>' : ''}</w:pPr></w:p>`}
 </w:hdr>`);
+    if (headerRelsXml) zip.file('word/_rels/header1.xml.rels', headerRelsXml);
   }
   if (footnotes.length) {
     const footnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
