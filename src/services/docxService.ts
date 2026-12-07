@@ -5,6 +5,7 @@ import { findFontByCss, resolveWordFontPair } from './fonts';
 export interface DocxExportOptions {
   title: string;
   html: string;
+  headerHtml?: string;
   direction: DocDirection;
   pageSize: PageSize;
   margins: MarginPreset;
@@ -562,22 +563,27 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<div>${opts.html || '<p></p>'}</div>`, 'text/html');
   const root = doc.body.firstElementChild as HTMLElement;
+  const headerDoc = parser.parseFromString(`<div>${opts.headerHtml || ''}</div>`, 'text/html');
+  const headerRoot = headerDoc.body.firstElementChild as HTMLElement;
+  const hasHeader = Boolean(headerRoot?.textContent?.trim() || headerRoot?.querySelector('img,table'));
 
-  // Preserve safe external hyperlinks as native Word relationships. Invalid or
-  // active-content schemes lose the target but retain their visible text.
+  // Preserve safe external hyperlinks as native Word relationships in both
+  // the body and the repeating page header.
   const hyperlinkTargets = new Map<string, string>();
-  root.querySelectorAll('a[href]').forEach((anchor) => {
-    const target = sanitizeDocxHyperlinkTarget(anchor.getAttribute('href') || '');
-    if (!target) {
-      anchor.removeAttribute('href');
-      return;
-    }
-    let relationshipId = hyperlinkTargets.get(target);
-    if (!relationshipId) {
-      relationshipId = `rIdHyperlink${hyperlinkTargets.size + 1}`;
-      hyperlinkTargets.set(target, relationshipId);
-    }
-    anchor.setAttribute('data-ktav-hyperlink-id', relationshipId);
+  [root, headerRoot].forEach((container) => {
+    container.querySelectorAll('a[href]').forEach((anchor) => {
+      const target = sanitizeDocxHyperlinkTarget(anchor.getAttribute('href') || '');
+      if (!target) {
+        anchor.removeAttribute('href');
+        return;
+      }
+      let relationshipId = hyperlinkTargets.get(target);
+      if (!relationshipId) {
+        relationshipId = `rIdHyperlink${hyperlinkTargets.size + 1}`;
+        hyperlinkTargets.set(target, relationshipId);
+      }
+      anchor.setAttribute('data-ktav-hyperlink-id', relationshipId);
+    });
   });
 
   const media: MediaItem[] = [];
@@ -608,6 +614,9 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   const bodyXml =
     serializeBlockContainer(root, opts.direction, media, nextImgId) ||
     `<w:p><w:pPr>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr></w:p>`;
+  const headerBodyXml = hasHeader
+    ? serializeBlockContainer(headerRoot, opts.direction, media, nextImgId)
+    : '';
 
   const pgSz =
     opts.pageSize === 'Letter'
@@ -640,7 +649,8 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
   <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
-  ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' : ''}
+${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' : ''}
+  ${hasHeader ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : ''}
 </Types>`;
 
   const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -667,6 +677,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
   ${footnotes.length ? '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>' : ''}
+  ${hasHeader ? '<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' : ''}
   ${imgRels}
   ${hyperlinkRels}
 </Relationships>`;
@@ -746,6 +757,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     <w:sectPr>
       ${pgSz}
       <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="709" w:footer="709" w:gutter="0"/>
+      ${hasHeader ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : ''}
       ${borderXml}
       ${isRtlDoc ? '<w:bidi/><w:rtlGutter/>' : ''}
     </w:sectPr>
@@ -760,6 +772,12 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   zip.file('word/styles.xml', stylesXml);
   zip.file('word/numbering.xml', numberingXml);
   zip.file('word/settings.xml', settingsXml);
+  if (hasHeader) {
+    zip.file('word/header1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="${NS_WP}" xmlns:a="${NS_A}" xmlns:pic="${NS_PIC}">
+  ${headerBodyXml || `<w:p><w:pPr>${isRtlDoc ? '<w:bidi/>' : ''}</w:pPr></w:p>`}
+</w:hdr>`);
+  }
   if (footnotes.length) {
     const footnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:footnotes xmlns:w="${NS_W}">
@@ -1038,7 +1056,8 @@ export async function importDocxBytes(
 export function exportToStandaloneHtml(
   title: string,
   html: string,
-  direction: DocDirection
+  direction: DocDirection,
+  headerHtml = ''
 ): Uint8Array {
   const doc = `<!doctype html>
 <html lang="${direction === 'rtl' ? 'he' : 'en'}" dir="${direction}">
@@ -1047,6 +1066,7 @@ export function exportToStandaloneHtml(
   <title>${escXml(title)}</title>
   <style>
     body { font-family: "Frank Ruhl Libre", "David", Georgia, serif; max-width: 780px; margin: 40px auto; padding: 0 24px; line-height: 1.65; color: #181a1f; font-size: 13pt; }
+    .ktav-page-header-export { margin-bottom: 1.5em; min-height: 1.4em; font-size: 10pt; }
     h1 { font-size: 1.85em; border-bottom: 1px solid #cbd2dc; padding-bottom: 4px; }
     h2 { font-size: 1.4em; color: #1f4b7a; }
     h3 { font-size: 1.15em; color: #2f4863; }
@@ -1059,6 +1079,7 @@ export function exportToStandaloneHtml(
   </style>
 </head>
 <body>
+${headerHtml.trim() ? `<header class="ktav-page-header-export">${headerHtml}</header>` : ''}
 ${html}
 </body>
 </html>`;
