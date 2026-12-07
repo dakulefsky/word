@@ -280,6 +280,29 @@ test('OpenXML DOCX package structure preserves dual-script fonts and RTL/bidi XM
   assert.match(xml, /רמב״ם/);
 });
 
+test('DOCX hyperlink export preserves safe targets and rejects active or local schemes', async () => {
+  const { sanitizeDocxHyperlinkTarget } = await loadTsModule('src/services/docxService.ts');
+  assert.equal(
+    sanitizeDocxHyperlinkTarget('https://example.com/torah?q=1&lang=he'),
+    'https://example.com/torah?q=1&lang=he'
+  );
+  assert.equal(sanitizeDocxHyperlinkTarget('mailto:editor@example.com'), 'mailto:editor@example.com');
+  assert.equal(sanitizeDocxHyperlinkTarget('tel:+18005550100'), 'tel:+18005550100');
+  assert.equal(sanitizeDocxHyperlinkTarget('javascript:alert(1)'), null);
+  assert.equal(sanitizeDocxHyperlinkTarget('file:///C:/Users/private.docx'), null);
+  assert.equal(sanitizeDocxHyperlinkTarget('#internal-bookmark'), null);
+  assert.equal(sanitizeDocxHyperlinkTarget('data:text/html,hello'), null);
+});
+
+test('DOCX exporter writes hyperlinks as external OpenXML relationships', () => {
+  const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
+  assert.match(docxSrc, /data-ktav-hyperlink-id/);
+  assert.match(docxSrc, /<w:hyperlink r:id=/);
+  assert.match(docxSrc, /relationships\/hyperlink/);
+  assert.match(docxSrc, /TargetMode="External"/);
+  assert.match(docxSrc, /sanitizeDocxHyperlinkTarget/);
+});
+
 test('DOCX exporter writes Ktav footnotes as native OpenXML footnotes', () => {
   const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
 
