@@ -1101,6 +1101,10 @@ export function exportToStandaloneHtml(
   <style>
     body { font-family: "Frank Ruhl Libre", "David", Georgia, serif; max-width: 780px; margin: 40px auto; padding: 0 24px; line-height: 1.65; color: #181a1f; font-size: 13pt; }
     .ktav-page-header-export { margin-bottom: 1.5em; min-height: 1.4em; font-size: 10pt; }
+    @media print {
+      .ktav-page-header-export { position: fixed; top: 0; left: 24px; right: 24px; margin: 0; }
+      body { padding-top: 42px; }
+    }
     h1 { font-size: 1.85em; border-bottom: 1px solid #cbd2dc; padding-bottom: 4px; }
     h2 { font-size: 1.4em; color: #1f4b7a; }
     h3 { font-size: 1.15em; color: #2f4863; }
