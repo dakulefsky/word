@@ -4,7 +4,7 @@ Audit date: 2026-12-07
 
 ## Scope
 
-Reviewed the tracked application tree (54 files), including the React renderer, Electron main/preload processes, document and spell-check services, editor utilities, UI components, Otzaria companion plugin, build configuration, and automated tests.
+Reviewed the tracked application tree (55 files), including the React renderer, Electron main/preload processes, document and spell-check services, editor utilities, UI components, Otzaria companion plugin, build configuration, and automated tests.
 
 This was a source-level review plus CI validation. It is not a substitute for exercising the packaged app on a Windows machine or opening round-tripped documents in Microsoft Word.
 
