@@ -445,6 +445,7 @@ export default function App() {
           docId: curDoc.id,
           title: curDoc.title,
           contentHtml: curDoc.contentHtml,
+          headerHtml: curDoc.headerHtml || '',
           savedAt: now,
           reason: 'autosave',
           wordCount: countDocumentStats(curDoc.contentHtml).words,
@@ -1898,6 +1899,7 @@ export default function App() {
             docId: activeDoc.id,
             title: activeDoc.title,
             contentHtml: html,
+            headerHtml: activeDoc.headerHtml || '',
             savedAt: Date.now(),
             reason: 'manual',
             wordCount: countDocumentStats(html).words,
@@ -1914,6 +1916,7 @@ export default function App() {
             id: `arc_${Date.now()}`,
             title: activeDoc.title,
             contentHtml: html,
+            headerHtml: activeDoc.headerHtml || '',
             direction: activeDoc.direction,
             tags: [...activeDoc.tags],
             archivedAt: Date.now(),
@@ -2210,6 +2213,7 @@ export default function App() {
               const doc = createNewDocument({
                 title: entry.title,
                 contentHtml: entry.contentHtml,
+                headerHtml: entry.headerHtml || '',
                 direction: entry.direction,
                 tags: [...entry.tags],
                 dirty: false,
@@ -2239,6 +2243,7 @@ export default function App() {
               const doc = createNewDocument({
                 title: `${snap.title} (Restored)`,
                 contentHtml: snap.contentHtml,
+                headerHtml: snap.headerHtml || '',
                 dirty: true,
               });
               setDocuments((prev) => [...prev, doc]);
