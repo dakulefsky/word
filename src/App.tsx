@@ -309,7 +309,11 @@ export default function App() {
         // The backup archive can be large and is not needed to start editing.
         const [saved, recovery] = await Promise.all([
           KtavHost.loadWorkspace(),
-          KtavHost.readRecovery(),
+          KtavHost.readRecovery().catch((error) => {
+            console.warn('Ktav could not read its optional recovery journal:', error);
+            showToast('The saved workspace opened, but the recovery journal could not be read.');
+            return null;
+          }),
         ]);
         if (cancelled) return;
 
@@ -372,7 +376,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showToast]);
 
   // Push HTML snapshot into custom per-document undo stack
   const pushUndoSnapshot = useCallback((docId: string, html: string) => {
