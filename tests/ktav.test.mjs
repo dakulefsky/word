@@ -328,6 +328,18 @@ test('Ctrl+S exports the active document in its existing format instead of only 
   assert.match(mainSrc, /format === 'html' && checked\.ext === 'htm'/);
 });
 
+test('Reopening a Ktav file continues existing footnote and endnote numbering', async () => {
+  const { parseKtavDocument } = await loadTsModule('src/utils/editorDom.ts');
+  const raw = JSON.stringify({
+    title: 'Footnote fixture',
+    contentHtml: '<p>Body<sup class="ktav-fn-ref" data-fn="4">[4]</sup><sup class="ktav-fn-ref" data-fn="2">[2]</sup></p><div class="ktav-fn-section"><p><strong>[4]</strong> Note</p></div><p><sup class="ktav-fn-ref" data-en="3">(ג)</sup></p>',
+    direction: 'rtl'
+  });
+  const doc = parseKtavDocument(raw, 'Fixture');
+  assert.equal(doc.footnotesCount, 4);
+  assert.equal(doc.endnotesCount, 3);
+});
+
 test('Imported HTML sanitizer removes active content and restricts navigation and resource URLs', () => {
   const defaultsSrc = fs.readFileSync(path.join(ROOT, 'src/services/defaults.ts'), 'utf-8');
   assert.match(defaultsSrc, /script, iframe, object, embed, form/);
