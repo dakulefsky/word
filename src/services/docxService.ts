@@ -906,7 +906,25 @@ export async function importDocxBytes(
     const parser = new DOMParser();
     const parsed = parser.parseFromString(`<div>${html}</div>`, 'text/html');
     const root = parsed.body.firstElementChild as HTMLElement;
-    const blocks = Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, blockquote')) as HTMLElement[];
+
+    // Mammoth represents Word footnote references as links. Normalize them to Ktav's
+    // editable markers and remove Mammoth's generated list; the OpenXML part above
+    // is the authoritative source for the note text and original IDs.
+    root.querySelectorAll('a[href]').forEach((anchor) => {
+      const match = /#(?:footnote|footnote-ref)-?(\\d+)/i.exec(anchor.getAttribute('href') || '');
+      if (!match || !rawFootnotesXml) return;
+      const marker = parsed.createElement('sup');
+      marker.className = 'ktav-fn-ref';
+      marker.setAttribute('data-fn', match[1]);
+      marker.textContent = `[${match[1]}]`;
+      anchor.replaceWith(marker);
+    });
+    root.querySelectorAll('ol').forEach((list) => {
+      if (list.querySelector('[id^="footnote-"]')) list.remove();
+    });
+
+    const blocks = (Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, blockquote')) as HTMLElement[])
+      .filter((block) => !block.closest('.ktav-fn-section'));
     let rtlCount = 0;
     let ltrCount = 0;
     let metaIdx = 0;
