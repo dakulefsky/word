@@ -24,11 +24,20 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 - Imported HTML active-content and URL restrictions
 - Electron renderer navigation restriction
 
+## Additional updater work (v2.3.0 branch)
+
+- Added a main-process GitHub Releases checker for installed Windows builds, with a manual Tools command and non-blocking periodic checks.
+- Added bounded installer downloads, trusted GitHub asset-host validation, SHA-256 manifest verification, and a second local hash check immediately before launching the installer.
+- Added explicit download cancellation and progress reporting.
+- Added a pre-install workspace snapshot that captures the live editor DOM and writes both the workspace and recovery journal before restart.
+- Updated the Windows workflow to validate version tags, run on pull requests, generate checksums, and publish tagged GitHub Releases. Portable and browser builds are not self-updated.
+
 ## Remaining verification
 
-- Complete the current Windows CI run and inspect its test, TypeScript, Electron syntax, and renderer-build results.
+- Run the pull-request workflow and inspect automated tests, TypeScript, Electron syntax, and renderer build results.
+- On a real Windows machine, install v2.2.0, publish v2.3.0, check detection/download/checksum/install/restart, and verify the running version and documents after restart. This end-to-end update has not yet been performed.
 - Test real DOCX files from Microsoft Word and Klei Kodesh, especially Hebrew RTL footnotes, multiple notes, and mixed-direction paragraphs.
 - Open exported files in Microsoft Word and verify numbering, placement, and editability.
 - Exercise file open/save, autosave/recovery, printing, spell-check UI, fonts, and the Otzaria bridge in the packaged Windows application.
 
-Do not describe Klei Kodesh/Word compatibility as certified until representative documents pass that round-trip verification.
+Do not describe Klei Kodesh/Word compatibility or the Windows upgrade path as certified until representative documents and an installed-version upgrade pass those checks.
