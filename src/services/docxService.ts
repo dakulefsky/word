@@ -928,18 +928,20 @@ function parseRunXmlToHtml(runXml: string): string {
  */
 export async function importDocxBytes(
   bytes: Uint8Array
-): Promise<{ html: string; direction: DocDirection; warnings: string[] }> {
+): Promise<{ html: string; headerHtml: string; direction: DocDirection; warnings: string[] }> {
   const warnings: string[] = [];
   let docDirection: DocDirection = 'rtl';
   const nonEmptyMeta: XmlParaMeta[] = [];
   let rawDocXml = '';
   let rawFootnotesXml = '';
+  let rawHeaderXml = '';
 
   // Inspect raw word/document.xml for explicit w:bidi, alignment, styles, and fonts
   try {
     const zip = await JSZip.loadAsync(bytes);
     rawDocXml = (await zip.file('word/document.xml')?.async('string')) || '';
     rawFootnotesXml = (await zip.file('word/footnotes.xml')?.async('string')) || '';
+    rawHeaderXml = (await zip.file('word/header1.xml')?.async('string')) || '';
     if (rawDocXml) {
       const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(rawDocXml);
       if (hasSectBidi) docDirection = 'rtl';
@@ -1073,7 +1075,16 @@ export async function importDocxBytes(
     html = root.innerHTML || '<p><br></p>';
   }
 
-  return { html, direction: docDirection, warnings };
+  const headerParagraphs = rawHeaderXml.match(/<w:p(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:p>/g) || [];
+  const headerHtml = headerParagraphs.map((paragraph) => {
+    const meta = extractXmlParaMeta(paragraph);
+    const runs = paragraph.match(/<w:r(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:r>/g) || [];
+    const inner = runs.map(parseRunXmlToHtml).join('');
+    const dir = meta.dir || detectTextDirection(inner.replace(/<[^>]+>/g, ''), docDirection);
+    const style = meta.align ? ` style="text-align:${meta.align}"` : '';
+    return `<p dir="${dir}"${style}>${inner || '<br>'}</p>`;
+  }).join('');
+  return { html, headerHtml, direction: docDirection, warnings };
 }
 
 export function exportToStandaloneHtml(
