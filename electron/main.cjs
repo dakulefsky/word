@@ -586,6 +586,18 @@ ipcMain.on('ktav:openExternalFileReady', (event) => {
 
 /* ══ VALIDATED IPC HANDLERS ══ */
 
+ipcMain.handle('ktav:loadEnglishDictionary', async () => {
+  const dictionaryDir = path.join(app.getAppPath(), 'dist', 'vendor', 'en');
+  const [aff, dic] = await Promise.all([
+    fsp.readFile(path.join(dictionaryDir, 'index.aff'), 'utf8'),
+    fsp.readFile(path.join(dictionaryDir, 'index.dic'), 'utf8'),
+  ]);
+  if (Buffer.byteLength(aff, 'utf8') > 1024 * 1024 || Buffer.byteLength(dic, 'utf8') > 10 * 1024 * 1024) {
+    throw new Error('The bundled English dictionary exceeds its expected size.');
+  }
+  return { aff, dic };
+});
+
 ipcMain.handle('ktav:loadWorkspace', async () => {
   const file = path.join(getDataDir(), 'workspace.json');
   try {
