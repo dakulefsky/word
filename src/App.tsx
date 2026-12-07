@@ -2532,12 +2532,36 @@ export default function App() {
             );
             const workspace = { ...current, documents };
             await KtavHost.saveWorkspace(workspace);
-            await KtavHost.writeRecovery({
+            const savedWorkspace = await KtavHost.loadWorkspace();
+            const workspaceVerified =
+              savedWorkspace &&
+              savedWorkspace.documents.length === documents.length &&
+              documents.every((doc, index) =>
+                savedWorkspace.documents[index]?.id === doc.id &&
+                savedWorkspace.documents[index]?.contentHtml === doc.contentHtml
+              );
+            if (!workspaceVerified) {
+              throw new Error('Ktav could not verify the saved workspace. The update was not started.');
+            }
+            const recovery = {
               cleanShutdown: true,
               timestamp: Date.now(),
               activeDocId: workspace.activeDocId,
               documents,
-            });
+            };
+            await KtavHost.writeRecovery(recovery);
+            const savedRecovery = await KtavHost.readRecovery();
+            if (
+              !savedRecovery ||
+              !savedRecovery.cleanShutdown ||
+              savedRecovery.documents.length !== documents.length ||
+              !documents.every((doc, index) =>
+                savedRecovery.documents[index]?.id === doc.id &&
+                savedRecovery.documents[index]?.contentHtml === doc.contentHtml
+              )
+            ) {
+              throw new Error('Ktav could not verify the recovery snapshot. The update was not started.');
+            }
           }}
         />
       )}
