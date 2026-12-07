@@ -38,7 +38,7 @@ export class RendererErrorBoundary extends React.Component<
         >
           <h1 style={{ fontSize: '24px', fontWeight: 700 }}>Ktav encountered a display error</h1>
           <p style={{ maxWidth: '680px', lineHeight: 1.6 }}>
-            The editor could not finish rendering. Your last autosaved work should remain on disk.
+            The editor could not finish rendering. Work saved before the error should remain on disk; unsaved edits may not be recoverable.
             Do not choose Discard if Ktav asks about unsaved changes.
           </p>
           <pre
