@@ -22,7 +22,7 @@ let activeDownloadController = null;
 
 function compareVersions(left, right) {
   const parse = (value) => {
-    const match = String(value || '').replace(/^v/i, '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$/);
+    const match = String(value || '').replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
     if (!match) throw new Error(`Invalid semantic version: ${value}`);
     return match.slice(1, 4).map(Number);
   };
@@ -44,11 +44,11 @@ function trustedAssetUrl(rawUrl) {
 }
 
 function checksumForAsset(checksumText, assetName) {
-  const line = String(checksumText || '').split(/\\r?\\n/).find((entry) => {
-    const parts = entry.trim().split(/\\s+/);
-    return parts.length >= 2 && parts.slice(1).join(' ').replace(/^\\*/, '') === assetName;
+  const line = String(checksumText || '').split(/\r?\n/).find((entry) => {
+    const parts = entry.trim().split(/\s+/);
+    return parts.length >= 2 && parts.slice(1).join(' ').replace(/^\*/, '') === assetName;
   });
-  const match = line && line.trim().match(/^([a-f0-9]{64})\\s+\\*?(.+)$/i);
+  const match = line && line.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
   if (!match || match[2] !== assetName) throw new Error('The release checksum for the installer is missing.');
   return match[1].toLowerCase();
 }
@@ -110,11 +110,11 @@ async function fetchLatestRelease(app) {
   };
 }
 
-async function downloadVerifiedAsset(url, maxBytes) {
+async function downloadVerifiedAsset(url, maxBytes, signal) {
   trustedAssetUrl(url);
   const response = await fetch(url, {
     headers: { 'User-Agent': 'Ktav-Desktop-Updater' },
-    signal: AbortSignal.timeout(10 * 60 * 1000),
+    signal: signal || AbortSignal.timeout(10 * 60 * 1000),
   });
   if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
   trustedAssetUrl(response.url || url);
@@ -124,66 +124,83 @@ async function downloadVerifiedAsset(url, maxBytes) {
 }
 
 async function downloadUpdate({ app, sender }) {
-  const release = await fetchLatestRelease(app);
-  if (!release.supported) throw new Error(release.reason);
-  if (!release.available) throw new Error('Ktav is already up to date.');
-  if (!release.installerUrl || !release.checksumsUrl) throw new Error('The release is missing required update files.');
-
-  const checksumResponse = await downloadVerifiedAsset(release.checksumsUrl, 1024 * 1024);
-  const checksumText = await checksumResponse.text();
-  const expectedHash = checksumForAsset(checksumText, release.installerName);
-
-  const response = await downloadVerifiedAsset(release.installerUrl, MAX_INSTALLER_BYTES);
-  const total = Number(response.headers.get('content-length') || 0);
-  if (!response.body) throw new Error('The update server did not provide a downloadable file.');
-
-  const targetPath = path.join(app.getPath('temp'), `ktav-update-${release.latestVersion}.exe`);
-  const file = await fs.open(targetPath, 'w');
-  const reader = response.body.getReader();
-  const hash = crypto.createHash('sha256');
-  let transferred = 0;
+  if (activeDownloadController) throw new Error('An update download is already running.');
+  const controller = new AbortController();
+  activeDownloadController = controller;
+  let targetPath = null;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      transferred += value.byteLength;
-      if (transferred > MAX_INSTALLER_BYTES) {
-        await reader.cancel().catch(() => {});
-        throw new Error('The update package exceeded the allowed size.');
+    const release = await fetchLatestRelease(app);
+    if (!release.supported) throw new Error(release.reason);
+    if (!release.available) throw new Error('Ktav is already up to date.');
+    if (!release.installerUrl || !release.checksumsUrl) throw new Error('The release is missing required update files.');
+
+    const checksumResponse = await downloadVerifiedAsset(release.checksumsUrl, 1024 * 1024, controller.signal);
+    const checksumText = await checksumResponse.text();
+    if (checksumText.length > 1024 * 1024) throw new Error('The release checksum file is unexpectedly large.');
+    const expectedHash = checksumForAsset(checksumText, release.installerName);
+
+    const response = await downloadVerifiedAsset(release.installerUrl, MAX_INSTALLER_BYTES, controller.signal);
+    const total = Number(response.headers.get('content-length') || 0);
+    if (!response.body) throw new Error('The update server did not provide a downloadable file.');
+
+    targetPath = path.join(app.getPath('temp'), `ktav-update-${release.latestVersion}.exe`);
+    const file = await fs.open(targetPath, 'w');
+    const reader = response.body.getReader();
+    const hash = crypto.createHash('sha256');
+    let transferred = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        transferred += value.byteLength;
+        if (transferred > MAX_INSTALLER_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error('The update package exceeded the allowed size.');
+        }
+        hash.update(value);
+        await file.writeFile(Buffer.from(value));
+        if (sender && !sender.isDestroyed()) {
+          sender.send('ktav:updateProgress', {
+            transferred,
+            total,
+            percent: total > 0 ? Math.min(100, Math.round((transferred / total) * 100)) : null,
+          });
+        }
       }
-      hash.update(value);
-      await file.write(value);
-      if (sender && !sender.isDestroyed()) {
-        sender.send('ktav:updateProgress', {
-          transferred,
-          total,
-          percent: total > 0 ? Math.min(100, Math.round((transferred / total) * 100)) : null,
-        });
-      }
+    } catch (error) {
+      await file.close().catch(() => {});
+      throw error;
     }
+    await file.close();
+
+    const actualHash = hash.digest('hex');
+    const actual = Buffer.from(actualHash, 'hex');
+    const expected = Buffer.from(expectedHash, 'hex');
+    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+      throw new Error('Update verification failed: SHA-256 does not match the published checksum.');
+    }
+
+    downloadedInstallerPath = targetPath;
+    downloadedInstallerHash = actualHash;
+    return {
+      downloaded: true,
+      version: release.latestVersion,
+      fileName: release.installerName,
+      verified: true,
+    };
   } catch (error) {
-    await file.close().catch(() => {});
-    await fs.unlink(targetPath).catch(() => {});
+    if (targetPath) await fs.unlink(targetPath).catch(() => {});
+    if (error && error.name === 'AbortError') throw new Error('The update download was cancelled.');
     throw error;
+  } finally {
+    activeDownloadController = null;
   }
-  await file.close();
+}
 
-  const actualHash = hash.digest('hex');
-  const actual = Buffer.from(actualHash, 'hex');
-  const expected = Buffer.from(expectedHash, 'hex');
-  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
-    await fs.unlink(targetPath).catch(() => {});
-    throw new Error('Update verification failed: SHA-256 does not match the published checksum.');
-  }
-
-  downloadedInstallerPath = targetPath;
-  downloadedInstallerHash = actualHash;
-  return {
-    downloaded: true,
-    version: release.latestVersion,
-    fileName: release.installerName,
-    verified: true,
-  };
+function cancelUpdateDownload() {
+  if (!activeDownloadController) return false;
+  activeDownloadController.abort();
+  return true;
 }
 
 async function installDownloadedUpdate({ app }) {
@@ -229,5 +246,6 @@ module.exports = {
   checksumForAsset,
   fetchLatestRelease,
   downloadUpdate,
+  cancelUpdateDownload,
   installDownloadedUpdate,
 };
