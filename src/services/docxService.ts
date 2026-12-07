@@ -542,7 +542,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     const labelNumber = Number((label?.textContent || '').replace(/[^0-9]/g, ''));
     label?.remove();
     const id = Number.isSafeInteger(labelNumber) && labelNumber > 0 ? labelNumber : index + 1;
-    const content = serializeParagraph(clone, opts.direction, media, nextImgId);
+    const content = serializeParagraph(clone, opts.direction, media, nextImgId, { styleId: 'FootnoteText' });
     const withMarker = content.replace(
       '</w:pPr>',
       '</w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>'
@@ -640,6 +640,14 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     <w:name w:val="heading 3"/><w:basedOn w:val="Normal"/>
     <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="160" w:after="60"/></w:pPr>
     <w:rPr><w:b/><w:bCs/><w:color w:val="2F4863"/><w:sz w:val="28"/><w:szCs w:val="28"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="FootnoteText">
+    <w:name w:val="footnote text"/><w:basedOn w:val="Normal"/>
+    <w:pPr><w:spacing w:after="40"/></w:pPr>
+    <w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>
+  </w:style>
+  <w:style w:type="character" w:styleId="FootnoteReference">
+    <w:name w:val="footnote reference"/><w:vertAlign w:val="superscript"/>
   </w:style>
 </w:styles>`;
 
