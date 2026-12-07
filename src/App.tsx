@@ -1090,6 +1090,7 @@ export default function App() {
             title: baseTitle,
             filePath: res.filePath || null,
             contentHtml: safeHtml,
+            headerHtml: sanitizeImportedHtml(imported.headerHtml),
             direction: imported.direction,
             footnotesCount: importedFootnoteIds.length ? Math.max(...importedFootnoteIds) : 0,
             dirty: false,
