@@ -125,6 +125,12 @@ async function downloadVerifiedAsset(url, maxBytes, signal) {
 
 async function downloadUpdate({ app, sender }) {
   if (activeDownloadController) throw new Error('An update download is already running.');
+  // Never leave a previously verified installer eligible after a later
+  // download attempt fails or is cancelled.
+  const previousInstaller = downloadedInstallerPath;
+  downloadedInstallerPath = null;
+  downloadedInstallerHash = null;
+  if (previousInstaller) await fs.unlink(previousInstaller).catch(() => {});
   const controller = new AbortController();
   activeDownloadController = controller;
   let targetPath = null;
