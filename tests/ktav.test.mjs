@@ -231,6 +231,8 @@ test('Electron never silently force-closes a window when workspace persistence f
   assert.match(mainSrc, /closingPending = new WeakSet/);
   assert.match(mainSrc, /preverifiedClose = new WeakSet/);
   assert.match(mainSrc, /windows\.size !== 1/);
+  assert.match(mainSrc, /Multiple windows share one workspace/);
+  assert.match(mainSrc, /Open another window anyway/);
   assert.match(mainSrc, /preverifiedClose\.add\(win\)/);
   assert.match(mainSrc, /15000/);
   assert.match(mainSrc, /Try saving again/);
