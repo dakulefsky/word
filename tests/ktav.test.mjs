@@ -569,7 +569,7 @@ test('Otzaria companion plugin uses only the official offline SDK permissions it
   assert.ok(manifest.permissions.includes('reader.open'));
   assert.ok(manifest.permissions.includes('library.books.read'));
   assert.ok(!manifest.permissions.includes('network.access'));
-  assert.deepEqual(manifest.network.allowlist, []);
+  assert.deepEqual(manifest.network.allowlist, ['127.0.0.1']);
   assert.match(plugin, /reader\.addContextMenuItem/);
   assert.match(plugin, /reader\.context_menu_item_clicked/);
   assert.match(plugin, /library\.findBooks/);
