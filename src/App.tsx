@@ -284,9 +284,10 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const [saved, savedBackups, recovery] = await Promise.all([
+        // Only load data required to open the current workspace before first use.
+        // The backup archive can be large and is not needed to start editing.
+        const [saved, recovery] = await Promise.all([
           KtavHost.loadWorkspace(),
-          KtavHost.loadBackups(),
           KtavHost.readRecovery(),
         ]);
         if (cancelled) return;
@@ -305,16 +306,23 @@ export default function App() {
             setSettings({ ...DEFAULT_SETTINGS, ...saved.settings });
           }
         }
-        if (Array.isArray(savedBackups)) setBackups(savedBackups);
         if (recovery && !recovery.cleanShutdown && recovery.documents?.length > 0) {
           setRecoveryBanner(recovery);
         }
       } catch {
-        // Fresh start if storage is unavailable
+        // Fresh start if workspace storage is unavailable
       } finally {
         if (!cancelled) setReady(true);
       }
     })();
+    // Backups are useful in the recovery drawer, but must never delay first paint.
+    void KtavHost.loadBackups()
+      .then((savedBackups) => {
+        if (!cancelled && Array.isArray(savedBackups)) setBackups(savedBackups);
+      })
+      .catch(() => {
+        // Backup history can be loaded later; it is not required to edit.
+      });
     void initEnglishDictionary().then((ok) => {
       if (!cancelled && ok) setEnglishDictReady(true);
     });
