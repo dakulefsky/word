@@ -107,6 +107,36 @@ body,
   background: rgba(100, 110, 128, 0.45);
 }
 
+/* Separate repeating page-header editor. It lives in the page's top margin,
+   outside the body content so it never changes the first paragraph. */
+.ktav-page-header {
+  position: absolute;
+  z-index: 2;
+  min-height: 20px;
+  box-sizing: border-box;
+  color: var(--paper-ink);
+  font-family: var(--font-hebrew-serif);
+  font-size: 10pt;
+  line-height: 1.35;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.ktav-page-header.is-editing {
+  min-height: 28px;
+  padding: 3px 5px;
+  outline: 1px dashed rgba(31, 75, 122, 0.55);
+  background: rgba(31, 75, 122, 0.035);
+}
+.ktav-page-header:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  font: 10px var(--font-ui);
+  pointer-events: none;
+}
+.ktav-page-header:not(.is-editing):empty { display: none !important; }
+
 /* ══ WRITING CANVAS TYPOGRAPHY & BIDI ══ */
 .ktav-editor {
   background-color: var(--paper);
