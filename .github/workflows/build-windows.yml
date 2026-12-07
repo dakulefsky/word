@@ -111,6 +111,24 @@ jobs:
       - name: Build renderer bundle
         run: bun run build
 
+      - name: Verify packaged renderer assets use local relative paths
+        shell: pwsh
+        run: |
+          $html = Get-Content "dist/index.html" -Raw
+          if ($html -match '(?i)(src|href)="/') {
+            throw "Packaged index.html contains a root-relative asset path that will fail under file://."
+          }
+          $refs = [regex]::Matches($html, '(?:src|href)="([^"]+)"')
+          foreach ($match in $refs) {
+            $asset = $match.Groups[1].Value
+            if ($asset -match '^(https?:|data:|#)') { continue }
+            $relative = $asset -replace '^\./', ''
+            $assetPath = Join-Path "dist" ($relative -replace '/', [IO.Path]::DirectorySeparatorChar)
+            if (-not (Test-Path $assetPath)) {
+              throw "Packaged renderer asset is missing: $asset"
+            }
+          }
+
       - name: Package Windows installer and portable executable
         run: npx electron-builder --config electron-builder.yml --win --publish never
 
