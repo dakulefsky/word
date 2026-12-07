@@ -669,3 +669,23 @@ test('English dictionary assets use base-aware browser URLs and Electron IPC', (
   assert.match(mainSrc, /app\.getAppPath\(\).*dist/);
   assert.match(preloadSrc, /loadEnglishDictionary: \(\) => ipcRenderer\.invoke/);
 });
+
+
+test('Renderer exceptions show a recoverable error screen instead of a black window', () => {
+  const boundary = fs.readFileSync(path.join(ROOT, 'src/components/RendererErrorBoundary.tsx'), 'utf-8');
+  const entry = fs.readFileSync(path.join(ROOT, 'src/main.tsx'), 'utf-8');
+  assert.match(entry, /<RendererErrorBoundary>[\s\S]*<App \/>[\s\S]*<\/RendererErrorBoundary>/);
+  assert.match(boundary, /componentDidCatch/);
+  assert.match(boundary, /Ktav encountered a display error/);
+  assert.match(boundary, /window\.location\.reload\(\)/);
+});
+
+test('Browser and drag-drop imports reject unsupported and oversized files before reading', () => {
+  const host = fs.readFileSync(path.join(ROOT, 'src/services/hostAdapter.ts'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(host, /SUPPORTED_IMPORT_EXTENSIONS/);
+  assert.match(host, /file\.size > MAX_IMPORT_BYTES/);
+  assert.match(host, /async readDroppedFile/);
+  assert.match(appSrc, /file\.size > 20 \* 1024 \* 1024/);
+  assert.match(appSrc, /Could not open dropped file/);
+});
