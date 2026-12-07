@@ -707,7 +707,8 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.match(appSrc, /const invalidWorkspace =/);
   assert.match(appSrc, /saved\.documents\.length === 0/);
   assert.match(appSrc, /typeof doc\.contentHtml !== 'string'/);
-  assert.match(appSrc, /workspaceRef\.current && !startupError/);
+  assert.match(appSrc, /workspaceRef\.current && ready && !startupError/);
+  assert.match(appSrc, /if \(startupError \|\| !ready\) \{/);
   assert.match(appSrc, /if \(startupError\) \{[\s\S]*confirmCloseReady\(\)/);
   assert.match(appSrc, /Ktav couldn’t open your saved workspace/);
   assert.match(appSrc, /Your saved workspace and recovery files have not been overwritten/);
