@@ -4,7 +4,7 @@
 
 The source repository `dakulefsky/word` is public, so installed Ktav clients can query its GitHub Releases API without authentication. The updater does not need—and must not contain—a personal access token.
 
-The update check uses GitHub's `/releases/latest` endpoint. A public repository by itself is not enough: there must be a published, non-draft, non-prerelease stable release. The release must include:
+The in-app updater is **not currently operational** until the first stable public GitHub Release is published with the required Windows installer and checksum manifest. The update check uses GitHub's `/releases/latest` endpoint. A public repository by itself is not enough: there must be a published, non-draft, non-prerelease stable release. The release must include:
 
 - A Windows installer named `Ktav-Setup-<version>-<architecture>.exe`
 - A `SHA256SUMS` manifest containing the exact installer filename and SHA-256 hash
