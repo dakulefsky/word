@@ -697,3 +697,15 @@ test('Image picker rejects oversized or unsupported images before base64 convers
   assert.match(appSrc, /Choose a PNG, JPEG, GIF, or WebP image/);
   assert.match(appSrc, /reader\.onerror/);
 });
+
+
+test('Unreadable workspace startup never autosaves a blank starter over existing user data', async () => {
+  const appSrc = await fs.readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(appSrc, /const \[startupError, setStartupError\] = useState<string \| null>\(null\)/);
+  assert.match(appSrc, /catch \(error\) \{[\s\S]*setStartupError\(/);
+  assert.match(appSrc, /if \(!ready \|\| startupError\) return;/);
+  assert.match(appSrc, /workspaceRef\.current && !startupError/);
+  assert.match(appSrc, /if \(startupError\) \{[\s\S]*confirmCloseReady\(\)/);
+  assert.match(appSrc, /Ktav couldn’t open your saved workspace/);
+  assert.match(appSrc, /Your saved workspace and recovery files have not been overwritten/);
+});
