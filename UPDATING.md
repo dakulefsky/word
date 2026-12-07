@@ -4,6 +4,13 @@ Ktav's installed Windows build checks the public GitHub Releases page for
 `dakulefsky/word`. The updater does not require a token, account sign-in, or a
 running Otzaria installation.
 
+## First installation
+
+The updater first ships in Ktav 2.3.0. An already-installed 2.2.0 copy does
+not contain updater code and therefore cannot update itself. Install 2.3.0
+once using the published Windows installer. From 2.3.0 onward, later versions
+can be downloaded and installed directly from inside Ktav.
+
 ## What the updater does
 
 1. Checks the latest stable GitHub Release after startup and every six hours.
