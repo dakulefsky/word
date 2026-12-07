@@ -357,6 +357,19 @@ test('Electron renderer cannot navigate to arbitrary file URLs', () => {
   assert.doesNotMatch(mainSrc, /!url\.startsWith\('file:\/\/'\)/);
 });
 
+test('Save-before-close preserves the tab on cancel and exports the selected target document', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const start = appSrc.indexOf('onExportAndClose={async () => {');
+  const end = appSrc.indexOf('\n          }}', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = appSrc.slice(start, end);
+  assert.match(handler, /const target = closingDoc/);
+  assert.match(handler, /if \(result\.canceled\) return/);
+  assert.match(handler, /doc\.id === target\.id/);
+  assert.match(handler, /finalizeCloseTab\(target\.id\)/);
+  assert.doesNotMatch(handler, /switchTab\(closingDoc\.id\)/);
+});
+
 test('DOCX import carries the imported footnote number forward for new notes', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   assert.match(appSrc, /importedFootnoteIds/);
