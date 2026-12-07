@@ -2611,6 +2611,8 @@ export default function App() {
             ) {
               throw new Error('Ktav could not verify the recovery snapshot. The update was not started.');
             }
+            workspaceRef.current = workspace;
+            setSaveStatus('Saved');
           }}
         />
       )}
