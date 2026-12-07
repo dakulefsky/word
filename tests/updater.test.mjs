@@ -63,11 +63,12 @@ test('Updater clears any previous verified installer before a new download attem
   assert.match(source, /await fs\.unlink\(previousInstaller\)/);
 });
 
-test('Private source repository update-feed limitation is explicit', async () => {
+test('Missing public release is explained without claiming the repository is private', async () => {
   const fs = await import('node:fs/promises');
   const updaterSource = await fs.readFile(new URL('../electron/updater.cjs', import.meta.url), 'utf8');
   const docs = await fs.readFile(new URL('../UPDATING.md', import.meta.url), 'utf8');
-  assert.match(updaterSource, /source repository is private/);
+  assert.match(updaterSource, /no publicly available latest Ktav release yet/);
+  assert.doesNotMatch(updaterSource, /source repository is private/);
   assert.match(docs, /not currently operational/);
   assert.match(docs, /Do not embed a personal access token/);
 });
