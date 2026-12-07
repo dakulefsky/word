@@ -229,6 +229,9 @@ test('Electron never silently force-closes a window when workspace persistence f
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
 
   assert.match(mainSrc, /closingPending = new WeakSet/);
+  assert.match(mainSrc, /preverifiedClose = new WeakSet/);
+  assert.match(mainSrc, /windows\.size !== 1/);
+  assert.match(mainSrc, /preverifiedClose\.add\(win\)/);
   assert.match(mainSrc, /15000/);
   assert.match(mainSrc, /Try saving again/);
   assert.match(mainSrc, /Close without saving/);
