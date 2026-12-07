@@ -743,3 +743,17 @@ test('Page header is a separate persisted editable field and top-margin double-c
   assert.match(appSrc, /headerRef\.current\?\.innerHTML \|\| ''/);
   assert.match(appSrc, /activeDoc\.headerHtml \|\| ''/);
 });
+
+
+test('Ktav documents preserve sanitized page headers and export them as Word headers', () => {
+  const domSrc = fs.readFileSync(path.join(ROOT, 'src/utils/editorDom.ts'), 'utf-8');
+  const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(domSrc, /typeof parsed\.headerHtml === 'string' \? sanitizeImportedHtml\(parsed\.headerHtml\)/);
+  assert.match(domSrc, /    headerHtml,/);
+  assert.match(docxSrc, /headerHtml\?: string/);
+  assert.match(docxSrc, /word\/header1\.xml/);
+  assert.match(docxSrc, /w:headerReference w:type="default" r:id="rIdHeader"/);
+  assert.match(appSrc, /headerHtml: activeDoc\.headerHtml \|\| ''/);
+  assert.match(appSrc, /activeDoc\.headerHtml \|\| ''\);/);
+});
