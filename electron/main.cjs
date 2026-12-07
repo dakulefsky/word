@@ -356,6 +356,7 @@ function createWindow(openFilePath = null) {
   }
 
   win.once('ready-to-show', () => {
+    writeStartupDiagnostic('Renderer reached ready-to-show', { url: win.webContents.getURL() });
     readyWindows.add(win);
     win.show();
     flushPendingOpenFiles(win);
@@ -414,7 +415,15 @@ function createWindow(openFilePath = null) {
   if (devUrl && /^http:\/\/localhost:\d+/.test(devUrl)) {
     win.loadURL(devUrl);
   } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    const rendererPath = path.join(__dirname, '..', 'dist', 'index.html');
+    writeStartupDiagnostic('Loading packaged renderer', { rendererPath });
+    void win.loadFile(rendererPath).catch((error) => {
+      writeStartupDiagnostic('loadFile rejected', { rendererPath, error: error?.stack || String(error) });
+      dialog.showErrorBox(
+        'Ktav could not load',
+        `The application could not open its bundled interface.\\n\\nDiagnostic log: ${path.join(app.getPath('userData'), 'ktav-startup.log')}`
+      );
+    });
   }
 
   return win;
@@ -464,6 +473,12 @@ if (!gotLock) {
     );
     // Never make the editor wait for the optional Otzaria bridge.
     // A port conflict or slow local initialization must not delay first paint.
+    writeStartupDiagnostic('Electron app ready', {
+      version: app.getVersion(),
+      isPackaged: app.isPackaged,
+      userData: app.getPath('userData'),
+      resourcesPath: process.resourcesPath,
+    });
     createWindow(initialArg || null);
     void startOtzariaBridge().catch((error) => {
       console.error('Ktav Otzaria bridge could not start:', error);
