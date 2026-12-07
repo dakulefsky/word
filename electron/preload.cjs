@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('ktavElectron', {
     return () => ipcRenderer.removeListener('ktav:updateAvailable', handler);
   },
 
+  loadEnglishDictionary: () => ipcRenderer.invoke('ktav:loadEnglishDictionary'),
   loadWorkspace: () => ipcRenderer.invoke('ktav:loadWorkspace'),
   saveWorkspace: (data) => ipcRenderer.invoke('ktav:saveWorkspace', data),
 
