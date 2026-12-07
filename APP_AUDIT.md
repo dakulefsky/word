@@ -59,3 +59,34 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 - Exercise file open/save, autosave/recovery, printing, spell-check UI, fonts, and the Otzaria bridge in the packaged Windows application.
 
 Do not describe Klei Kodesh/Word compatibility or the Windows upgrade path as certified until representative documents and an installed-version upgrade pass those checks.
+
+
+## Additional findings from the 2026-12-07 repository-wide review
+
+6. **Workspace autosave did not observe document-list changes.** Creating or
+   importing a document, renaming a tab, changing document direction, or
+   switching document state could update the document array without scheduling
+   persistence. Autosave now observes the document list as well as metadata.
+7. **Manual Save Workspace could report success after a failed write.** The
+   persistence routine now returns an explicit success result and the UI only
+   displays the success toast when the workspace and recovery journal save.
+   Optional rolling-backup failures no longer change a successful workspace
+   save to "Unsaved".
+8. **Concurrent atomic writes could collide or overwrite out of order.** Writes
+   to the same destination are now serialized and use unique temporary names.
+9. **Large imported files were read fully before any size check.** Electron now
+   checks the file type and size before loading its bytes into memory.
+10. **English spell-check could not initialize in packaged Electron.** The
+    renderer previously used `fetch('/vendor/...')`, which resolves incorrectly
+    under the packaged `file://` origin and is blocked for local-file fetches.
+    The desktop renderer now asks the main process to read the bundled offline
+    dictionary; browser mode uses the configured relative base path.
+11. **The in-app updater cannot access private-repository releases.** The app
+    uses an unauthenticated GitHub Releases API request, but
+    `dakulefsky/word` is private. The updater now reports this explicitly.
+    A separate public release feed is required; embedding a personal token in
+    the app is not an acceptable workaround.
+
+These fixes have regression checks in the current branch. Windows packaging and
+a real installed-app smoke test remain necessary before declaring the app
+stable.
