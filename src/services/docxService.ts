@@ -336,7 +336,7 @@ function serializeInline(
 
 export function sanitizeDocxHyperlinkTarget(rawHref: string): string | null {
   const href = String(rawHref || '').trim();
-  if (!href || /[\\u0000-\\u001f]/.test(href)) return null;
+  if (!href || /[\x00-\x1F]/.test(href)) return null;
   try {
     const url = new URL(href);
     return ['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol) ? url.href : null;
@@ -659,7 +659,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     .map(([target, id]) =>
       `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escXml(target)}" TargetMode="External"/>`
     )
-    .join('\\n  ');
+    .join('\n  ');
 
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
