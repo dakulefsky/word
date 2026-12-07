@@ -2339,13 +2339,11 @@ export default function App() {
               data-placeholder="Double-click to edit page header"
               className={`ktav-page-header ${isHeaderEditing ? 'is-editing' : ''} ${activeDoc.headerHtml ? 'has-content' : ''}`}
               style={{
-                top: `${Math.max(12, Math.round(marginPadPx * 0.22))}px`,
-                left: `${marginPadPx}px`,
-                right: `${marginPadPx}px`,
-                width: `${pageWidthPx - marginPadPx * 2}px`,
+                top: `${Math.max(12, Math.round(marginPadPx * 0.22)) * settings.zoom / 100}px`,
+                left: `${marginPadPx * settings.zoom / 100}px`,
+                width: `${(pageWidthPx - marginPadPx * 2) * settings.zoom / 100}px`,
                 fontFamily: settings.defaultFont,
-                transform: settings.zoom === 100 ? undefined : `scale(${settings.zoom / 100})`,
-                transformOrigin: 'top left',
+                fontSize: `${10 * settings.zoom / 100}pt`,
                 display: isHeaderEditing || Boolean(activeDoc.headerHtml) ? 'block' : 'none',
               }}
               onDoubleClick={() => setIsHeaderEditing(true)}
