@@ -635,3 +635,24 @@ test('Electron English spell-check loads its bundled dictionary without file-pro
     globalThis.window = originalWindow;
   }
 });
+
+
+test('Malformed native Ktav metadata cannot inject non-string titles or invalid editor state', async () => {
+  const { parseKtavDocument } = await loadTsModule('src/utils/editorDom.ts');
+  const doc = parseKtavDocument(JSON.stringify({
+    title: { unexpected: 'object' },
+    contentHtml: { html: '<script>alert(1)</script>' },
+    scrollTop: -900,
+    createdAt: 'not-a-date',
+    updatedAt: Infinity,
+    protected: 'false',
+    pageBorder: 'false'
+  }), 'Safe fallback');
+  assert.equal(doc.title, 'Safe fallback');
+  assert.equal(typeof doc.contentHtml, 'string');
+  assert.equal(doc.scrollTop, 0);
+  assert.equal(doc.protected, false);
+  assert.equal(doc.pageBorder, false);
+  assert.equal(typeof doc.createdAt, 'number');
+  assert.equal(typeof doc.updatedAt, 'number');
+});
