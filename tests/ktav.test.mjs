@@ -731,3 +731,15 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.ok(appSrc.includes('void KtavHost.readRecovery()'));
   assert.ok(appSrc.includes('The saved workspace opened, but the recovery journal could not be read.'));
 });
+
+
+test('Page header is a separate persisted editable field and top-margin double-click opens it', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const typesSrc = fs.readFileSync(path.join(ROOT, 'src/types/ktav.ts'), 'utf-8');
+  assert.match(typesSrc, /headerHtml\?: string/);
+  assert.match(appSrc, /aria-label="Page header"/);
+  assert.match(appSrc, /onDoubleClick=\{\(e\) => \{/);
+  assert.match(appSrc, /unscaledY <= marginPadPx/);
+  assert.match(appSrc, /headerRef\.current\?\.innerHTML \|\| ''/);
+  assert.match(appSrc, /headerHtml: activeDoc\.headerHtml/);
+});
