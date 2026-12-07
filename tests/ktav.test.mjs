@@ -700,7 +700,7 @@ test('Image picker rejects oversized or unsupported images before base64 convers
 
 
 test('Unreadable workspace startup never autosaves a blank starter over existing user data', async () => {
-  const appSrc = await fs.readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   assert.match(appSrc, /const \[startupError, setStartupError\] = useState<string \| null>\(null\)/);
   assert.match(appSrc, /catch \(error\) \{[\s\S]*setStartupError\(/);
   assert.match(appSrc, /if \(!ready \|\| startupError\) return;/);
@@ -709,7 +709,7 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.match(appSrc, /typeof doc\.contentHtml !== 'string'/);
   assert.match(appSrc, /workspaceRef\.current && ready && !startupError/);
   assert.match(appSrc, /if \(startupError \|\| !ready\) \{/);
-  assert.match(appSrc, /if \(startupError\) \{[\s\S]*confirmCloseReady\(\)/);
+  assert.match(appSrc, /if \(startupError \|\| !ready\) \{[\s\S]*confirmCloseReady\(\)/);
   assert.match(appSrc, /Ktav couldn’t open your saved workspace/);
   assert.match(appSrc, /Your saved workspace and recovery files have not been overwritten/);
 });
