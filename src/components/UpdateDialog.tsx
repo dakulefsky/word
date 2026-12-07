@@ -1,0 +1,148 @@
+import React, { useCallback, useEffect, useState } from 'react';
+
+type UpdateInfo = {
+  supported: boolean;
+  available: boolean;
+  currentVersion: string;
+  latestVersion?: string;
+  releaseName?: string;
+  releaseNotes?: string;
+  releaseUrl?: string;
+  reason?: string;
+};
+
+type UpdateProgress = { percent: number | null; transferred: number; total: number };
+
+export const UpdateDialog: React.FC<{
+  onClose: () => void;
+  onBeforeInstall: () => Promise<void>;
+}> = ({ onClose, onBeforeInstall }) => {
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UpdateProgress | null>(null);
+  const [downloaded, setDownloaded] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const check = useCallback(async () => {
+    if (!window.ktavElectron) {
+      setInfo({
+        supported: false,
+        available: false,
+        currentVersion: 'Browser',
+        reason: 'Updates are available from the installed Windows desktop app.',
+      });
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await window.ktavElectron.checkForUpdates();
+      setInfo(result);
+      setDownloaded(false);
+      setProgress(null);
+      if (result.supported && !result.available) setMessage('You are running the latest version.');
+      if (!result.supported) setMessage(result.reason || 'In-app updates are not available in this build.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not check for updates. You can keep using Ktav offline.');
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = window.ktavElectron?.onUpdateProgress((next) => setProgress(next));
+    void check();
+    return () => unsubscribe?.();
+  }, [check]);
+
+  const download = async () => {
+    if (!window.ktavElectron) return;
+    setBusy(true);
+    setError('');
+    setMessage('Downloading and verifying the update…');
+    try {
+      await window.ktavElectron.downloadUpdate();
+      setDownloaded(true);
+      setProgress({ percent: 100, transferred: 0, total: 0 });
+      setMessage('Update downloaded and verified. Your documents will be saved before installation.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The update could not be downloaded.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const install = async () => {
+    if (!window.ktavElectron) return;
+    setBusy(true);
+    setError('');
+    setMessage('Saving your open workspace before restarting…');
+    try {
+      await onBeforeInstall();
+      await window.ktavElectron.installUpdate();
+      setMessage('Installer started. Ktav will close and update.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The update could not be installed. Your documents remain open.');
+      setBusy(false);
+    }
+  };
+
+  const formatBytes = (bytes: number) => {
+    if (!bytes) return '';
+    return bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  };
+
+  return (
+    <div className="ktav-no-print fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="ktav-update-title" className="w-full max-w-md bg-surface border border-line rounded-lg shadow-xl overflow-hidden">
+        <div className="h-11 px-4 border-b border-line flex items-center justify-between">
+          <h3 id="ktav-update-title" className="text-[13.5px] font-semibold text-ink">Ktav Updates</h3>
+          <button type="button" onClick={onClose} className="w-7 h-7 rounded text-muted hover:text-ink" aria-label="Close">×</button>
+        </div>
+        <div className="p-4 space-y-3 text-[12.5px] text-ink">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-muted">Installed version</span>
+            <strong className="font-mono">v{info?.currentVersion || window.ktavElectron?.appVersion || '—'}</strong>
+          </div>
+          {info?.available && (
+            <div className="rounded-md border border-accent/30 bg-accent-soft p-3 space-y-1">
+              <div className="font-semibold">Ktav {info.latestVersion} is available</div>
+              <div className="text-muted">The installer is downloaded from the official Ktav GitHub release and verified before it can run.</div>
+            </div>
+          )}
+          {info?.releaseNotes && (
+            <details className="rounded border border-line p-2">
+              <summary className="cursor-pointer font-medium">Release notes</summary>
+              <pre className="mt-2 whitespace-pre-wrap font-sans text-[11.5px] text-muted max-h-40 overflow-auto">{info.releaseNotes}</pre>
+            </details>
+          )}
+          {progress && busy && (
+            <div className="space-y-1">
+              <div className="flex justify-between text-muted"><span>Downloading</span><span>{progress.percent === null ? formatBytes(progress.transferred) : `${progress.percent}%`}</span></div>
+              <div className="h-1.5 rounded bg-surface-subtle overflow-hidden"><div className="h-full bg-accent transition-all" style={{ width: `${progress.percent ?? 0}%` }} /></div>
+            </div>
+          )}
+          {message && <p role="status" className="text-muted">{message}</p>}
+          {error && <p role="alert" className="text-danger">{error}</p>}
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
+            <button type="button" onClick={() => void check()} disabled={busy} className="h-8 px-3 rounded border border-line hover:bg-surface-subtle disabled:opacity-50">Check again</button>
+            <div className="flex gap-2">
+              <button type="button" onClick={onClose} disabled={busy} className="h-8 px-3 rounded border border-line text-muted hover:text-ink disabled:opacity-50">Close</button>
+              {info?.available && !downloaded && (
+                <button type="button" onClick={() => void download()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">Download update</button>
+              )}
+              {downloaded && (
+                <button type="button" onClick={() => void install()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">Install & restart</button>
+              )}
+            </div>
+          </div>
+          <p className="text-[11px] text-muted">Ktav remains fully usable offline. Updates are optional and only install when you choose.</p>
+        </div>
+      </div>
+    </div>
+  );
+};
