@@ -757,3 +757,13 @@ test('Ktav documents preserve sanitized page headers and export them as Word hea
   assert.match(appSrc, /headerHtml: activeDoc\.headerHtml \|\| ''/);
   assert.match(appSrc, /activeDoc\.headerHtml \|\| ''\);/);
 });
+
+
+test('DOCX import reads a separate OpenXML page header', () => {
+  const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(docxSrc, /word\/header1\.xml/);
+  assert.match(docxSrc, /const headerHtml = headerParagraphs\.map/);
+  assert.match(docxSrc, /return \{ html, headerHtml, direction: docDirection, warnings \}/);
+  assert.match(appSrc, /headerHtml: sanitizeImportedHtml\(imported\.headerHtml\)/);
+});
