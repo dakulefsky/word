@@ -21,6 +21,7 @@ export const UpdateDialog: React.FC<{
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [downloaded, setDownloaded] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -60,6 +61,7 @@ export const UpdateDialog: React.FC<{
   const download = async () => {
     if (!window.ktavElectron) return;
     setBusy(true);
+    setIsDownloading(true);
     setError('');
     setMessage('Downloading and verifying the update…');
     try {
@@ -71,6 +73,7 @@ export const UpdateDialog: React.FC<{
       setError(err instanceof Error ? err.message : 'The update could not be downloaded.');
     } finally {
       setBusy(false);
+      setIsDownloading(false);
     }
   };
 
@@ -131,6 +134,15 @@ export const UpdateDialog: React.FC<{
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
             <button type="button" onClick={() => void check()} disabled={busy} className="h-8 px-3 rounded border border-line hover:bg-surface-subtle disabled:opacity-50">Check again</button>
             <div className="flex gap-2">
+              {isDownloading && (
+                <button
+                  type="button"
+                  onClick={() => void window.ktavElectron?.cancelUpdateDownload()}
+                  className="h-8 px-3 rounded border border-line text-danger hover:bg-danger-soft"
+                >
+                  Cancel download
+                </button>
+              )}
               <button type="button" onClick={onClose} disabled={busy} className="h-8 px-3 rounded border border-line text-muted hover:text-ink disabled:opacity-50">Close</button>
               {info?.available && !downloaded && (
                 <button type="button" onClick={() => void download()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">Download update</button>
