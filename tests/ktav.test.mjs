@@ -326,16 +326,17 @@ test('DOCX exporter writes hyperlinks as external OpenXML relationships', () => 
 
 test('DOCX numbering defines every nested list level emitted by the serializer', () => {
   const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
-  const numbering = docxSrc.match(/const numberingXml = `([\\s\\S]*?)`;/)?.[1] || '';
-  const bullet = numbering.match(/<w:abstractNum w:abstractNumId="0">([\\s\\S]*?)<\\/w:abstractNum>/)?.[1] || '';
-  const numbered = numbering.match(/<w:abstractNum w:abstractNumId="1">([\\s\\S]*?)<\\/w:abstractNum>/)?.[1] || '';
+  const numbering = docxSrc.split('const numberingXml = `')[1]?.split('`;')[0] || '';
+  const bulletStart = numbering.indexOf('<w:abstractNum w:abstractNumId="0">');
+  const numberedStart = numbering.indexOf('<w:abstractNum w:abstractNumId="1">');
+  const bullet = numbering.slice(bulletStart, numberedStart);
+  const numbered = numbering.slice(numberedStart, numbering.indexOf('</w:abstractNum>', numberedStart));
   for (let level = 0; level <= 4; level++) {
-    assert.match(bullet, new RegExp(`<w:lvl w:ilvl="${level}"\\b`), `missing bullet level ${level}`);
-    assert.match(numbered, new RegExp(`<w:lvl w:ilvl="${level}"\\b`), `missing numbered level ${level}`);
+    assert.ok(bullet.includes(`<w:lvl w:ilvl="${level}"`), `missing bullet level ${level}`);
+    assert.ok(numbered.includes(`<w:lvl w:ilvl="${level}"`), `missing numbered level ${level}`);
   }
-  assert.match(docxSrc, /Math\\.min\\(level, 4\\)/);
+  assert.ok(docxSrc.includes('Math.min(level, 4)'));
 });
-
 test('DOCX exporter writes Ktav footnotes as native OpenXML footnotes', () => {
   const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
 
