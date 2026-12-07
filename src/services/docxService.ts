@@ -325,7 +325,24 @@ function serializeInline(
   el.childNodes.forEach((child) => {
     inner += serializeInline(child, next, paraRtl, media, nextImgId);
   });
+  if (tag === 'a') {
+    const relationshipId = el.getAttribute('data-ktav-hyperlink-id');
+    if (relationshipId) {
+      return `<w:hyperlink r:id="${relationshipId}" w:history="1">${inner}</w:hyperlink>`;
+    }
+  }
   return inner;
+}
+
+export function sanitizeDocxHyperlinkTarget(rawHref: string): string | null {
+  const href = String(rawHref || '').trim();
+  if (!href || /[\\u0000-\\u001f]/.test(href)) return null;
+  try {
+    const url = new URL(href);
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 function mapAlignment(align: string, isRtl: boolean): string {
@@ -546,6 +563,23 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   const doc = parser.parseFromString(`<div>${opts.html || '<p></p>'}</div>`, 'text/html');
   const root = doc.body.firstElementChild as HTMLElement;
 
+  // Preserve safe external hyperlinks as native Word relationships. Invalid or
+  // active-content schemes lose the target but retain their visible text.
+  const hyperlinkTargets = new Map<string, string>();
+  root.querySelectorAll('a[href]').forEach((anchor) => {
+    const target = sanitizeDocxHyperlinkTarget(anchor.getAttribute('href') || '');
+    if (!target) {
+      anchor.removeAttribute('href');
+      return;
+    }
+    let relationshipId = hyperlinkTargets.get(target);
+    if (!relationshipId) {
+      relationshipId = `rIdHyperlink${hyperlinkTargets.size + 1}`;
+      hyperlinkTargets.set(target, relationshipId);
+    }
+    anchor.setAttribute('data-ktav-hyperlink-id', relationshipId);
+  });
+
   const media: MediaItem[] = [];
   let imgCounter = 0;
   const nextImgId = () => ++imgCounter;
@@ -621,6 +655,12 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     )
     .join('\n  ');
 
+  const hyperlinkRels = Array.from(hyperlinkTargets.entries())
+    .map(([target, id]) =>
+      `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escXml(target)}" TargetMode="External"/>`
+    )
+    .join('\\n  ');
+
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
@@ -628,6 +668,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
   ${footnotes.length ? '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>' : ''}
   ${imgRels}
+  ${hyperlinkRels}
 </Relationships>`;
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
