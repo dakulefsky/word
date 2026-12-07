@@ -235,7 +235,10 @@ test('Electron main & preload enforce hardened offline security settings', () =>
   assert.match(mainSrc, /connect-src 'self'/);
   assert.match(mainSrc, /atomicWriteFile/);
   assert.match(preloadSrc, /contextBridge\.exposeInMainWorld\('ktavElectron'/);
-  assert.match(preloadSrc, /appVersion:\s*require\('\.\.\/package\.json'\)\.version/);
+  assert.doesNotMatch(preloadSrc, /require\(['"]\.\.\/package\.json['"]\)/);
+  assert.match(preloadSrc, /appVersion:\s*ipcRenderer\.sendSync\('ktav:getAppVersion'\)/);
+  assert.match(mainSrc, /ipcMain\.on\('ktav:getAppVersion'/);
+  assert.match(mainSrc, /app\.getVersion\(\)/);
 
   const hostAdapter = fs.readFileSync(path.join(ROOT, 'src/services/hostAdapter.ts'), 'utf-8');
   assert.doesNotMatch(hostAdapter, /v2\.0\.0/);
@@ -400,6 +403,98 @@ test('Windows release workflow uses the Bun lockfile and verifies separate insta
   assert.doesNotMatch(builder, /ext: docx/);
 
   assert.match(mainSrc, /process\.resourcesPath, 'icon\.ico'/);
+  assert.match(workflow, /@\(16, 24, 32, 48, 64, 256\)/);
+});
+
+test('Native .ktav document save and reopen round-trip preserves content, niqqud, and metadata', async () => {
+  const { serializeKtavDocument, parseKtavDocument } = await loadTsModule('src/utils/editorDom.ts');
+  const html = '<p dir="rtl"><strong>בְּרֵאשִׁית</strong> בָּרָא אֱלֹהִים — <em>Rashi</em></p>';
+  const doc = {
+    id: 'doc-1',
+    title: 'חידושי ברכות',
+    filePath: 'C:\\Docs\\chiddushim.ktav',
+    contentHtml: html,
+    direction: 'rtl',
+    pageSize: 'A4',
+    margins: 'narrow',
+    pageBorder: true,
+    footnotesCount: 2,
+    endnotesCount: 0,
+    tags: ['ברכות', 'עיון'],
+    spellMode: 'auto',
+    ignoredWords: ['אביי'],
+    scrollTop: 0,
+    dirty: true,
+    protected: false,
+    createdAt: 1700000000000,
+    updatedAt: 1700000005000,
+  };
+  const bytes = serializeKtavDocument(doc, html);
+  const text = new TextDecoder('utf-8').decode(bytes);
+  const restored = parseKtavDocument(text, 'Fallback', doc.filePath);
+  assert.equal(restored.title, 'חידושי ברכות');
+  assert.equal(restored.direction, 'rtl');
+  assert.equal(restored.pageSize, 'A4');
+  assert.equal(restored.margins, 'narrow');
+  assert.equal(restored.pageBorder, true);
+  assert.deepEqual(restored.tags, ['ברכות', 'עיון']);
+  assert.match(restored.contentHtml, /בְּרֵאשִׁית/);
+  assert.match(restored.contentHtml, /Rashi/);
+});
+
+test('DOCX importDocxBytes preserves bidi direction, niqqud, and mixed Hebrew/English text', async () => {
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const zip = new JSZip();
+  zip.file(
+    '[Content_Types].xml',
+    `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
+  );
+  zip.file(
+    'word/document.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/><w:rFonts w:ascii="EB Garamond" w:hAnsi="EB Garamond" w:cs="Frank Ruhl Libre"/><w:rtl/></w:rPr><w:t>בְּרֵאשִׁית בָּרָא</w:t></w:r></w:p>
+        <w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>Mixed </w:t></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:t>רמב״ם</w:t></w:r></w:p>
+        <w:sectPr><w:bidi/></w:sectPr>
+      </w:body>
+    </w:document>`
+  );
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
+  const imported = await importDocxBytes(bytes);
+  assert.equal(imported.direction, 'rtl');
+  assert.match(imported.html, /בְּרֵאשִׁית בָּרָא/);
+  assert.match(imported.html, /Mixed/);
+  assert.match(imported.html, /רמב״ם/);
+});
+
+test('Regression: DOCX import decodes numeric XML entities, respects w:bCs=0, and parseKtavDocument rejects non-objects', async () => {
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const { parseKtavDocument } = await loadTsModule('src/utils/editorDom.ts');
+
+  const zip = new JSZip();
+  zip.file(
+    '[Content_Types].xml',
+    `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
+  );
+  zip.file(
+    'word/document.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p><w:pPr><w:bidi/><w:jc w:val="start"/></w:pPr><w:r><w:rPr><w:bCs w:val="0"/><w:rFonts w:cs="David;color:red"/><w:rtl/></w:rPr><w:t>רש&#1524;י &#x2014; שלום</w:t></w:r></w:p>
+        <w:sectPr><w:bidi/></w:sectPr>
+      </w:body>
+    </w:document>`
+  );
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
+  const imported = await importDocxBytes(bytes);
+  assert.match(imported.html, /רש״י — שלום/);
+  assert.doesNotMatch(imported.html, /<strong>/);
+  assert.doesNotMatch(imported.html, /color:red/);
+
+  assert.throws(() => parseKtavDocument('null', 'Test'), /Invalid \.ktav document format/);
+  assert.throws(() => parseKtavDocument('[]', 'Test'), /Invalid \.ktav document format/);
 });
 
 

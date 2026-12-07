@@ -42,7 +42,11 @@ export function parseKtavDocument(
   fallbackTitle: string,
   filePath: string | null = null
 ): KtavDocument {
-  const parsed = JSON.parse(rawText) as Partial<KtavDocument>;
+  const rawParsed: unknown = JSON.parse(rawText);
+  if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+    throw new Error('Invalid .ktav document format');
+  }
+  const parsed = rawParsed as Partial<KtavDocument>;
   const spellMode: SpellMode =
     typeof parsed.spellMode === 'string' && VALID_SPELL_MODES.has(parsed.spellMode)
       ? (parsed.spellMode as SpellMode)

@@ -26,7 +26,18 @@ const ModalFrame: React.FC<{
   onClose: () => void;
   widthClass?: string;
   children: React.ReactNode;
-}> = ({ title, onClose, widthClass = 'max-w-lg', children }) => (
+}> = ({ title, onClose, widthClass = 'max-w-lg', children }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
   <div
     className="ktav-no-print fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
     onMouseDown={(e) => {
@@ -52,7 +63,8 @@ const ModalFrame: React.FC<{
       <div className="p-4 overflow-y-auto text-[12.5px] text-ink space-y-4">{children}</div>
     </div>
   </div>
-);
+  );
+};
 
 /* ── Otzaria Local Connection ── */
 export const OtzariaConnectDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {

@@ -14,8 +14,11 @@ const STORE_KV = 'kv';
 const STORE_BACKUPS = 'backups';
 const MAX_BACKUPS = 40;
 
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -27,9 +30,23 @@ function openDb(): Promise<IDBDatabase> {
         store.createIndex('savedAt', 'savedAt');
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        cachedDbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        cachedDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDbPromise = null;
+      reject(req.error);
+    };
   });
+  return cachedDbPromise;
 }
 
 async function idbGet<T>(key: string): Promise<T | null> {
@@ -243,19 +260,23 @@ export const KtavHost = {
           resolve({ canceled: true });
           return;
         }
-        const extension = getExtension(file.name);
-        const buf = await file.arrayBuffer();
-        const data = new Uint8Array(buf);
-        const text =
-          extension === 'docx' ? undefined : new TextDecoder('utf-8').decode(data);
-        resolve({
-          canceled: false,
-          fileName: file.name,
-          filePath: null,
-          extension,
-          data,
-          text,
-        });
+        try {
+          const extension = getExtension(file.name);
+          const buf = await file.arrayBuffer();
+          const data = new Uint8Array(buf);
+          const text =
+            extension === 'docx' ? undefined : new TextDecoder('utf-8').decode(data);
+          resolve({
+            canceled: false,
+            fileName: file.name,
+            filePath: null,
+            extension,
+            data,
+            text,
+          });
+        } catch {
+          resolve({ canceled: true });
+        }
       };
       input.oncancel = () => resolve({ canceled: true });
       input.click();

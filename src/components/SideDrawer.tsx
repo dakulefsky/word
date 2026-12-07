@@ -115,7 +115,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
       (a) =>
         a.title.toLowerCase().includes(q) ||
         a.tags.some((t) => t.toLowerCase().includes(q)) ||
-        a.contentHtml.toLowerCase().includes(q)
+        a.contentHtml.replace(/<[^>]+>/g, ' ').toLowerCase().includes(q)
     );
   }, [props.archive, archiveQuery]);
 

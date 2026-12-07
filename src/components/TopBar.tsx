@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlignCenter,
   AlignJustify,
@@ -178,26 +179,58 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const [openPopover, setOpenPopover] = useState<'color' | 'highlight' | 'spacing' | 'clips' | null>(null);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const togglePopover = (
+    kind: 'color' | 'highlight' | 'spacing' | 'clips',
+    trigger: HTMLElement,
+    estimatedWidth = 220
+  ) => {
+    if (openPopover === kind) {
+      setOpenPopover(null);
+      setPopoverPos(null);
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const margin = 8;
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - estimatedWidth - margin));
+    setPopoverPos({ top: rect.bottom + 4, left });
+    setOpenPopover(kind);
+  };
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        barRef.current &&
+        !barRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpenMenu(null);
         setOpenPopover(null);
+        setPopoverPos(null);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenMenu(null);
         setOpenPopover(null);
+        setPopoverPos(null);
       }
+    };
+    const onResize = () => {
+      setOpenPopover(null);
+      setPopoverPos(null);
     };
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
@@ -342,6 +375,29 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           ? 'bg-accent-soft text-accent font-semibold'
           : 'text-muted hover:text-ink hover:bg-surface-subtle'
     }`;
+
+  const renderTip = (
+    label: string,
+    child: React.ReactNode,
+    opts?: { shortcut?: string; align?: 'center' | 'right' }
+  ) => {
+    const posClass =
+      opts?.align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2';
+    return (
+      <span className="relative inline-flex shrink-0 group/tip">
+        {child}
+        <span
+          role="tooltip"
+          className={`pointer-events-none absolute top-full mt-1.5 ${posClass} z-[220] px-2 py-1 rounded border border-line bg-ink text-surface text-[11px] font-medium leading-tight whitespace-nowrap shadow-md opacity-0 translate-y-0.5 transition-all duration-120 group-hover/tip:opacity-100 group-hover/tip:translate-y-0 group-focus-within/tip:opacity-100 group-focus-within/tip:translate-y-0 flex items-center gap-1.5`}
+        >
+          <span>{label}</span>
+          {opts?.shortcut && (
+            <span className="text-[10px] opacity-70 tabular-nums">{opts.shortcut}</span>
+          )}
+        </span>
+      </span>
+    );
+  };
 
   return (
     <div ref={barRef} className="ktav-no-print select-none shrink-0 z-30">
@@ -608,107 +664,216 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 
         {/* Right: Quiet Workspace Drawers + Theme + Export */}
         <div className="flex items-center gap-0.5 shrink-0">
-          {doc.protected && (
+          {doc.protected &&
+            renderTip(
+              'Document is Read-Only (click to unlock)',
+              <button
+                type="button"
+                onClick={props.onToggleProtected}
+                aria-label="Document is Read-Only (click to unlock)"
+                className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-warn hover:bg-surface-subtle rounded whitespace-nowrap shrink-0"
+              >
+                <Lock className="w-3 h-3" />
+                <span>Locked</span>
+              </button>
+            )}
+          {isRecordingMacro &&
+            renderTip(
+              'Stop and save macro',
+              <button
+                type="button"
+                onClick={props.onToggleRecordMacro}
+                aria-label="Stop and save macro"
+                className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-danger bg-danger-soft rounded whitespace-nowrap shrink-0"
+              >
+                <span>Stop Macro</span>
+              </button>
+            )}
+
+          {renderTip(
+            'Find in Document',
             <button
               type="button"
-              onClick={props.onToggleProtected}
-              className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-warn hover:bg-surface-subtle rounded whitespace-nowrap shrink-0"
-              title="Document is Read-Only (click to unlock)"
+              onClick={() => props.onOpenFind(false)}
+              className={iconBtn(false)}
+              aria-label="Find in Document (Ctrl+F)"
             >
-              <Lock className="w-3 h-3" />
-              <span>Locked</span>
+              <Search className="w-3.5 h-3.5" />
+            </button>,
+            { shortcut: 'Ctrl+F' }
+          )}
+          {renderTip(
+            'Document Outline',
+            <button
+              type="button"
+              onClick={() => props.onToggleDrawer('outline')}
+              className={iconBtn(activeDrawer === 'outline')}
+              aria-label="Document Outline"
+            >
+              <ListTree className="w-3.5 h-3.5" />
             </button>
           )}
-          {isRecordingMacro && (
+          {renderTip(
+            'Sticky Notes',
             <button
               type="button"
-              onClick={props.onToggleRecordMacro}
-              className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-danger bg-danger-soft rounded whitespace-nowrap shrink-0"
-              title="Click to stop and save macro"
+              onClick={() => props.onToggleDrawer('notes')}
+              className={iconBtn(activeDrawer === 'notes')}
+              aria-label="Sticky Notes"
             >
-              <span>Stop Macro</span>
+              <StickyNoteIcon className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {renderTip(
+            'Comments',
+            <button
+              type="button"
+              onClick={() => props.onToggleDrawer('comments')}
+              className={iconBtn(activeDrawer === 'comments')}
+              aria-label="Comments"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {renderTip(
+            'Spell-Check (EN · HE · ARC)',
+            <button
+              type="button"
+              onClick={() => props.onToggleDrawer('spellcheck')}
+              className={iconBtn(activeDrawer === 'spellcheck')}
+              aria-label="Spell-Check (English, Hebrew, Aramaic)"
+            >
+              <SpellCheck className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {renderTip(
+            'Document Archive',
+            <button
+              type="button"
+              onClick={() => props.onToggleDrawer('archive')}
+              className={iconBtn(activeDrawer === 'archive')}
+              aria-label="Document Archive"
+            >
+              <Archive className="w-3.5 h-3.5" />
             </button>
           )}
 
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
+          {renderTip(
+            isReadMode ? 'Exit Focus Mode' : 'Focus / Read Mode',
+            <button
+              type="button"
+              onClick={props.onToggleReadMode}
+              className={iconBtn(isReadMode)}
+              aria-label={isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)'}
+            >
+              {isReadMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>,
+            { shortcut: 'F11', align: 'right' }
+          )}
+          {renderTip(
+            resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme',
+            <button
+              type="button"
+              onClick={props.onToggleTheme}
+              className={iconBtn(false)}
+              aria-label={resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            >
+              {resolvedDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>,
+            { align: 'right' }
+          )}
+
+          {renderTip(
+            'Save / Export Word Document (.docx)',
+            <button
+              type="button"
+              onClick={() => props.onExport('docx', false)}
+              aria-label="Save / Export Word Document (.docx)"
+              className="ms-1.5 inline-flex items-center gap-1.5 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Export DOCX</span>
+            </button>,
+            { align: 'right' }
+          )}
+        </div>
+      </header>
+
+      {/* Compact formatting strip for narrower windows (< 1024px) */}
+      {!isReadMode && (
+        <div className="flex lg:hidden h-9 bg-surface border-b border-line px-2.5 items-center gap-0.5 overflow-x-auto">
+          <select
+            aria-label="Paragraph style"
+            value={format.blockTag}
+            onChange={(e) => props.onSetBlock(e.target.value)}
+            className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
+          >
+            <option value="p">Normal</option>
+            <option value="h1">Heading 1</option>
+            <option value="h2">Heading 2</option>
+            <option value="h3">Heading 3</option>
+            <option value="blockquote">Quote</option>
+          </select>
+
+          <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
+
+          <select
+            aria-label="Font size"
+            value={format.fontSizePt}
+            onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
+            className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
+          >
+            {FONT_SIZES_PT.map((sz) => (
+              <option key={sz} value={String(sz)}>
+                {sz}
+              </option>
+            ))}
+          </select>
+
+          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+
           <button
             type="button"
-            onClick={() => props.onOpenFind(false)}
-            className={iconBtn(false)}
-            title="Find in Document (Ctrl+F)"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onExec('bold')}
+            className={iconBtn(format.bold)}
+            title="Bold (Ctrl+B)"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Bold className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => props.onToggleDrawer('outline')}
-            className={iconBtn(activeDrawer === 'outline')}
-            title="Document Outline"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onExec('italic')}
+            className={iconBtn(format.italic)}
+            title="Italic (Ctrl+I)"
           >
-            <ListTree className="w-3.5 h-3.5" />
+            <Italic className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => props.onToggleDrawer('notes')}
-            className={iconBtn(activeDrawer === 'notes')}
-            title="Sticky Notes"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => props.onExec('underline')}
+            className={iconBtn(format.underline)}
+            title="Underline (Ctrl+U)"
           >
-            <StickyNoteIcon className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => props.onToggleDrawer('comments')}
-            className={iconBtn(activeDrawer === 'comments')}
-            title="Comments"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => props.onToggleDrawer('spellcheck')}
-            className={iconBtn(activeDrawer === 'spellcheck')}
-            title="Spell-Check (English · Hebrew · Aramaic)"
-          >
-            <SpellCheck className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => props.onToggleDrawer('archive')}
-            className={iconBtn(activeDrawer === 'archive')}
-            title="Document Archive"
-          >
-            <Archive className="w-3.5 h-3.5" />
+            <Underline className="w-3.5 h-3.5" />
           </button>
 
           <span className="w-px h-4 bg-line mx-1 shrink-0" />
 
           <button
             type="button"
-            onClick={props.onToggleReadMode}
-            className={iconBtn(isReadMode)}
-            title={isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)'}
+            onClick={props.onToggleExtendedBar}
+            className={iconBtn(settings.showExtendedBar)}
+            title="Toggle Extended Formatting Strip"
           >
-            {isReadMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            type="button"
-            onClick={props.onToggleTheme}
-            className={iconBtn(false)}
-            title={resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
-          >
-            {resolvedDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => props.onExport('docx', false)}
-            className="ms-1.5 inline-flex items-center gap-1.5 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
-            title="Save / Export Word Document (.docx)"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>Export DOCX</span>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
         </div>
-      </header>
+      )}
 
       {/* Collapsible Extended Formatting Strip */}
       {settings.showExtendedBar && !isReadMode && (
@@ -748,7 +913,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setOpenPopover(openPopover === 'color' ? null : 'color')}
+              onClick={(e) => togglePopover('color', e.currentTarget, 220)}
               className="inline-flex items-center gap-1 px-1.5 h-7 rounded text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
               title="Text Color"
             >
@@ -757,24 +922,32 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               </span>
               <ChevronDown className="w-3 h-3" />
             </button>
-            {openPopover === 'color' && (
-              <div className="absolute left-0 top-full mt-1 p-2 bg-surface border border-line rounded-md shadow-lg flex items-center gap-1.5 z-50">
-                {TEXT_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      props.onExec('foreColor', c);
-                      setOpenPopover(null);
-                    }}
-                    className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform"
-                    style={{ backgroundColor: c }}
-                    title={c}
-                  />
-                ))}
-              </div>
-            )}
+            {openPopover === 'color' &&
+              popoverPos &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={popoverRef}
+                  style={{ top: popoverPos.top, left: popoverPos.left }}
+                  className="fixed p-2 bg-surface border border-line rounded-md shadow-lg flex items-center gap-1.5 z-[200]"
+                >
+                  {TEXT_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        props.onExec('foreColor', c);
+                        setOpenPopover(null);
+                      }}
+                      className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform"
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>,
+                document.body
+              )}
           </div>
 
           {/* Highlight Popover */}
@@ -782,63 +955,79 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setOpenPopover(openPopover === 'highlight' ? null : 'highlight')}
+              onClick={(e) => togglePopover('highlight', e.currentTarget, 200)}
               className="inline-flex items-center gap-1 px-1.5 h-7 rounded text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
               title="Text Highlight"
             >
               <Highlighter className="w-3.5 h-3.5" />
               <ChevronDown className="w-3 h-3" />
             </button>
-            {openPopover === 'highlight' && (
-              <div className="absolute left-0 top-full mt-1 p-2 bg-surface border border-line rounded-md shadow-lg flex items-center gap-1.5 z-50">
-                {HIGHLIGHT_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      props.onExec('hiliteColor', c);
-                      setOpenPopover(null);
-                    }}
-                    className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform flex items-center justify-center text-[10px] text-muted"
-                    style={{ backgroundColor: c === 'transparent' ? '#ffffff' : c }}
-                    title={c === 'transparent' ? 'No Highlight' : c}
-                  >
-                    {c === 'transparent' ? '×' : ''}
-                  </button>
-                ))}
-              </div>
-            )}
+            {openPopover === 'highlight' &&
+              popoverPos &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={popoverRef}
+                  style={{ top: popoverPos.top, left: popoverPos.left }}
+                  className="fixed p-2 bg-surface border border-line rounded-md shadow-lg flex items-center gap-1.5 z-[200]"
+                >
+                  {HIGHLIGHT_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        props.onExec('hiliteColor', c);
+                        setOpenPopover(null);
+                      }}
+                      className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform flex items-center justify-center text-[10px] text-muted"
+                      style={{ backgroundColor: c === 'transparent' ? '#ffffff' : c }}
+                      title={c === 'transparent' ? 'No Highlight' : c}
+                    >
+                      {c === 'transparent' ? '×' : ''}
+                    </button>
+                  ))}
+                </div>,
+                document.body
+              )}
           </div>
 
           {/* Line spacing */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setOpenPopover(openPopover === 'spacing' ? null : 'spacing')}
+              onClick={(e) => togglePopover('spacing', e.currentTarget, 160)}
               className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
               title="Line Spacing"
             >
               <span>Spacing</span>
               <ChevronDown className="w-3 h-3" />
             </button>
-            {openPopover === 'spacing' && (
-              <div className="absolute left-0 top-full mt-1 w-40 bg-surface border border-line rounded-md shadow-lg py-1 z-50">
-                {LINE_HEIGHT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      props.onSetLineHeight(opt.value);
-                      setOpenPopover(null);
-                    }}
-                    className="w-full px-3 py-1.5 text-left text-[12px] text-ink hover:bg-surface-subtle"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            {openPopover === 'spacing' &&
+              popoverPos &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={popoverRef}
+                  style={{ top: popoverPos.top, left: popoverPos.left }}
+                  className="fixed w-40 bg-surface border border-line rounded-md shadow-lg py-1 z-[200]"
+                >
+                  {LINE_HEIGHT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        props.onSetLineHeight(opt.value);
+                        setOpenPopover(null);
+                      }}
+                      className="w-full px-3 py-1.5 text-left text-[12px] text-ink hover:bg-surface-subtle"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>,
+                document.body
+              )}
           </div>
 
           <button
@@ -949,45 +1138,53 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           <div className="relative ms-1">
             <button
               type="button"
-              onClick={() => setOpenPopover(openPopover === 'clips' ? null : 'clips')}
+              onClick={(e) => togglePopover('clips', e.currentTarget, 192)}
               className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Clips</span>
               <ChevronDown className="w-3 h-3" />
             </button>
-            {openPopover === 'clips' && (
-              <div className="absolute left-0 top-full mt-1 w-48 bg-surface border border-line rounded-md shadow-lg py-1 z-50">
-                {clips.map((clip) => (
-                  <button
-                    key={clip.id}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      props.onInsertText(clip.content);
-                      setOpenPopover(null);
-                    }}
-                    className="w-full px-3 py-1.5 text-right text-[12.5px] text-ink hover:bg-surface-subtle flex items-center justify-between gap-2"
-                  >
-                    <span className="text-[11px] text-muted truncate">{clip.label}</span>
-                    <span dir="rtl" className="font-medium truncate">
-                      {clip.content}
-                    </span>
-                  </button>
-                ))}
-                <div className="my-1 border-t border-line" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenPopover(null);
-                    props.onOpenDialog('clips');
-                  }}
-                  className="w-full px-3 py-1.5 text-left text-[11.5px] text-accent hover:bg-surface-subtle"
+            {openPopover === 'clips' &&
+              popoverPos &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={popoverRef}
+                  style={{ top: popoverPos.top, left: popoverPos.left }}
+                  className="fixed w-48 bg-surface border border-line rounded-md shadow-lg py-1 z-[200]"
                 >
-                  Manage Clips…
-                </button>
-              </div>
-            )}
+                  {clips.map((clip) => (
+                    <button
+                      key={clip.id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        props.onInsertText(clip.content);
+                        setOpenPopover(null);
+                      }}
+                      className="w-full px-3 py-1.5 text-right text-[12.5px] text-ink hover:bg-surface-subtle flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[11px] text-muted truncate">{clip.label}</span>
+                      <span dir="rtl" className="font-medium truncate">
+                        {clip.content}
+                      </span>
+                    </button>
+                  ))}
+                  <div className="my-1 border-t border-line" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenPopover(null);
+                      props.onOpenDialog('clips');
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-[11.5px] text-accent hover:bg-surface-subtle"
+                  >
+                    Manage Clips…
+                  </button>
+                </div>,
+                document.body
+              )}
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import {
   findFontByCss,
@@ -22,7 +23,9 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
 
@@ -48,21 +51,50 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
   }, [filtered]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setMenuPos(null);
+      return;
+    }
     setHighlightIdx(0);
+
+    const updatePosition = () => {
+      const rect = wrapRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.max(288, compact ? 288 : rect.width);
+      const margin = 8;
+      const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+      const estimatedHeight = 384;
+      const spaceBelow = window.innerHeight - rect.bottom - margin;
+      const top =
+        spaceBelow >= 200 || spaceBelow >= rect.top
+          ? rect.bottom + 4
+          : Math.max(margin, rect.top - estimatedHeight - 4);
+      setMenuPos({ top, left, width });
+    };
+
+    updatePosition();
     const id = window.setTimeout(() => inputRef.current?.focus(), 10);
     const onDocClick = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
         setQuery('');
       }
     };
     document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     return () => {
       window.clearTimeout(id);
       document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open]);
+  }, [open, compact]);
 
   const selectFont = (font: FontDefinition) => {
     // Restore editor selection if the search input stole focus
@@ -109,12 +141,17 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
         <ChevronDown className="w-3 h-3 text-muted shrink-0" />
       </button>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label="Select font family"
-          className="absolute left-0 top-full mt-1 w-72 bg-surface border border-line rounded-md shadow-xl z-50 overflow-hidden flex flex-col max-h-96"
-        >
+      {open &&
+        menuPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label="Select font family"
+            style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
+            className="fixed bg-surface border border-line rounded-md shadow-xl z-[200] overflow-hidden flex flex-col max-h-96"
+          >
           <div className="p-2 border-b border-line bg-surface shrink-0">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -209,8 +246,9 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
               ))
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

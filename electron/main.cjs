@@ -626,6 +626,10 @@ ipcMain.handle('ktav:resetOtzariaBridge', async () => {
   };
 });
 
+ipcMain.on('ktav:getAppVersion', (event) => {
+  event.returnValue = app.getVersion();
+});
+
 ipcMain.on('ktav:confirmCloseReady', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win) ipcMain.emit(`ktav:closeReady:${win.id}`);

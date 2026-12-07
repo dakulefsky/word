@@ -135,12 +135,16 @@ function decodeDataUri(src: string): { ext: string; mime: string; bytes: Uint8Ar
   const rawType = m[1].toLowerCase();
   const ext = rawType === 'jpg' ? 'jpeg' : rawType;
   const mime = `image/${ext}`;
-  const binStr = atob(m[2].replace(/\s+/g, ''));
-  const bytes = new Uint8Array(binStr.length);
-  for (let i = 0; i < binStr.length; i++) {
-    bytes[i] = binStr.charCodeAt(i);
+  try {
+    const binStr = atob(m[2].replace(/\s+/g, ''));
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return { ext, mime, bytes };
+  } catch {
+    return null;
   }
-  return { ext, mime, bytes };
 }
 
 function splitBidiRuns(text: string, defaultRtl: boolean): Array<{ text: string; rtl: boolean }> {
@@ -243,12 +247,28 @@ function serializeInline(
     media.push({ rId, fileName, ...decoded });
 
     const imgEl = el as HTMLImageElement;
-    const pxW = parseFloat(el.style.width || el.getAttribute('width') || '') || imgEl.naturalWidth || 320;
+    const MAX_DOC_PX_W = 595; // ~6.2 inches printable content width
+    const rawW = (el.style.width || el.getAttribute('width') || '').trim();
+    const rawH = (el.style.height || el.getAttribute('height') || '').trim();
+    let pxW = 320;
+    if (rawW.endsWith('%')) {
+      const pct = parseFloat(rawW);
+      if (Number.isFinite(pct) && pct > 0) {
+        pxW = Math.round((Math.min(100, pct) / 100) * MAX_DOC_PX_W);
+      }
+    } else if (rawW) {
+      pxW = parseFloat(rawW) || imgEl.naturalWidth || 320;
+    } else if (imgEl.naturalWidth) {
+      pxW = imgEl.naturalWidth;
+    }
     const pxH =
-      parseFloat(el.style.height || el.getAttribute('height') || '') ||
-      (imgEl.naturalWidth && imgEl.naturalHeight ? (pxW * imgEl.naturalHeight) / imgEl.naturalWidth : 200);
+      rawH && !rawH.endsWith('%') && parseFloat(rawH) > 0
+        ? parseFloat(rawH)
+        : imgEl.naturalWidth && imgEl.naturalHeight
+          ? (pxW * imgEl.naturalHeight) / imgEl.naturalWidth
+          : Math.round(pxW * 0.625);
     // Clamp max width to ~6.2 inches (595px)
-    const scale = pxW > 595 ? 595 / pxW : 1;
+    const scale = pxW > MAX_DOC_PX_W ? MAX_DOC_PX_W / pxW : 1;
     const emuW = Math.max(9525, Math.round(pxW * scale * 9525));
     const emuH = Math.max(9525, Math.round(pxH * scale * 9525));
 
@@ -698,7 +718,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
 <w:footnotes xmlns:w="${NS_W}">
   <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
   <w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
-  ${footnotes.map((item) => item.xml).join('\\n  ')}
+  ${footnotes.map((item) => item.xml).join('\n  ')}
 </w:footnotes>`;
     zip.file('word/footnotes.xml', footnotesXml);
   }
@@ -711,6 +731,14 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
 
 function unescXml(str: string): string {
   return str
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const cp = parseInt(hex, 16);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const cp = parseInt(dec, 10);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
     .replace(/&apos;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&gt;/g, '>')
@@ -739,8 +767,10 @@ function extractXmlParaMeta(pm: string): XmlParaMeta {
   const jc = /<w:jc\s+w:val="([^"]+)"/.exec(pPr)?.[1]?.toLowerCase();
   if (jc === 'center') align = 'center';
   else if (jc === 'both' || jc === 'distribute') align = 'justify';
-  else if (jc === 'left' || jc === 'start') align = 'left';
-  else if (jc === 'right' || jc === 'end') align = 'right';
+  else if (jc === 'left') align = 'left';
+  else if (jc === 'right') align = 'right';
+  else if (jc === 'start') align = dir === 'rtl' ? 'right' : 'left';
+  else if (jc === 'end') align = dir === 'rtl' ? 'left' : 'right';
 
   let headingLevel: XmlParaMeta['headingLevel'] = null;
   const styleVal = /<w:pStyle\s+w:val="([^"]+)"/.exec(pPr)?.[1] || '';
@@ -778,12 +808,14 @@ function parseRunXmlToHtml(runXml: string): string {
   let out = escHtmlText(texts.join(''));
   const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(runXml)?.[1] || '';
   if (/<w:u\s+w:val="(?!none)[^"]+"/.test(rPr)) out = `<u>${out}</u>`;
-  if (/<w:i(?:\s|\/|>)/.test(rPr) || /<w:iCs(?:\s|\/|>)/.test(rPr)) {
-    if (!/<w:i\s+w:val="(?:0|false)"/.test(rPr)) out = `<em>${out}</em>`;
-  }
-  if (/<w:b(?:\s|\/|>)/.test(rPr) || /<w:bCs(?:\s|\/|>)/.test(rPr)) {
-    if (!/<w:b\s+w:val="(?:0|false)"/.test(rPr)) out = `<strong>${out}</strong>`;
-  }
+  const hasItalic =
+    /<w:i(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr) ||
+    /<w:iCs(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr);
+  const hasBold =
+    /<w:b(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr) ||
+    /<w:bCs(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr);
+  if (hasItalic) out = `<em>${out}</em>`;
+  if (hasBold) out = `<strong>${out}</strong>`;
   const rFontsTag = /<w:rFonts\s+([^/>]+)/.exec(rPr)?.[1];
   if (rFontsTag) {
     const isRtl = /<w:rtl(?:\s|\/|>)/.test(rPr);
@@ -791,9 +823,11 @@ function parseRunXmlToHtml(runXml: string): string {
     const asciiFont = /w:ascii="([^"]+)"/.exec(rFontsTag)?.[1];
     const chosen = isRtl ? csFont || asciiFont : asciiFont || csFont;
     if (chosen) {
-      const clean = unescXml(chosen).replace(/"/g, '');
-      const stack = findFontByCss(clean)?.cssStack || `"${clean}"`;
-      out = `<span style="font-family:${stack.replace(/"/g, '&quot;')}">${out}</span>`;
+      const clean = unescXml(chosen).split(';')[0].replace(/[:;"'<>\\]/g, '').trim();
+      if (clean) {
+        const stack = findFontByCss(clean)?.cssStack || `"${clean}"`;
+        out = `<span style="font-family:${stack.replace(/"/g, '&quot;')}">${out}</span>`;
+      }
     }
   }
   return out;
@@ -990,9 +1024,23 @@ export function exportToPlainText(html: string): Uint8Array {
   }
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html');
-  const root = doc.body.firstElementChild as HTMLElement;
+  const root = doc.body.firstElementChild as HTMLElement | null;
+  if (!root) return new TextEncoder().encode('');
   const lines: string[] = [];
-  root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, tr').forEach((el) => {
+  const blockSel = 'h1, h2, h3, h4, p, li, blockquote, tr';
+  root.querySelectorAll(blockSel).forEach((el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'tr') {
+      const cells = Array.from(el.querySelectorAll(':scope > th, :scope > td'))
+        .map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      if (cells.length) lines.push(cells.join('\t'));
+      return;
+    }
+    // Skip elements inside table rows (already captured with tab separation above)
+    if (el.closest('tr')) return;
+    // Skip wrapper blocks (e.g. blockquote/li) that contain nested block children
+    if (el.querySelector(blockSel)) return;
     const t = (el.textContent || '').trim();
     if (t) lines.push(t);
   });

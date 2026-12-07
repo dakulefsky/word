@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { KtavDocument } from '../types/ktav';
 
@@ -21,6 +21,7 @@ export const TabBar: React.FC<TabBarProps> = ({
 }) => {
   const [renamingDocId, setRenamingDocId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const cancelRenameRef = useRef(false);
 
   return (
     <div className="ktav-no-print h-8.5 bg-surface-subtle border-b border-line px-2 flex items-center gap-1 overflow-x-auto select-none shrink-0">
@@ -32,6 +33,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             key={d.id}
             onClick={() => onSelectTab(d.id)}
             onDoubleClick={() => {
+              cancelRenameRef.current = false;
               setRenamingDocId(d.id);
               setRenameDraft(d.title);
             }}
@@ -56,13 +58,22 @@ export const TabBar: React.FC<TabBarProps> = ({
                 autoFocus
                 onChange={(e) => setRenameDraft(e.target.value)}
                 onBlur={() => {
-                  const clean = renameDraft.trim() || 'Untitled Document';
-                  onRenameTab(d.id, clean);
+                  if (!cancelRenameRef.current) {
+                    const clean = renameDraft.trim() || 'Untitled Document';
+                    onRenameTab(d.id, clean);
+                  }
+                  cancelRenameRef.current = false;
                   setRenamingDocId(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                  if (e.key === 'Escape') setRenamingDocId(null);
+                  if (e.key === 'Enter') {
+                    cancelRenameRef.current = false;
+                    (e.target as HTMLInputElement).blur();
+                  }
+                  if (e.key === 'Escape') {
+                    cancelRenameRef.current = true;
+                    setRenamingDocId(null);
+                  }
                 }}
                 onClick={(e) => e.stopPropagation()}
                 className="w-32 bg-surface-subtle px-1 rounded text-[12px] text-ink outline-none border border-accent"
