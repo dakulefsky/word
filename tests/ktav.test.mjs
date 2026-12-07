@@ -224,6 +224,22 @@ test('Font collection resolves dual-script Word DOCX font pairs cleanly', async 
   assert.ok(david, 'Expected legacy David font to be preserved');
 });
 
+test('Electron never silently force-closes a window when workspace persistence fails', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+
+  assert.match(mainSrc, /closingPending = new WeakSet/);
+  assert.match(mainSrc, /15000/);
+  assert.match(mainSrc, /Try saving again/);
+  assert.match(mainSrc, /Close without saving/);
+  assert.match(mainSrc, /Keep editing/);
+  assert.doesNotMatch(mainSrc, /}, 2500\);/);
+  assert.match(appSrc, /const savedWorkspace = await KtavHost\.loadWorkspace\(\)/);
+  assert.match(appSrc, /const savedRecovery = await KtavHost\.readRecovery\(\)/);
+  assert.match(appSrc, /JSON\.stringify\(savedWorkspace\.documents\[index\]\)/);
+  assert.match(appSrc, /window\.ktavElectron\?\.confirmCloseReady\(\)/);
+});
+
 test('Electron main & preload enforce hardened offline security settings', () => {
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
   const preloadSrc = fs.readFileSync(path.join(ROOT, 'electron/preload.cjs'), 'utf-8');
