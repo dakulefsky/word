@@ -32,6 +32,12 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 - Added a pre-install workspace snapshot that captures the live editor DOM and writes both the workspace and recovery journal before restart.
 - Updated the Windows workflow to validate version tags, run on pull requests, generate checksums, and publish tagged GitHub Releases. Portable and browser builds are not self-updated.
 
+## Additional DOCX export fix
+
+- The DOCX exporter previously flattened hyperlinks to plain text. Added native Word hyperlink relationships for safe HTTP(S), mailto, and tel targets.
+- JavaScript, data, file, relative, and other unsupported targets are removed while visible link text is preserved.
+- Added regression tests for allowed and rejected link schemes.
+
 ## Remaining verification
 
 - Run the pull-request workflow and inspect automated tests, TypeScript, Electron syntax, and renderer build results.
