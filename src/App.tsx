@@ -307,14 +307,7 @@ export default function App() {
       try {
         // Only load data required to open the current workspace before first use.
         // The backup archive can be large and is not needed to start editing.
-        const [saved, recovery] = await Promise.all([
-          KtavHost.loadWorkspace(),
-          KtavHost.readRecovery().catch((error) => {
-            console.warn('Ktav could not read its optional recovery journal:', error);
-            showToast('The saved workspace opened, but the recovery journal could not be read.');
-            return null;
-          }),
-        ]);
+        const saved = await KtavHost.loadWorkspace();
         if (cancelled) return;
 
         if (saved !== null) {
@@ -340,14 +333,26 @@ export default function App() {
             setSettings({ ...DEFAULT_SETTINGS, ...saved.settings });
           }
         }
-        if (
-          recovery &&
-          !recovery.cleanShutdown &&
-          isValidDocumentCollection(recovery.documents) &&
-          recovery.documents.some((doc) => doc.id === recovery.activeDocId)
-        ) {
-          setRecoveryBanner(recovery);
-        }
+        // Recovery is helpful but optional: read it after the main workspace is ready
+        // so a slow or damaged journal cannot delay opening the editor.
+        void KtavHost.readRecovery()
+          .then((recovery) => {
+            if (
+              !cancelled &&
+              recovery &&
+              !recovery.cleanShutdown &&
+              isValidDocumentCollection(recovery.documents) &&
+              recovery.documents.some((doc) => doc.id === recovery.activeDocId)
+            ) {
+              setRecoveryBanner(recovery);
+            }
+          })
+          .catch((error) => {
+            console.warn('Ktav could not read its optional recovery journal:', error);
+            if (!cancelled) {
+              showToast('The saved workspace opened, but the recovery journal could not be read.');
+            }
+          });
       } catch (error) {
         // Never silently replace an unreadable existing workspace with a fresh
         // starter document: the first autosave would overwrite the user's data.
