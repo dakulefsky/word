@@ -441,7 +441,7 @@ function createWindow(openFilePath = null) {
       writeStartupDiagnostic('loadFile rejected', { rendererPath, error: error?.stack || String(error) });
       dialog.showErrorBox(
         'Ktav could not load',
-        `The application could not open its bundled interface.\\n\\nDiagnostic log: ${path.join(app.getPath('userData'), 'ktav-startup.log')}`
+        `The application could not open its bundled interface.\n\nDiagnostic log: ${path.join(app.getPath('userData'), 'ktav-startup.log')}`
       );
     });
   }
