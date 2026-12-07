@@ -36,7 +36,7 @@ function writeStartupDiagnostic(message, details = {}) {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     fs.appendFileSync(
       logPath,
-      `[${new Date().toISOString()}] ${message} ${JSON.stringify(details)}\\n`,
+      `[${new Date().toISOString()}] ${message} ${JSON.stringify(details)}\n`,
       'utf8'
     );
   } catch (error) {
@@ -199,12 +199,32 @@ function getBackupsDir() {
 /**
  * Atomic write-then-rename so unexpected power loss never corrupts a manuscript.
  */
+const atomicWriteQueues = new Map();
+
 async function atomicWriteFile(targetPath, data) {
-  const dir = path.dirname(targetPath);
-  await fsp.mkdir(dir, { recursive: true });
-  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmpPath, data);
-  await fsp.rename(tmpPath, targetPath);
+  // Serialize writes to the same destination. Autosave, explicit save, and
+  // shutdown recovery can overlap; unique temp files alone do not prevent an
+  // older write from winning the final rename.
+  const previous = atomicWriteQueues.get(targetPath) || Promise.resolve();
+  const current = previous.catch(() => {}).then(async () => {
+    const dir = path.dirname(targetPath);
+    await fsp.mkdir(dir, { recursive: true });
+    const tmpPath = `${targetPath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    try {
+      await fsp.writeFile(tmpPath, data);
+      await fsp.rename(tmpPath, targetPath);
+    } finally {
+      await fsp.unlink(tmpPath).catch(() => {});
+    }
+  });
+  atomicWriteQueues.set(targetPath, current);
+  try {
+    await current;
+  } finally {
+    if (atomicWriteQueues.get(targetPath) === current) {
+      atomicWriteQueues.delete(targetPath);
+    }
+  }
 }
 
 function sanitizeId(id) {
@@ -669,6 +689,11 @@ ipcMain.handle('ktav:openFileDialog', async (event) => {
 
 async function readFilePayload(filePath) {
   const { resolved, ext } = validateFilePath(filePath);
+  const stat = await fsp.stat(resolved);
+  if (!stat.isFile()) throw new Error('The selected path is not a file.');
+  if (stat.size > MAX_PAYLOAD_BYTES) {
+    throw new Error('The selected document exceeds Ktav’s 100 MB import limit.');
+  }
   const buf = await fsp.readFile(resolved);
   return {
     canceled: false,
