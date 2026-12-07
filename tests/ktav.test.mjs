@@ -593,3 +593,45 @@ test('Otzaria selections are inserted with their book and reference attribution'
   assert.match(appSrc, /activeDoc\.protected/);
   assert.match(appSrc, /Inserted passage from Otzaria/);
 });
+
+
+test('Document-list changes trigger workspace autosave and manual save reports failures', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  assert.match(appSrc, /\}, \[documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings\]\);/);
+  assert.match(appSrc, /const persistNow = useCallback\(async \(\): Promise<boolean> =>/);
+  assert.match(appSrc, /persistNow\(\)\.then\(\(saved\) =>[\s\S]*saved \? 'Workspace saved locally\.'/);
+});
+
+test('Electron file writes are serialized and imported files have a size guard', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  assert.match(mainSrc, /const atomicWriteQueues = new Map\(\)/);
+  assert.match(mainSrc, /atomicWriteQueues\.get\(targetPath\)/);
+  assert.match(mainSrc, /crypto\.randomBytes\(8\)/);
+  assert.match(mainSrc, /const stat = await fsp\.stat\(resolved\)/);
+  assert.match(mainSrc, /stat\.size > MAX_PAYLOAD_BYTES/);
+});
+
+test('Electron English spell-check loads its bundled dictionary without file-protocol fetch', async () => {
+  ensureTorahDictOnGlobal();
+  const originalWindow = globalThis.window;
+  const aff = fs.readFileSync(path.join(ROOT, 'public/vendor/en/index.aff'), 'utf-8');
+  const dic = fs.readFileSync(path.join(ROOT, 'public/vendor/en/index.dic'), 'utf-8');
+  let calls = 0;
+  globalThis.window = {
+    _torahDict: originalWindow._torahDict,
+    ktavElectron: {
+      loadEnglishDictionary: async () => {
+        calls++;
+        return { aff, dic };
+      },
+    },
+  };
+  try {
+    const spell = await loadTsModule('src/services/spellService.ts');
+    assert.equal(await spell.initEnglishDictionary(), true);
+    assert.equal(spell.isEnglishDictLoaded(), true);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.window = originalWindow;
+  }
+});
