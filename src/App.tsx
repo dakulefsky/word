@@ -212,6 +212,8 @@ export default function App() {
 
   // Refs
   const editorRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadedDocIdRef = useRef<string | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -401,6 +403,8 @@ export default function App() {
     if (loadedDocIdRef.current === activeDoc.id) return;
 
     editorRef.current.innerHTML = activeDoc.contentHtml || '<p dir="rtl"><br></p>';
+    if (headerRef.current) headerRef.current.innerHTML = activeDoc.headerHtml || '';
+    setIsHeaderEditing(false);
     loadedDocIdRef.current = activeDoc.id;
     setSelectedImg(null);
     setIsSpellMarked(false);
@@ -2322,8 +2326,39 @@ export default function App() {
               width: `${Math.round((pageWidthPx * settings.zoom) / 100)}px`,
               minHeight: `${Math.round((1123 * settings.zoom) / 100)}px`,
             }}
-            className="shrink-0"
+            className="shrink-0 relative"
           >
+            <div
+              ref={headerRef}
+              contentEditable={!activeDoc.protected}
+              suppressContentEditableWarning
+              spellCheck={false}
+              dir={activeDoc.direction}
+              lang={activeDoc.direction === 'rtl' ? 'he' : 'en'}
+              aria-label="Page header"
+              data-placeholder="Double-click to edit page header"
+              className={`ktav-page-header ${isHeaderEditing ? 'is-editing' : ''} ${activeDoc.headerHtml ? 'has-content' : ''}`}
+              style={{
+                top: `${Math.max(12, Math.round(marginPadPx * 0.22))}px`,
+                left: `${marginPadPx}px`,
+                right: `${marginPadPx}px`,
+                width: `${pageWidthPx - marginPadPx * 2}px`,
+                fontFamily: settings.defaultFont,
+                transform: settings.zoom === 100 ? undefined : `scale(${settings.zoom / 100})`,
+                transformOrigin: 'top left',
+                display: isHeaderEditing || Boolean(activeDoc.headerHtml) ? 'block' : 'none',
+              }}
+              onDoubleClick={() => setIsHeaderEditing(true)}
+              onFocus={() => setIsHeaderEditing(true)}
+              onBlur={() => setIsHeaderEditing(false)}
+              onInput={() => {
+                const headerHtml = headerRef.current?.innerHTML || '';
+                setDocuments((prev) => prev.map((doc) => doc.id === activeDoc.id
+                  ? { ...doc, headerHtml, dirty: true, updatedAt: Date.now() }
+                  : doc));
+                scheduleAutosave();
+              }}
+            />
             <div
               ref={editorRef}
               contentEditable={!activeDoc.protected}
@@ -2346,6 +2381,26 @@ export default function App() {
                 transformOrigin: 'top left',
               }}
               onInput={() => commitEditorChange(true)}
+              onDoubleClick={(e) => {
+                if (activeDoc.protected) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const unscaledY = (e.clientY - rect.top) / (settings.zoom / 100);
+                if (unscaledY <= marginPadPx) {
+                  e.preventDefault();
+                  setIsHeaderEditing(true);
+                  requestAnimationFrame(() => {
+                    const header = headerRef.current;
+                    if (!header) return;
+                    header.focus();
+                    const range = document.createRange();
+                    range.selectNodeContents(header);
+                    range.collapse(false);
+                    const selection = window.getSelection();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                  });
+                }
+              }}
               onClick={(e) => {
                 const target = e.target as HTMLElement;
                 // Handle cross-document links
