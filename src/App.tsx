@@ -109,6 +109,26 @@ const DEFAULT_FORMAT: ActiveFormatState = {
   inTable: false,
 };
 
+function isValidDocumentCollection(value: unknown): value is KtavDocument[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const ids = new Set<string>();
+  return value.every((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const doc = item as Partial<KtavDocument>;
+    if (
+      typeof doc.id !== 'string' ||
+      !doc.id.trim() ||
+      typeof doc.title !== 'string' ||
+      typeof doc.contentHtml !== 'string' ||
+      ids.has(doc.id)
+    ) {
+      return false;
+    }
+    ids.add(doc.id);
+    return true;
+  });
+}
+
 export default function App() {
   const initialDoc = useMemo(() => createStarterDocument(), []);
   const [ready, setReady] = useState(false);
@@ -294,27 +314,11 @@ export default function App() {
         if (cancelled) return;
 
         if (saved !== null) {
-          const ids = new Set<string>();
-          const invalidWorkspace =
+          if (
             !saved ||
             typeof saved !== 'object' ||
-            !Array.isArray(saved.documents) ||
-            saved.documents.length === 0 ||
-            saved.documents.some((doc) => {
-              if (
-                !doc ||
-                typeof doc.id !== 'string' ||
-                !doc.id.trim() ||
-                typeof doc.title !== 'string' ||
-                typeof doc.contentHtml !== 'string' ||
-                ids.has(doc.id)
-              ) {
-                return true;
-              }
-              ids.add(doc.id);
-              return false;
-            });
-          if (invalidWorkspace) {
+            !isValidDocumentCollection(saved.documents)
+          ) {
             throw new Error(
               'The saved workspace has an invalid document structure. Ktav stopped to protect your existing files.'
             );
@@ -332,7 +336,12 @@ export default function App() {
             setSettings({ ...DEFAULT_SETTINGS, ...saved.settings });
           }
         }
-        if (recovery && !recovery.cleanShutdown && recovery.documents?.length > 0) {
+        if (
+          recovery &&
+          !recovery.cleanShutdown &&
+          isValidDocumentCollection(recovery.documents) &&
+          recovery.documents.some((doc) => doc.id === recovery.activeDocId)
+        ) {
           setRecoveryBanner(recovery);
         }
       } catch (error) {
