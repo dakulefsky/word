@@ -50,11 +50,18 @@ export function parseKtavDocument(
   const ignoredWords = Array.isArray(parsed.ignoredWords)
     ? parsed.ignoredWords.filter((w): w is string => typeof w === 'string' && w.length > 0)
     : [];
+  const contentHtml = sanitizeImportedHtml(parsed.contentHtml || '<p dir="rtl"><br></p>');
+  const footnoteIds = Array.from(contentHtml.matchAll(/data-fn="(\\d+)"/g), (match) => Number(match[1]))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
+  const endnoteIds = Array.from(contentHtml.matchAll(/data-en="(\\d+)"/g), (match) => Number(match[1]))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
 
   return createNewDocument({
     title: parsed.title || fallbackTitle,
     filePath,
-    contentHtml: sanitizeImportedHtml(parsed.contentHtml || '<p dir="rtl"><br></p>'),
+    contentHtml,
+    footnotesCount: footnoteIds.length ? Math.max(...footnoteIds) : 0,
+    endnotesCount: endnoteIds.length ? Math.max(...endnoteIds) : 0,
     direction: parsed.direction === 'ltr' ? 'ltr' : 'rtl',
     pageSize: parsed.pageSize === 'Letter' ? 'Letter' : 'A4',
     margins:
