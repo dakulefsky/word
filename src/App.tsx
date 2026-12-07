@@ -293,7 +293,32 @@ export default function App() {
         ]);
         if (cancelled) return;
 
-        if (saved && Array.isArray(saved.documents) && saved.documents.length > 0) {
+        if (saved !== null) {
+          const ids = new Set<string>();
+          const invalidWorkspace =
+            !saved ||
+            typeof saved !== 'object' ||
+            !Array.isArray(saved.documents) ||
+            saved.documents.length === 0 ||
+            saved.documents.some((doc) => {
+              if (
+                !doc ||
+                typeof doc.id !== 'string' ||
+                !doc.id.trim() ||
+                typeof doc.title !== 'string' ||
+                typeof doc.contentHtml !== 'string' ||
+                ids.has(doc.id)
+              ) {
+                return true;
+              }
+              ids.add(doc.id);
+              return false;
+            });
+          if (invalidWorkspace) {
+            throw new Error(
+              'The saved workspace has an invalid document structure. Ktav stopped to protect your existing files.'
+            );
+          }
           setDocuments(saved.documents);
           const hasActive = saved.documents.some((d) => d.id === saved.activeDocId);
           setActiveDocId(hasActive ? saved.activeDocId : saved.documents[0].id);
