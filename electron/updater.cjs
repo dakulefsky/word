@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs/promises');
+const fsSync = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -16,6 +17,8 @@ const TRUSTED_ASSET_HOSTS = new Set([
 ]);
 
 let downloadedInstallerPath = null;
+let downloadedInstallerHash = null;
+let activeDownloadController = null;
 
 function compareVersions(left, right) {
   const parse = (value) => {
@@ -111,7 +114,7 @@ async function downloadVerifiedAsset(url, maxBytes) {
   trustedAssetUrl(url);
   const response = await fetch(url, {
     headers: { 'User-Agent': 'Ktav-Desktop-Updater' },
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(10 * 60 * 1000),
   });
   if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
   trustedAssetUrl(response.url || url);
@@ -134,39 +137,47 @@ async function downloadUpdate({ app, sender }) {
   const total = Number(response.headers.get('content-length') || 0);
   if (!response.body) throw new Error('The update server did not provide a downloadable file.');
 
+  const targetPath = path.join(app.getPath('temp'), `ktav-update-${release.latestVersion}.exe`);
+  const file = await fs.open(targetPath, 'w');
   const reader = response.body.getReader();
-  const chunks = [];
   const hash = crypto.createHash('sha256');
   let transferred = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    transferred += value.byteLength;
-    if (transferred > MAX_INSTALLER_BYTES) {
-      await reader.cancel().catch(() => {});
-      throw new Error('The update package exceeded the allowed size.');
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      transferred += value.byteLength;
+      if (transferred > MAX_INSTALLER_BYTES) {
+        await reader.cancel().catch(() => {});
+        throw new Error('The update package exceeded the allowed size.');
+      }
+      hash.update(value);
+      await file.write(value);
+      if (sender && !sender.isDestroyed()) {
+        sender.send('ktav:updateProgress', {
+          transferred,
+          total,
+          percent: total > 0 ? Math.min(100, Math.round((transferred / total) * 100)) : null,
+        });
+      }
     }
-    hash.update(value);
-    chunks.push(Buffer.from(value));
-    if (sender && !sender.isDestroyed()) {
-      sender.send('ktav:updateProgress', {
-        transferred,
-        total,
-        percent: total > 0 ? Math.min(100, Math.round((transferred / total) * 100)) : null,
-      });
-    }
+  } catch (error) {
+    await file.close().catch(() => {});
+    await fs.unlink(targetPath).catch(() => {});
+    throw error;
   }
+  await file.close();
 
   const actualHash = hash.digest('hex');
   const actual = Buffer.from(actualHash, 'hex');
   const expected = Buffer.from(expectedHash, 'hex');
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+    await fs.unlink(targetPath).catch(() => {});
     throw new Error('Update verification failed: SHA-256 does not match the published checksum.');
   }
 
-  const targetPath = path.join(app.getPath('temp'), `ktav-update-${release.latestVersion}.exe`);
-  await fs.writeFile(targetPath, Buffer.concat(chunks), { mode: 0o700 });
   downloadedInstallerPath = targetPath;
+  downloadedInstallerHash = actualHash;
   return {
     downloaded: true,
     version: release.latestVersion,
@@ -183,6 +194,17 @@ async function installDownloadedUpdate({ app }) {
   const stat = await fs.stat(downloadedInstallerPath);
   if (!stat.isFile() || stat.size < 1024 * 1024 || stat.size > MAX_INSTALLER_BYTES) {
     throw new Error('The verified installer is no longer available or has an invalid size.');
+  }
+
+  const currentHash = await new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fsSync.createReadStream(downloadedInstallerPath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.once('error', reject);
+    stream.once('end', () => resolve(hash.digest('hex')));
+  });
+  if (!downloadedInstallerHash || currentHash !== downloadedInstallerHash) {
+    throw new Error('The downloaded installer changed after verification. Download it again.');
   }
 
   const installDirectory = path.dirname(process.execPath);
