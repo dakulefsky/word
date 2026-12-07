@@ -938,7 +938,7 @@ export default function App() {
         if (ext === 'docx' && res.data) {
           const imported = await importDocxBytes(res.data);
           const safeHtml = sanitizeImportedHtml(imported.html);
-          const importedFootnoteIds = Array.from(safeHtml.matchAll(/data-fn="(\\d+)"/g), (match) => Number(match[1]))
+          const importedFootnoteIds = Array.from(safeHtml.matchAll(/data-fn="(\d+)"/g), (match) => Number(match[1]))
             .filter((id) => Number.isSafeInteger(id) && id > 0);
           const doc = createNewDocument({
             title: baseTitle,
