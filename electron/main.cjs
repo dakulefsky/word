@@ -6,6 +6,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
+const { startKitveiHost, stopKitveiHost } = require('./kitveiHost.cjs');
 const {
   fetchLatestRelease,
   downloadUpdate,
@@ -782,6 +783,19 @@ ipcMain.handle('ktav:print', async (event) => {
   await new Promise((resolve) => {
     win.webContents.print({ silent: false, printBackground: true }, () => resolve());
   });
+});
+
+ipcMain.handle('ktav:openKitveiHakodesh', async () => {
+  return startKitveiHost({
+    app,
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    mainDir: __dirname,
+  });
+});
+
+app.on('before-quit', () => {
+  void stopKitveiHost();
 });
 
 ipcMain.handle('ktav:printToPdf', async (event, options = {}) => {
