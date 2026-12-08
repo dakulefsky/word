@@ -243,7 +243,9 @@ function createHttpHost(uiDir, servicePort, serviceToken) {
     let requestUrl;
     try { requestUrl = new URL(req.url || '/', originBase); }
     catch { res.writeHead(400); res.end('Bad request'); return; }
-    const pathname = decodeURIComponent(requestUrl.pathname);
+    let pathname;
+    try { pathname = decodeURIComponent(requestUrl.pathname); }
+    catch { res.writeHead(400); res.end('Bad request'); return; }
 
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -322,6 +324,7 @@ async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
   const pipeName = 'KitveiHakodesh.' + process.pid;
   const pipePath = '\\\\.\\pipe\\' + pipeName;
   const state = { starting: null, child: null, server: null, url: null, pipePath };
+  activeHost = state;
   state.starting = (async () => {
     let stderr = '';
     const child = spawn(serviceExe, [], {
@@ -340,8 +343,11 @@ async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
     child.stderr?.on('data', (chunk) => {
       stderr = (stderr + chunk.toString('utf8')).slice(-4000);
     });
+    let spawnErrorReject;
+    const spawnError = new Promise((_, reject) => { spawnErrorReject = reject; });
     child.once('error', (error) => {
       stderr = (stderr + '\n' + error.message).slice(-4000);
+      spawnErrorReject(error);
     });
     child.once('exit', () => {
       if (activeHost === state) {
@@ -350,7 +356,7 @@ async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
       }
     });
 
-    await waitForPipe(pipePath, child, () => stderr);
+    await Promise.race([waitForPipe(pipePath, child, () => stderr), spawnError]);
     const endpoint = await getServiceEndpoint(pipePath);
     const server = createHttpHost(uiDir, endpoint.port, endpoint.token);
     state.server = server;
@@ -362,7 +368,6 @@ async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
     if (!address || typeof address === 'string') throw new Error('Could not bind Kitvei Hakodesh local host.');
     state.url = 'http://127.0.0.1:' + address.port + '/';
     state.starting = null;
-    activeHost = state;
     return state.url;
   })();
 
