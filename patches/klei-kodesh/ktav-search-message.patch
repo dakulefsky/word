@@ -1,0 +1,21 @@
+diff --git a/KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSearch.ts b/KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSearch.ts
+--- a/KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSearch.ts
++++ b/KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSearch.ts
+@@
+-import { ref, watch } from 'vue'
++import { onMounted, onUnmounted, ref, watch } from 'vue'
+@@
+ export function useGlobalSearch(searchQuery: ReturnType<typeof ref<string>>) {
+   const booksDataStore = useBooksDataStore()
+   const settingsStore = useSettingsStore()
++
++  // Ktav can send a selected passage from its editor directly into the library search.
++  // Only accept messages from the embedding parent window; ordinary browser use is unchanged.
++  const onKtavSearchMessage = (event: MessageEvent) => {
++    if (event.source !== window.parent || event.data?.type !== 'ktav:search') return
++    const query = typeof event.data.query === 'string' ? event.data.query.trim() : ''
++    if (query.length < MIN_QUERY_LENGTH) return
++    searchQuery.value = query
++  }
++  onMounted(() => window.addEventListener('message', onKtavSearchMessage))
++  onUnmounted(() => window.removeEventListener('message', onKtavSearchMessage))
