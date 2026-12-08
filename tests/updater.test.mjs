@@ -67,7 +67,8 @@ test('Missing public release is explained without claiming the repository is pri
   const fs = await import('node:fs/promises');
   const updaterSource = await fs.readFile(new URL('../electron/updater.cjs', import.meta.url), 'utf8');
   const docs = await fs.readFile(new URL('../UPDATING.md', import.meta.url), 'utf8');
-  assert.match(updaterSource, /no publicly available latest Ktav release yet/);
+  assert.match(updaterSource, /releaseStatus: 'not-published'/);
+  assert.match(updaterSource, /No update is available yet/);
   assert.doesNotMatch(updaterSource, /source repository is private/);
   assert.match(docs, /not currently operational/);
   assert.match(docs, /Do not embed a personal access token/);
