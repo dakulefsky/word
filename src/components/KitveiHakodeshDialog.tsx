@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Loader2, RefreshCw, X } from 'lucide-react';
 import { KtavHost } from '../services/hostAdapter';
 
-export const KitveiHakodeshDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+export const KitveiHakodeshDialog: React.FC<{ onClose: () => void; searchQuery?: string }> = ({ onClose, searchQuery = '' }) => {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const frameLoadedRef = useRef(false);
 
   const connect = useCallback(async () => {
     setLoading(true);
@@ -32,6 +34,16 @@ export const KitveiHakodeshDialog: React.FC<{ onClose: () => void }> = ({ onClos
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const sendSearch = useCallback(() => {
+    const query = searchQuery.trim();
+    if (!query || query.length < 2) return;
+    iframeRef.current?.contentWindow?.postMessage({ type: 'ktav:search', query }, '*');
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (frameLoadedRef.current) sendSearch();
+  }, [sendSearch]);
 
   return (
     <div className="ktav-no-print fixed inset-0 z-[90] bg-surface flex flex-col">
@@ -80,7 +92,12 @@ export const KitveiHakodeshDialog: React.FC<{ onClose: () => void }> = ({ onClos
 
       {!loading && url && (
         <iframe
+          ref={iframeRef}
           title="Kitvei Hakodesh Library"
+          onLoad={() => {
+            frameLoadedRef.current = true;
+            sendSearch();
+          }}
           src={url}
           className="flex-1 w-full border-0 bg-white"
           referrerPolicy="no-referrer"
