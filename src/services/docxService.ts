@@ -221,11 +221,11 @@ function serializeInline(
     return splitBidiRuns(normalized, inherited.rtl ?? paraRtl)
       .flatMap((seg) => {
         const chunks = inherited.wordSpacingTwips !== undefined
-          ? (seg.text.match(/\\s+|[^\\s]+/gu) || [])
+          ? (seg.text.match(/\s+|[^\s]+/gu) || [])
           : [seg.text];
         return chunks.map((chunk) => {
           const runStyle = { ...inherited };
-          if (/^\\s+$/u.test(chunk) && inherited.wordSpacingTwips !== undefined) {
+          if (/^\s+$/u.test(chunk) && inherited.wordSpacingTwips !== undefined) {
             runStyle.letterSpacingTwips = (inherited.letterSpacingTwips || 0) + inherited.wordSpacingTwips;
           }
           delete runStyle.wordSpacingTwips;
@@ -919,13 +919,13 @@ function extractXmlParaMeta(pm: string): XmlParaMeta {
     }
   }
 
-  const spacingTag = /<w:spacing\\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
-  const beforeRaw = /w:before="(\\d+)"/.exec(spacingTag)?.[1];
-  const afterRaw = /w:after="(\\d+)"/.exec(spacingTag)?.[1];
-  const lineRaw = /w:line="(\\d+)"/.exec(spacingTag)?.[1];
-  const indTag = /<w:ind\\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
-  const startRaw = /w:start="(\\d+)"/.exec(indTag)?.[1];
-  const hangingRaw = /w:hanging="(\\d+)"/.exec(indTag)?.[1];
+  const spacingTag = /<w:spacing\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
+  const beforeRaw = /w:before="(\d+)"/.exec(spacingTag)?.[1];
+  const afterRaw = /w:after="(\d+)"/.exec(spacingTag)?.[1];
+  const lineRaw = /w:line="(\d+)"/.exec(spacingTag)?.[1];
+  const indTag = /<w:ind\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
+  const startRaw = /w:start="(\d+)"/.exec(indTag)?.[1];
+  const hangingRaw = /w:hanging="(\d+)"/.exec(indTag)?.[1];
 
   return {
     dir, align, fontCss, headingLevel,
