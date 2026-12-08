@@ -471,14 +471,26 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
-    // Offline-first Content Security Policy — blocks remote scripts & requests
+    // Keep Ktav's editor offline-first. The trusted Kitvei panel gets a separate,
+    // still same-origin-only policy; external sites keep their own CSP instead of
+    // inheriting Ktav's restrictive application policy.
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      const url = details.url || '';
+      const isKitveiHost = /^http:\/\/127\.0\.0\.1:\d+\//.test(url);
+      const isKtavApp = url.startsWith('file://') ||
+        url.startsWith('http://localhost:3000/') ||
+        url.startsWith('http://127.0.0.1:3000/');
+      if (!isKitveiHost && !isKtavApp) {
+        callback({ responseHeaders: details.responseHeaders });
+        return;
+      }
+      const policy = isKitveiHost
+        ? "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none';"
+        : "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; object-src 'none';";
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': [
-            "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none';",
-          ],
+          'Content-Security-Policy': [policy],
         },
       });
     });
