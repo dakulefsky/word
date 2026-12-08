@@ -990,7 +990,7 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
       </div>
       <p className="text-[12px] text-muted leading-relaxed">
-        Standalone, offline-first word processor for Hebrew, Rabbinic Aramaic, and English scholarly writing. Your documents stay on this computer; update checks contact GitHub Releases only. No telemetry or AGPL/GPL dependencies.
+        Standalone, offline-first word processor for Hebrew, Rabbinic Aramaic, and English scholarly writing. Your documents stay on this computer; update checks contact GitHub Releases only. No telemetry. Selected AGPLv3 components (Kitvei Hakodesh and Hspell) are included with their license notices and corresponding source archives.
       </p>
       <div className="p-3 rounded border border-line bg-surface-subtle space-y-1.5 text-[11.5px]">
         <div className="font-medium text-ink">Attribution & Upstream Heritage</div>
@@ -1002,7 +1002,7 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </p>
       </div>
       <div className="space-y-1 text-[11.5px] text-muted">
-        <div className="font-medium text-ink">Bundled Offline Components (Permissive Licenses)</div>
+        <div className="font-medium text-ink">Bundled Components & Licenses</div>
         <div>· JSZip v3.10.1 (MIT / GPLv3) — OpenXML .docx packaging</div>
         <div>· Mammoth.js (BSD-2-Clause) — .docx import</div>
         <div>
