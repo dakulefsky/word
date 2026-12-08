@@ -87,3 +87,59 @@ test('Missing stable release is a normal no-update status, not an updater error'
   assert.match(dialogSource, /No update is available yet/);
   assert.match(dialogSource, /latest published version of Ktav/);
 });
+
+
+test('Updater detects a newer published stable release and its required assets', async () => {
+  const originalFetch = globalThis.fetch;
+  const assets = [
+    { name: 'Ktav-Setup-2.4.0-x64.exe', browser_download_url: 'https://github.com/dakulefsky/word/releases/download/v2.4.0/Ktav-Setup-2.4.0-x64.exe' },
+    { name: 'SHA256SUMS', browser_download_url: 'https://github.com/dakulefsky/word/releases/download/v2.4.0/SHA256SUMS' },
+  ];
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({
+      tag_name: 'v2.4.0',
+      name: 'Ktav 2.4.0',
+      body: 'Update test release',
+      html_url: 'https://github.com/dakulefsky/word/releases/tag/v2.4.0',
+      draft: false,
+      prerelease: false,
+      assets,
+    }),
+  });
+  try {
+    const result = await updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.0' });
+    assert.equal(result.supported, true);
+    assert.equal(result.available, true);
+    assert.equal(result.currentVersion, '2.3.0');
+    assert.equal(result.latestVersion, '2.4.0');
+    assert.equal(result.installerName, 'Ktav-Setup-2.4.0-x64.exe');
+    assert.match(result.checksumsUrl, /SHA256SUMS$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Updater reports no update when the published stable version matches the installed version', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({
+      tag_name: 'v2.3.0',
+      name: 'Ktav 2.3.0',
+      draft: false,
+      prerelease: false,
+      assets: [],
+    }),
+  });
+  try {
+    const result = await updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.0' });
+    assert.equal(result.supported, true);
+    assert.equal(result.available, false);
+    assert.equal(result.latestVersion, '2.3.0');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
