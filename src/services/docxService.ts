@@ -199,7 +199,7 @@ function buildRunPr(style: RunStyle, isRtlRun: boolean): string {
     parts.push(`<w:sz w:val="${style.sizeHalfPt}"/><w:szCs w:val="${style.sizeHalfPt}"/>`);
   }
   if (style.letterSpacingTwips !== undefined) parts.push(`<w:spacing w:val="${style.letterSpacingTwips}"/>`);
-  if (style.fontStretch !== undefined) parts.push(`<w:w w:val="${style.fontStretch * 10}"/>`);
+  if (style.fontStretch !== undefined) parts.push(`<w:w w:val="${style.fontStretch * 10}"/><w:wCs w:val="${style.fontStretch * 10}"/>`);
   if (style.sup) parts.push('<w:vertAlign w:val="superscript"/>');
   if (style.sub) parts.push('<w:vertAlign w:val="subscript"/>');
   if (isRtlRun) parts.push('<w:rtl/>');
