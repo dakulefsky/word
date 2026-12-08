@@ -33,6 +33,7 @@ import {
   clearSpellMarks,
   getSuggestions,
   initEnglishDictionary,
+  initHebrewDictionary,
   markSpellErrorsInDom,
   normalizePersonalWord,
   scanHtmlForSpellIssues,
@@ -154,6 +155,7 @@ export default function App() {
   const [customDictionary, setCustomDictionary] = useState<string[]>([]);
   const [ignoredOnceKeys, setIgnoredOnceKeys] = useState<Set<string>>(() => new Set());
   const [englishDictReady, setEnglishDictReady] = useState(false);
+  const [hebrewDictReady, setHebrewDictReady] = useState(false);
   const [settings, setSettings] = useState<WorkspaceSettings>(DEFAULT_SETTINGS);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -380,6 +382,9 @@ export default function App() {
       });
     void initEnglishDictionary().then((ok) => {
       if (!cancelled && ok) setEnglishDictReady(true);
+    });
+    void initHebrewDictionary().then((ok) => {
+      if (!cancelled && ok) setHebrewDictReady(true);
     });
     return () => {
       cancelled = true;
@@ -1427,6 +1432,7 @@ export default function App() {
     ignoredDocWordsSet,
     ignoredOnceKeys,
     englishDictReady,
+    hebrewDictReady,
   ]);
 
   const toggleSpellMarks = useCallback(() => {
