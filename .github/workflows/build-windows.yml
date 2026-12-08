@@ -117,8 +117,10 @@ jobs:
       - name: Publish Kitvei Hakodesh native service
         shell: pwsh
         run: |
-          msbuild "klei-kodesh-src/KitveiHakodesh/CSharpBackend/KitveiHakodeshLib/KitveiHakodeshLib.csproj" /t:PublishKitveiHakodeshService /p:Configuration=Release /nologo /v:minimal
           $serviceOut = "klei-kodesh-src/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/bin/LibPayload/win-x64"
+          $env:PATH = "$env:PATH;C:\Program Files (x86)\Microsoft Visual Studio\Installer"
+          dotnet publish "klei-kodesh-src/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj" -c Release -r win-x64 -p:PublishDir="$serviceOut" --nologo -v minimal
+          if ($LASTEXITCODE -ne 0) { throw "Kitvei Hakodesh native AOT publish failed (exit $LASTEXITCODE)." }
           if (-not (Test-Path "$serviceOut/KitveiHakodeshService.exe")) { throw "Kitvei Hakodesh native service was not published." }
           New-Item -ItemType Directory -Force -Path build/kitvei-service, build/kitvei-ui | Out-Null
           Copy-Item "$serviceOut/*" build/kitvei-service -Recurse -Force
