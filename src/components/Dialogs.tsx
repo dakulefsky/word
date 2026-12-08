@@ -1014,7 +1014,7 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <span className="tabular-nums">
             {st.hebrewLoaded ? `${st.hebrewSize.toLocaleString()} entries` : 'loading'}
           </span>{' '}
-          + morphological analyzer (Hspell 1.4 AGPLv3 layer planned)
+          + morphological analyzer + optional Hspell 1.4 AGPLv3 Hebrew layer
         </div>
         <div>
           · Rabbinic Aramaic Layer —{' '}
