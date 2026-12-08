@@ -886,3 +886,19 @@ test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host
   assert.match(workflow, /PublishKitveiHakodeshService/);
   assert.match(workflow, /KleiKodesh-Source\.zip/);
 });
+
+test('Right-click selection can be searched directly in Kitvei Hakodesh', () => {
+  const contextMenu = fs.readFileSync(path.join(ROOT, 'src/components/ContextMenu.tsx'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const dialog = fs.readFileSync(path.join(ROOT, 'src/components/KitveiHakodeshDialog.tsx'), 'utf-8');
+  const bridgePatch = fs.readFileSync(path.join(ROOT, 'patches/klei-kodesh/ktav-search-message.patch'), 'utf-8');
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
+
+  assert.match(contextMenu, /menu\.selectedText\.trim\(\)\.length >= 2/);
+  assert.match(contextMenu, /Search Selection in Kitvei Hakodesh/);
+  assert.match(appSrc, /selectedText: window\.getSelection/);
+  assert.match(appSrc, /setKitveiSearchQuery\(query\.trim\(\)\)/);
+  assert.match(dialog, /postMessage\(\{ type: 'ktav:search', query \}/);
+  assert.match(bridgePatch, /ktav:search/);
+  assert.match(workflow, /git -C klei-kodesh-src apply/);
+});
