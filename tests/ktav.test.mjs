@@ -802,4 +802,13 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(formatting, /export function adjustWordSpacing/);
   assert.match(formatting, /export function adjustCharacterSpacing/);
   assert.match(formatting, /export function adjustCharacterScale/);
+  const docx = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
+  assert.match(docx, /marginBlockStart/);
+  assert.match(docx, /marginBlockEnd/);
+  assert.match(docx, /w:before=/);
+  assert.match(docx, /w:after=/);
+  assert.match(docx, /w:hanging=/);
+  assert.match(docx, /wordSpacingTwips/);
+  assert.match(docx, /letterSpacingTwips/);
+  assert.match(docx, /fontStretch/);
 });
