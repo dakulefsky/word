@@ -2597,7 +2597,7 @@ export default function App() {
                   spellOccKey,
                   spellSuggestions,
                   inTable,
-                  selectedText: window.getSelection()?.toString().trim() || '',
+                  selectedText: (window.getSelection()?.toString() || '').trim().slice(0, 500),
                 });
               }}
             />
