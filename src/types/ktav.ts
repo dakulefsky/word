@@ -282,6 +282,7 @@ declare global {
       }) => Promise<SaveFileResult>;
       printDocument: () => Promise<void>;
       printToPdf: (options: { pageSize: PageSize }) => Promise<Uint8Array>;
+      openKitveiHakodesh: () => Promise<string>;
       newWindow: () => Promise<void>;
       getSystemTheme: () => Promise<'light' | 'dark'>;
       openOtzariaReference: (reference: string) => Promise<boolean>;
