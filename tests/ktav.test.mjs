@@ -797,6 +797,10 @@ test('Native Torah formatting commands are wired to the editor and use persisten
     assert.match(appSrc, new RegExp('ktav:torah:' + feature));
     assert.match(topBar, new RegExp('ktav:torah:' + feature));
   }
+  assert.match(formatting, /export function captureEditorSelection/);
+  assert.match(formatting, /export function restoreEditorSelection/);
+  assert.match(appSrc, /captureEditorSelection\(editor\)/);
+  assert.match(appSrc, /restoreEditorSelection\(editor, selectionBookmark\)/);
   assert.match(formatting, /export function adjustSpaceBefore/);
   assert.match(formatting, /export function adjustSpaceAfter/);
   assert.match(formatting, /export function adjustLineSpacing/);
