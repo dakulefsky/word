@@ -7,6 +7,64 @@ type ParagraphElement = HTMLElement;
 
 const PARAGRAPH_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, h5, h6';
 
+export interface EditorSelectionBookmark {
+  anchorOffset: number;
+  focusOffset: number;
+}
+
+function textOffset(root: HTMLElement, node: Node, offset: number): number {
+  try {
+    const range = root.ownerDocument.createRange();
+    range.selectNodeContents(root);
+    range.setEnd(node, offset);
+    return range.toString().length;
+  } catch {
+    return 0;
+  }
+}
+
+export function captureEditorSelection(root: HTMLElement): EditorSelectionBookmark | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return null;
+  return {
+    anchorOffset: textOffset(root, selection.anchorNode!, selection.anchorOffset),
+    focusOffset: textOffset(root, selection.focusNode!, selection.focusOffset),
+  };
+}
+
+function nodeAtTextOffset(root: HTMLElement, target: number): [Node, number] {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let consumed = 0;
+  let last: Text | null = null;
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    last = node;
+    if (target <= consumed + node.data.length) return [node, Math.max(0, target - consumed)];
+    consumed += node.data.length;
+    node = walker.nextNode() as Text | null;
+  }
+  if (last) return [last, last.data.length];
+  return [root, 0];
+}
+
+export function restoreEditorSelection(root: HTMLElement, bookmark: EditorSelectionBookmark | null): void {
+  if (!bookmark) return;
+  const selection = window.getSelection();
+  if (!selection) return;
+  const [anchorNode, anchorOffset] = nodeAtTextOffset(root, bookmark.anchorOffset);
+  const [focusNode, focusOffset] = nodeAtTextOffset(root, bookmark.focusOffset);
+  selection.removeAllRanges();
+  if (typeof selection.setBaseAndExtent === 'function') {
+    selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+  } else {
+    const range = root.ownerDocument.createRange();
+    const startBeforeEnd = bookmark.anchorOffset <= bookmark.focusOffset;
+    range.setStart(startBeforeEnd ? anchorNode : focusNode, startBeforeEnd ? anchorOffset : focusOffset);
+    range.setEnd(startBeforeEnd ? focusNode : anchorNode, startBeforeEnd ? focusOffset : anchorOffset);
+    selection.addRange(range);
+  }
+}
+
 function selectedParagraphs(root: HTMLElement): ParagraphElement[] {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return [];
