@@ -20,7 +20,7 @@ This is not a plan to host Microsoft Word or the Klei Kodesh VSTO add-in inside 
 | Two-column alignment | Word page/column geometry and iterative paragraph-spacing changes | Implement only after Ktav has reliable section/column layout and measurement |
 | Regex Find | Word-specific WPF task pane | Test and extend Ktav's existing regex find/replace |
 | Nakdan | C# client calling Dicta HTTPS endpoints | Optional online vocalization; never represent it as offline spell-check |
-| Kitvei Hakodesh | .NET 10 Core, FTS library, Windows service, databases | Evaluate portable subset or a narrow Windows service bridge; audit data licenses |
+| Kitvei Hakodesh | Vue frontend + .NET 10 native-AOT service, FTS library, databases | Built as a lazy-started local sidecar and embedded Ktav panel; Windows runtime/data validation remains in progress |
 | Hspell | Historical Hspell-related classes occur in old Nakdan source archive | Separate source/dictionary license audit before any reuse |
 
 ## DOCX compatibility requirements
@@ -46,4 +46,6 @@ If a covered version is conveyed, comply with AGPL source and notice requirement
 - Ktav's Otzaria bridge is implemented and packaged.
 - Ktav exports editable footnotes as native WordprocessingML footnotes; representative Word/Klei Kodesh round-trip testing remains outstanding.
 - Initial native Torah paragraph-formatting commands are now present in the Format menu: bold first word, hanging indent, and center last line. These are early Ktav-native equivalents, not a port of the full upstream Word/VSTO implementation.
-- The specialized upstream two-column balancing, Nakdan, and Kitvei Hakodesh are not yet implemented in Ktav.
+- Kitvei Hakodesh's Vue frontend and native service are now built/staged for the Ktav installer and opened through a sandboxed in-app panel; full Windows runtime validation remains outstanding.
+- Hspell 1.4 is built as an optional modern-Hebrew supplement with its corresponding source archive.
+- The specialized upstream two-column compensation algorithm and Nakdan are not yet implemented in Ktav.
