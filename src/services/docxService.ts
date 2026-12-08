@@ -198,7 +198,6 @@ function buildRunPr(style: RunStyle, isRtlRun: boolean): string {
     parts.push(`<w:sz w:val="${style.sizeHalfPt}"/><w:szCs w:val="${style.sizeHalfPt}"/>`);
   }
   if (style.letterSpacingTwips !== undefined) parts.push(`<w:spacing w:val="${style.letterSpacingTwips}"/>`);
-  if (style.wordSpacingTwips !== undefined) parts.push(`<w:spacing w:val="${style.wordSpacingTwips}"/>`);
   if (style.fontStretch !== undefined) parts.push(`<w:w w:val="${style.fontStretch * 10}"/>`);
   if (style.sup) parts.push('<w:vertAlign w:val="superscript"/>');
   if (style.sub) parts.push('<w:vertAlign w:val="subscript"/>');
@@ -220,9 +219,19 @@ function serializeInline(
     const normalized = raw.replace(/\r?\n/g, ' ');
     if (!normalized) return '';
     return splitBidiRuns(normalized, inherited.rtl ?? paraRtl)
-      .map((seg) => {
-        const rPr = buildRunPr(inherited, seg.rtl);
-        return `<w:r>${rPr}<w:t xml:space="preserve">${escXml(seg.text)}</w:t></w:r>`;
+      .flatMap((seg) => {
+        const chunks = inherited.wordSpacingTwips !== undefined
+          ? (seg.text.match(/\\s+|[^\\s]+/gu) || [])
+          : [seg.text];
+        return chunks.map((chunk) => {
+          const runStyle = { ...inherited };
+          if (/^\\s+$/u.test(chunk) && inherited.wordSpacingTwips !== undefined) {
+            runStyle.letterSpacingTwips = (inherited.letterSpacingTwips || 0) + inherited.wordSpacingTwips;
+          }
+          delete runStyle.wordSpacingTwips;
+          const rPr = buildRunPr(runStyle, seg.rtl);
+          return `<w:r>${rPr}<w:t xml:space="preserve">${escXml(chunk)}</w:t></w:r>`;
+        });
       })
       .join('');
   }
@@ -419,19 +428,15 @@ function serializeParagraph(
   pPr.push(`<w:spacing ${spacingAttrs.join(' ')}/>`);
 
   // Indentation
-  const padStart = parseFloat(el.style.marginInlineStart || el.style.paddingInlineStart || '');
-  const padRight = parseFloat(el.style.marginRight || el.style.paddingRight || '');
-  const padLeft = parseFloat(el.style.marginLeft || el.style.paddingLeft || '');
-  const indentPx = !Number.isNaN(padStart)
-    ? padStart
-    : isRtl && !Number.isNaN(padRight)
-      ? padRight
-      : !isRtl && !Number.isNaN(padLeft)
-        ? padLeft
-        : 0;
-  const hangingPx = parseFloat(el.style.textIndent || '');
-  if (Number.isFinite(hangingPx) && hangingPx < 0) {
-    pPr.push(`<w:ind w:start="${Math.round(Math.abs(indentPx) * 15)}" w:hanging="${Math.round(Math.abs(hangingPx) * 15)}"/>`);
+  const startTwips = cssLengthToTwips(el.style.marginInlineStart || el.style.paddingInlineStart) ??
+    (isRtl
+      ? cssLengthToTwips(el.style.marginRight || el.style.paddingRight)
+      : cssLengthToTwips(el.style.marginLeft || el.style.paddingLeft)) ?? 0;
+  const hangingTwips = cssLengthToTwips(el.style.textIndent);
+  if (hangingTwips !== null && hangingTwips < 0) {
+    pPr.push(`<w:ind w:start="${Math.max(startTwips, Math.abs(hangingTwips))}" w:hanging="${Math.abs(hangingTwips)}"/>`);
+  } else if (startTwips > 0) {
+    pPr.push(`<w:ind w:start="${startTwips}"/>`);
   }
   if (extra?.isQuote) {
     pPr.push('<w:ind w:left="540" w:right="540"/>');
