@@ -383,11 +383,16 @@ export default function App() {
     void initEnglishDictionary().then((ok) => {
       if (!cancelled && ok) setEnglishDictReady(true);
     });
-    void initHebrewDictionary().then((ok) => {
-      if (!cancelled && ok) setHebrewDictReady(true);
-    });
+    // Hspell is a larger supplementary dictionary; load it after first paint so
+    // opening a document never waits for its 460k+ generated word forms to parse.
+    const hspellTimer = window.setTimeout(() => {
+      void initHebrewDictionary().then((ok) => {
+        if (!cancelled && ok) setHebrewDictReady(true);
+      });
+    }, 1500);
     return () => {
       cancelled = true;
+      window.clearTimeout(hspellTimer);
     };
   }, [showToast]);
 
