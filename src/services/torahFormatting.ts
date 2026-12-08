@@ -75,8 +75,8 @@ export function toggleHangingIndent(root: HTMLElement): number {
       paragraph.style.removeProperty('text-indent');
       delete paragraph.dataset.ktavHangingIndent;
     } else {
-      paragraph.style.marginInlineStart = '1.6em';
-      paragraph.style.textIndent = '-1.6em';
+      paragraph.style.marginInlineStart = '19.2pt';
+      paragraph.style.textIndent = '-19.2pt';
       paragraph.dataset.ktavHangingIndent = 'true';
     }
   }
