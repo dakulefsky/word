@@ -88,9 +88,12 @@ This is an engineering compliance checklist, not legal advice.
 
 ## Current implementation status
 
-- The first native Torah-formatting primitives have been added to Ktav: toggle bold on each selected paragraph's first word, toggle a standard hanging paragraph indent, and toggle centered last-line alignment.
+- Native Torah-formatting commands have been added to Ktav: bold first word, single/double hanging indents, center last line, paragraph spacing before/after, line spacing, word spacing, character spacing, and character width scaling.
 - These commands are exposed in the Format menu and route through Ktav's existing editor-change commit path, so they mark the document dirty and schedule persistence.
+- Ktav now has a one-/two-column document setting. The editor uses Chromium's native balanced CSS columns, DOCX export writes `w:cols`, and DOCX import reads the section column count. Standalone HTML export/import also preserves the column setting.
+- DOCX paragraph export/import now maps before/after spacing, line spacing, and hanging indents. Character spacing and width scaling are mapped to OpenXML run properties.
 - These first commands are native Ktav implementations informed by the upstream feature descriptions; no Klei Kodesh source code has yet been copied or adapted. The more specialized upstream first-word/hanging algorithm and Word-specific two-column balancing are not yet ported.
 - Ktav's existing regex workflow remains in place; a feature-by-feature comparison with Klei Kodesh's richer regex engine is still required.
 - No Kitvei Hakodesh database, Kiwix runtime, curated browser, or Dicta network client has been added to Ktav yet.
+- Klei Kodesh attribution is now visible in Ktav's About dialog.
 - Windows CI is running for the new commits; do not treat the feature as release-ready until the latest run passes and the formatting is tested in the installed Windows app.
