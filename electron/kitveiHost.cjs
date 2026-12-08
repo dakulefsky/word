@@ -202,7 +202,7 @@ function mimeType(filePath) {
 
 function proxyRequest(req, res, servicePort, targetPath, token) {
   const headers = {};
-  for (const name of ['content-type', 'content-length', 'transfer-encoding', 'range', 'if-range']) {
+  for (const name of ['content-type', 'content-length', 'transfer-encoding', 'range', 'if-range', 'accept']) {
     if (req.headers[name]) headers[name] = req.headers[name];
   }
   if (token) headers['X-KHS-Token'] = token;
@@ -268,12 +268,12 @@ function createHttpHost(uiDir, servicePort, serviceToken) {
       return;
     }
 
-    if (req.method === 'GET' && pathname.startsWith('/khs-file/')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/khs-file/')) {
       const rest = pathname.slice('/khs-file/'.length);
       if (!rest || rest.split('/').includes('..')) {
         res.writeHead(400); res.end('Bad file handle'); return;
       }
-      proxyRequest(req, res, servicePort, '/file/' + rest, null);
+      proxyRequest(req, res, servicePort, '/file/' + rest + requestUrl.search, null);
       return;
     }
 
