@@ -599,6 +599,18 @@ ipcMain.handle('ktav:loadEnglishDictionary', async () => {
   return { aff, dic };
 });
 
+ipcMain.handle('ktav:loadHebrewDictionary', async () => {
+  const dictionaryDir = path.join(app.getAppPath(), 'dist', 'vendor', 'he');
+  const [aff, dic] = await Promise.all([
+    fsp.readFile(path.join(dictionaryDir, 'he.aff'), 'utf8'),
+    fsp.readFile(path.join(dictionaryDir, 'he.dic'), 'utf8'),
+  ]);
+  if (Buffer.byteLength(aff, 'utf8') > 1024 * 1024 || Buffer.byteLength(dic, 'utf8') > 15 * 1024 * 1024) {
+    throw new Error('The bundled Hspell dictionary exceeds its expected size.');
+  }
+  return { aff, dic };
+});
+
 ipcMain.handle('ktav:loadWorkspace', async () => {
   const file = path.join(getDataDir(), 'workspace.json');
   try {
