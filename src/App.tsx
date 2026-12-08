@@ -168,6 +168,7 @@ export default function App() {
   // UI state
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
+  const [kitveiSearchQuery, setKitveiSearchQuery] = useState('');
   const [closingDocId, setClosingDocId] = useState<string | null>(null);
   const [isReadMode, setIsReadMode] = useState(false);
   const [isTrackChanges, setIsTrackChanges] = useState(false);
@@ -2013,7 +2014,10 @@ export default function App() {
           setFindOpen(true);
           setFindShowReplace(Boolean(withReplace));
         }}
-        onOpenDialog={(kind) => setActiveDialog(kind)}
+        onOpenDialog={(kind) => {
+          if (kind === 'kitvei') setKitveiSearchQuery('');
+          setActiveDialog(kind);
+        }}
         onToggleDrawer={(drawer) => {
           setActiveDrawer((prev) => {
             const next = prev === drawer ? null : drawer;
@@ -2593,6 +2597,7 @@ export default function App() {
                   spellOccKey,
                   spellSuggestions,
                   inTable,
+                  selectedText: window.getSelection()?.toString().trim() || '',
                 });
               }}
             />
@@ -2662,6 +2667,10 @@ export default function App() {
           onSetParagraphDir={handleSetParagraphDir}
           onAddComment={() => setActiveDrawer('comments')}
           onTableAction={handleTableAction}
+          onSearchKitvei={(query) => {
+            setKitveiSearchQuery(query.trim());
+            setActiveDialog('kitvei');
+          }}
         />
       )}
 
@@ -2844,7 +2853,7 @@ export default function App() {
         />
       )}
 
-      {activeDialog === 'kitvei' && <KitveiHakodeshDialog onClose={() => setActiveDialog(null)} />}
+      {activeDialog === 'kitvei' && <KitveiHakodeshDialog onClose={() => setActiveDialog(null)} searchQuery={kitveiSearchQuery} />}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
 
