@@ -78,6 +78,7 @@ import {
   OtzariaConnectDialog,
 } from './components/Dialogs';
 import { UpdateDialog } from './components/UpdateDialog';
+import { KitveiHakodeshDialog } from './components/KitveiHakodeshDialog';
 
 type ActiveDialog =
   | null
@@ -88,6 +89,7 @@ type ActiveDialog =
   | 'macros'
   | 'clips'
   | 'book'
+  | 'kitvei'
   | 'about'
   | 'otzaria'
   | 'updates';
@@ -2841,6 +2843,8 @@ export default function App() {
           onClose={() => setActiveDialog(null)}
         />
       )}
+
+      {activeDialog === 'kitvei' && <KitveiHakodeshDialog onClose={() => setActiveDialog(null)} />}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
 
