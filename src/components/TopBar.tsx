@@ -72,6 +72,7 @@ export interface TopBarProps {
   onSetBlock: (tag: string) => void;
   onSetParagraphDir: (dir: DocDirection) => void;
   onSetDocDir: (dir: DocDirection) => void;
+  onSetColumns: (columns: 1 | 2) => void;
   onSetLineHeight: (lh: number) => void;
   onIndent: (delta: 'in' | 'out') => void;
   onClearFormat: () => void;
@@ -301,6 +302,9 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Paragraph: Left-to-Right (English)', shortcut: 'Ctrl+Shift+L', checked: format.direction === 'ltr', onClick: () => props.onSetParagraphDir('ltr') },
       { label: 'Document Default: RTL', checked: doc.direction === 'rtl', onClick: () => props.onSetDocDir('rtl') },
       { label: 'Document Default: LTR', checked: doc.direction === 'ltr', onClick: () => props.onSetDocDir('ltr') },
+      { divider: true, label: '' },
+      { label: 'One Text Column', checked: (doc.columns ?? 1) === 1, onClick: () => props.onSetColumns(1) },
+      { label: 'Two Text Columns', checked: doc.columns === 2, onClick: () => props.onSetColumns(2) },
       { divider: true, label: '' },
       { label: 'Normal Paragraph', checked: format.blockTag === 'p', onClick: () => props.onSetBlock('p') },
       { label: 'Heading 1', checked: format.blockTag === 'h1', onClick: () => props.onSetBlock('h1') },
