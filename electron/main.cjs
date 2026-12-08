@@ -14,7 +14,7 @@ const {
 } = require('./updater.cjs');
 
 const ALLOWED_EXTENSIONS = new Set(['docx', 'ktav', 'html', 'htm', 'txt']);
-const ALLOWED_SAVE_FORMATS = new Set(['docx', 'ktav', 'html', 'txt']);
+const ALLOWED_SAVE_FORMATS = new Set(['docx', 'ktav', 'html', 'txt', 'pdf']);
 const MAX_BACKUPS = 40;
 const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 
@@ -745,6 +745,7 @@ ipcMain.handle('ktav:saveFileDialog', async (event, opts) => {
       ktav: { name: 'Ktav Document (*.ktav)', extensions: ['ktav'] },
       html: { name: 'Web Page (*.html)', extensions: ['html'] },
       txt: { name: 'Plain Text (*.txt)', extensions: ['txt'] },
+      pdf: { name: 'PDF Document (*.pdf)', extensions: ['pdf'] },
     };
     const res = await dialog.showSaveDialog(win, {
       title: 'Save Document',
@@ -768,6 +769,18 @@ ipcMain.handle('ktav:print', async (event) => {
   if (!win) return;
   await new Promise((resolve) => {
     win.webContents.print({ silent: false, printBackground: true }, () => resolve());
+  });
+});
+
+ipcMain.handle('ktav:printToPdf', async (event, options = {}) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) throw new Error('The Ktav window is no longer available');
+  const pageSize = options?.pageSize === 'Letter' ? 'Letter' : 'A4';
+  return win.webContents.printToPDF({
+    printBackground: true,
+    pageSize,
+    margins: { top: 0.2, bottom: 0.2, left: 0.2, right: 0.2 },
+    preferCSSPageSize: true,
   });
 });
 
