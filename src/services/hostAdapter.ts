@@ -353,6 +353,13 @@ export const KtavHost = {
     return window.ktavElectron.printToPdf({ pageSize });
   },
 
+  async openKitveiHakodesh(): Promise<string> {
+    if (!window.ktavElectron) {
+      throw new Error('Kitvei Hakodesh is available in the installed Ktav desktop app.');
+    }
+    return window.ktavElectron.openKitveiHakodesh();
+  },
+
   async openOtzariaReference(reference: string): Promise<boolean> {
     if (window.ktavElectron) return window.ktavElectron.openOtzariaReference(reference);
     return false;
