@@ -9,6 +9,7 @@ export interface DocxExportOptions {
   direction: DocDirection;
   pageSize: PageSize;
   margins: MarginPreset;
+  columns?: 1 | 2;
   pageBorder?: boolean;
   defaultFont?: string;
 }
@@ -683,6 +684,8 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   const marTwips =
     opts.margins === 'narrow' ? 720 : opts.margins === 'wide' ? 1800 : 1134;
 
+  const columnsXml = opts.columns === 2 ? '<w:cols w:num="2" w:space="720"/>' : '<w:cols w:num="1"/>';
+
   const borderXml = opts.pageBorder
     ? `<w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:left w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:bottom w:val="single" w:sz="8" w:space="24" w:color="475569"/><w:right w:val="single" w:sz="8" w:space="24" w:color="475569"/></w:pgBorders>`
     : '';
@@ -814,6 +817,7 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
     <w:sectPr>
       ${hasHeader ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : ''}
       ${pgSz}
+      ${columnsXml}
       <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="709" w:footer="709" w:gutter="0"/>
       ${borderXml}
       ${isRtlDoc ? '<w:bidi/><w:rtlGutter/>' : ''}
@@ -995,9 +999,10 @@ function parseRunXmlToHtml(runXml: string): string {
  */
 export async function importDocxBytes(
   bytes: Uint8Array
-): Promise<{ html: string; headerHtml: string; direction: DocDirection; warnings: string[] }> {
+): Promise<{ html: string; headerHtml: string; direction: DocDirection; columns: 1 | 2; warnings: string[] }> {
   const warnings: string[] = [];
   let docDirection: DocDirection = 'rtl';
+  let columns: 1 | 2 = 1;
   const nonEmptyMeta: XmlParaMeta[] = [];
   let rawDocXml = '';
   let rawFootnotesXml = '';
@@ -1010,6 +1015,8 @@ export async function importDocxBytes(
     rawFootnotesXml = (await zip.file('word/footnotes.xml')?.async('string')) || '';
     rawHeaderXml = (await zip.file('word/header1.xml')?.async('string')) || '';
     if (rawDocXml) {
+      const sectionColumns = /<w:sectPr[\s\S]*?<w:cols\s+[^>]*w:num="(\\d+)"/.exec(rawDocXml)?.[1];
+      columns = sectionColumns && Number(sectionColumns) >= 2 ? 2 : 1;
       const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(rawDocXml);
       if (hasSectBidi) docDirection = 'rtl';
       else if (/<w:sectPr/.test(rawDocXml)) docDirection = 'ltr';
@@ -1166,7 +1173,7 @@ export async function importDocxBytes(
     const style = meta.align ? ` style="text-align:${meta.align}"` : '';
     return `<p dir="${dir}"${style}>${inner || '<br>'}</p>`;
   }).join('');
-  return { html, headerHtml, direction: docDirection, warnings };
+  return { html, headerHtml, direction: docDirection, columns, warnings };
 }
 
 export function exportToStandaloneHtml(
