@@ -773,9 +773,9 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   const topBar = fs.readFileSync(path.join(ROOT, 'src/components/TopBar.tsx'), 'utf-8');
 
-  assert.match(formatting, /data-ktav-first-word/);
-  assert.match(formatting, /data-ktav-hanging-indent/);
-  assert.match(formatting, /data-ktav-center-last-line/);
+  assert.match(formatting, /dataset\.ktavFirstWord/);
+  assert.match(formatting, /dataset\.ktavHangingIndent/);
+  assert.match(formatting, /dataset\.ktavCenterLastLine/);
   assert.match(formatting, /textAlignLast = 'center'/);
   assert.match(formatting, /marginInlineStart = '1\.6em'/);
   assert.match(appSrc, /toggleFirstWordBold/);
@@ -785,4 +785,21 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(topBar, /Torah Formatting: Bold First Word/);
   assert.match(topBar, /Torah Formatting: Hanging Indent/);
   assert.match(topBar, /Torah Formatting: Center Last Line/);
+  for (const feature of [
+    'space-before-plus', 'space-before-minus', 'space-before-reset',
+    'space-after-plus', 'space-after-minus', 'space-after-reset',
+    'line-spacing-plus', 'line-spacing-minus', 'line-spacing-reset',
+    'word-spacing-plus', 'word-spacing-minus', 'word-spacing-reset',
+    'character-spacing-plus', 'character-spacing-minus', 'character-spacing-reset',
+    'character-scale-wider', 'character-scale-narrower',
+  ]) {
+    assert.match(appSrc, new RegExp('ktav:torah:' + feature));
+    assert.match(topBar, new RegExp('ktav:torah:' + feature));
+  }
+  assert.match(formatting, /export function adjustSpaceBefore/);
+  assert.match(formatting, /export function adjustSpaceAfter/);
+  assert.match(formatting, /export function adjustLineSpacing/);
+  assert.match(formatting, /export function adjustWordSpacing/);
+  assert.match(formatting, /export function adjustCharacterSpacing/);
+  assert.match(formatting, /export function adjustCharacterScale/);
 });
