@@ -784,9 +784,10 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(appSrc, /commitEditorChange\(true\)/);
   assert.match(topBar, /Torah Formatting: Bold First Word/);
   assert.match(topBar, /Torah Formatting: Hanging Indent/);
+  assert.match(topBar, /Torah Formatting: Double Hanging Indent/);
   assert.match(topBar, /Torah Formatting: Center Last Line/);
   for (const feature of [
-    'space-before-plus', 'space-before-minus', 'space-before-reset',
+    'double-hanging-indent', 'space-before-plus', 'space-before-minus', 'space-before-reset',
     'space-after-plus', 'space-after-minus', 'space-after-reset',
     'line-spacing-plus', 'line-spacing-minus', 'line-spacing-reset',
     'word-spacing-plus', 'word-spacing-minus', 'word-spacing-reset',
@@ -813,4 +814,9 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(docx, /fontStretch/);
   assert.match(docx, /w:cols w:num=\"2\"/);
   assert.match(docx, /sectionColumns/);
+  assert.match(docx, /columns: 1 \\| 2/);
+  assert.match(docx, /data-ktav-columns/);
+  assert.match(docx, /column-count: \${columns}/);
+  assert.match(appSrc, /columns: imported\\.columns/);
+  assert.match(appSrc, /activeDoc\\.columns === 2 \\? 2 : 1/);
 });
