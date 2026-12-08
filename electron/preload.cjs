@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   },
 
   loadEnglishDictionary: () => ipcRenderer.invoke('ktav:loadEnglishDictionary'),
+  loadHebrewDictionary: () => ipcRenderer.invoke('ktav:loadHebrewDictionary'),
   loadWorkspace: () => ipcRenderer.invoke('ktav:loadWorkspace'),
   saveWorkspace: (data) => ipcRenderer.invoke('ktav:saveWorkspace', data),
 
