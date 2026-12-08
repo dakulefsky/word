@@ -734,6 +734,7 @@ export default function App() {
         const operations: Record<string, () => number> = {
           'ktav:torah:first-word-bold': () => toggleFirstWordBold(editor),
           'ktav:torah:hanging-indent': () => toggleHangingIndent(editor),
+          'ktav:torah:double-hanging-indent': () => toggleHangingIndent(editor, true),
           'ktav:torah:center-last-line': () => toggleCenterLastLine(editor),
           'ktav:torah:space-before-plus': () => adjustSpaceBefore(editor, 0.5),
           'ktav:torah:space-before-minus': () => adjustSpaceBefore(editor, -0.5),
