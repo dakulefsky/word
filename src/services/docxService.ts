@@ -878,6 +878,11 @@ interface XmlParaMeta {
   align: 'left' | 'right' | 'center' | 'justify' | null;
   fontCss: string | null;
   headingLevel: 1 | 2 | 3 | null;
+  spaceBeforePt: number | null;
+  spaceAfterPt: number | null;
+  lineHeight: number | null;
+  startIndentPt: number | null;
+  hangingIndentPt: number | null;
 }
 
 function extractXmlParaMeta(pm: string): XmlParaMeta {
@@ -914,7 +919,22 @@ function extractXmlParaMeta(pm: string): XmlParaMeta {
     }
   }
 
-  return { dir, align, fontCss, headingLevel };
+  const spacingTag = /<w:spacing\\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
+  const beforeRaw = /w:before="(\\d+)"/.exec(spacingTag)?.[1];
+  const afterRaw = /w:after="(\\d+)"/.exec(spacingTag)?.[1];
+  const lineRaw = /w:line="(\\d+)"/.exec(spacingTag)?.[1];
+  const indTag = /<w:ind\\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
+  const startRaw = /w:start="(\\d+)"/.exec(indTag)?.[1];
+  const hangingRaw = /w:hanging="(\\d+)"/.exec(indTag)?.[1];
+
+  return {
+    dir, align, fontCss, headingLevel,
+    spaceBeforePt: beforeRaw ? Number(beforeRaw) / 20 : null,
+    spaceAfterPt: afterRaw ? Number(afterRaw) / 20 : null,
+    lineHeight: lineRaw ? Number(lineRaw) / 240 : null,
+    startIndentPt: startRaw ? Number(startRaw) / 20 : null,
+    hangingIndentPt: hangingRaw ? Number(hangingRaw) / 20 : null,
+  };
 }
 
 function parseRunXmlToHtml(runXml: string): string {
@@ -1099,6 +1119,21 @@ export async function importDocxBytes(
       }
       if (meta?.fontCss && !b.style.fontFamily) {
         b.style.fontFamily = meta.fontCss;
+      }
+      if (meta?.spaceBeforePt !== null && meta?.spaceBeforePt !== undefined) {
+        b.style.marginBlockStart = `${meta.spaceBeforePt}pt`;
+      }
+      if (meta?.spaceAfterPt !== null && meta?.spaceAfterPt !== undefined) {
+        b.style.marginBlockEnd = `${meta.spaceAfterPt}pt`;
+      }
+      if (meta?.lineHeight !== null && meta?.lineHeight !== undefined && meta.lineHeight > 0 && meta.lineHeight <= 5) {
+        b.style.lineHeight = String(meta.lineHeight);
+      }
+      if (meta?.hangingIndentPt && meta.hangingIndentPt > 0) {
+        b.style.marginInlineStart = `${meta.startIndentPt ?? meta.hangingIndentPt}pt`;
+        b.style.textIndent = `-${meta.hangingIndentPt}pt`;
+      } else if (meta?.startIndentPt && meta.startIndentPt > 0) {
+        b.style.marginInlineStart = `${meta.startIndentPt}pt`;
       }
       if (inferred === 'rtl') rtlCount++;
       else ltrCount++;
