@@ -21,7 +21,7 @@ The owner explicitly authorized incorporating Klei Kodesh components into this p
 - License: GNU AGPL version 3, with an additional Section 7(b) attribution term.
 - Required visible attribution: **"Based on Klei Kodesh — https://kleikodesh.github.io/"**. This is present in Ktav's About dialog.
 - Ktav packages the upstream Kitvei Hakodesh Vue frontend and native .NET service as separate resources; the Ktav-native paragraph/spacing/column commands are implemented against Ktav's own editor model rather than embedding the Word/VSTO task pane.
-- The complete pinned Klei Kodesh source tree, including checked-out submodules, is archived as `KleiKodesh-Source.zip` and included in the installer under `resources/licenses` and alongside Windows release assets.
+- The complete pinned Klei Kodesh source tree, including checked-out submodules and the Ktav selection-search bridge patch (`patches/klei-kodesh/ktav-search-message.patch`), is archived as `KleiKodesh-Source.zip` and included in the installer under `resources/licenses` and alongside Windows release assets.
 - Preserve all copyright/license notices and satisfy AGPL source-code and legal-notice obligations whenever a covered version is conveyed. The installer includes the license and corresponding source archive; release downloads publish them separately as well.
 
 The exact required attribution is visible in Ktav's About dialog.
