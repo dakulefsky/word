@@ -318,6 +318,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { divider: true, label: '' },
       { label: 'Torah Formatting: Bold First Word', onClick: () => props.onExec('ktav:torah:first-word-bold') },
       { label: 'Torah Formatting: Hanging Indent', onClick: () => props.onExec('ktav:torah:hanging-indent') },
+      { label: 'Torah Formatting: Double Hanging Indent', onClick: () => props.onExec('ktav:torah:double-hanging-indent') },
       { label: 'Torah Formatting: Center Last Line', onClick: () => props.onExec('ktav:torah:center-last-line') },
       { divider: true, label: '' },
       { label: 'Paragraph Spacing: Increase Before', onClick: () => props.onExec('ktav:torah:space-before-plus') },
