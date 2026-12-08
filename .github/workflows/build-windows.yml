@@ -82,15 +82,15 @@ jobs:
           path: klei-kodesh-src
           submodules: recursive
 
-      - name: Apply Ktav selection-search bridge to Kitvei Hakodesh
-        run: git -C klei-kodesh-src apply ../patches/klei-kodesh/ktav-search-message.patch
-
       - name: Setup Node for Kitvei Hakodesh frontend
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: klei-kodesh-src/KitveiHakodesh/vue-frontend/package-lock.json
+
+      - name: Adapt Kitvei Hakodesh for Ktav
+        run: node scripts/patch-klei-kodesh.mjs klei-kodesh-src
 
       - name: Setup .NET 10 for Kitvei Hakodesh service
         uses: actions/setup-dotnet@v4
