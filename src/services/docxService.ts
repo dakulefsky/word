@@ -1015,7 +1015,7 @@ export async function importDocxBytes(
     rawFootnotesXml = (await zip.file('word/footnotes.xml')?.async('string')) || '';
     rawHeaderXml = (await zip.file('word/header1.xml')?.async('string')) || '';
     if (rawDocXml) {
-      const sectionColumns = /<w:sectPr[\s\S]*?<w:cols\s+[^>]*w:num="(\\d+)"/.exec(rawDocXml)?.[1];
+      const sectionColumns = /<w:sectPr[\s\S]*?<w:cols\s+[^>]*w:num="(\d+)"/.exec(rawDocXml)?.[1];
       columns = sectionColumns && Number(sectionColumns) >= 2 ? 2 : 1;
       const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(rawDocXml);
       if (hasSectBidi) docDirection = 'rtl';
