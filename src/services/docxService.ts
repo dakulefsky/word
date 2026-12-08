@@ -442,9 +442,6 @@ function serializeParagraph(
   if (extra?.isQuote) {
     pPr.push('<w:ind w:left="540" w:right="540"/>');
     pPr.push('<w:shd w:val="clear" w:color="auto" w:fill="F4F6F9"/>');
-  } else if (indentPx > 0) {
-    const twips = Math.round(indentPx * 15);
-    pPr.push(`<w:ind w:start="${twips}"/>`);
   }
 
   const runs = serializeInline(el, {}, isRtl, media, nextImgId);
