@@ -76,7 +76,9 @@ This is an engineering compliance checklist, not legal advice.
 
 ## Current implementation status
 
-- No Klei Kodesh source has been copied into Ktav yet.
-- No Klei Kodesh formatting operation is yet available in the Ktav UI.
-- The existing Ktav regex workflow and existing spell-check engines remain unchanged.
+- The first native Torah-formatting primitives have been added to Ktav: toggle bold on each selected paragraph's first word, toggle a standard hanging paragraph indent, and toggle centered last-line alignment.
+- These commands are exposed in the Format menu and route through Ktav's existing editor-change commit path, so they mark the document dirty and schedule persistence.
+- These first commands are native Ktav implementations informed by the upstream feature descriptions; no Klei Kodesh source code has yet been copied or adapted. The more specialized upstream first-word/hanging algorithm and Word-specific two-column balancing are not yet ported.
+- The existing Ktav regex workflow and spell-check engines remain unchanged.
 - No Kitvei Hakodesh database or Dicta network client has been added to Ktav.
+- Windows CI is running for the new commits; do not treat the feature as release-ready until the latest run passes and the formatting is tested in the installed Windows app.
