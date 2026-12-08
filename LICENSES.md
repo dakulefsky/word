@@ -12,7 +12,22 @@ Ktav is designed for **100% offline**, permissive or closed-source distribution 
 
 ---
 
-## 2. Excluded Copyleft / Restricted Resources (License Audit)
+## 2. Klei Kodesh Integration — AGPLv3 + Additional Attribution Term
+
+The owner explicitly authorized incorporating Klei Kodesh components into this personal Ktav project. The upstream license is preserved in [licenses/KleiKodesh-LICENSE.txt](licenses/KleiKodesh-LICENSE.txt).
+
+- Upstream project: [Klei Kodesh](https://kleikodesh.github.io/)
+- Copyright: KleiKodesh, 2025
+- License: GNU AGPL version 3, with an additional Section 7(b) attribution term.
+- Required visible attribution: **"Based on Klei Kodesh — https://kleikodesh.github.io/"**. This is present in Ktav's About dialog.
+- No Klei Kodesh source code has yet been copied into the Ktav application bundle. The first Torah-formatting features are native Ktav implementations of equivalent functionality.
+- If Ktav incorporates or adapts covered upstream code, preserve all copyright/license notices and satisfy AGPL source-code and legal-notice obligations whenever a covered version is conveyed. A future installer or third-party distribution must be reviewed under those terms; this is not a promise that Ktav can remain closed-source after incorporating covered code.
+
+The license is retained now so future integrations do not accidentally omit the upstream terms.
+
+---
+
+## 3. Excluded Copyleft / Restricted Resources (License Audit)
 
 | Resource | License | Decision | Rationale |
 | --- | --- | --- | --- |
@@ -22,7 +37,7 @@ Ktav is designed for **100% offline**, permissive or closed-source distribution 
 
 ---
 
-## 3. Bundled Offline Spell-Checking Components
+## 4. Bundled Offline Spell-Checking Components
 
 | Component | Version / Size | License | Role |
 | --- | --- | --- | --- |
@@ -34,7 +49,7 @@ Ktav is designed for **100% offline**, permissive or closed-source distribution 
 
 ---
 
-## 4. Bundled Offline Fonts (17 Families)
+## 5. Bundled Offline Fonts (17 Families)
 
 All 17 bundled fonts are loaded locally via `@fontsource/*` packages or `public/fonts/` with zero external CDN requests.
 
@@ -65,7 +80,7 @@ All 17 bundled fonts are loaded locally via `@fontsource/*` packages or `public/
 
 ---
 
-## 5. Core Runtime Libraries
+## 6. Core Runtime Libraries
 
 | Library | License | Role |
 | --- | --- | --- |
