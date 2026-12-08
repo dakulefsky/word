@@ -1147,13 +1147,16 @@ export default function App() {
           const exportedHeader = parsed.body.querySelector('.ktav-page-header-export');
           const headerHtml = sanitizeImportedHtml(exportedHeader?.innerHTML || '');
           exportedHeader?.remove();
-          const safeHtml = sanitizeImportedHtml(parsed.body.innerHTML || res.text);
+          const exportedBody = parsed.body.querySelector('.ktav-document-body');
+          const columns = exportedBody?.getAttribute('data-ktav-columns') === '2' ? 2 : 1;
+          const safeHtml = sanitizeImportedHtml(exportedBody?.innerHTML || parsed.body.innerHTML || res.text);
           const doc = createNewDocument({
             title: baseTitle,
             filePath: res.filePath || null,
             contentHtml: safeHtml,
             headerHtml,
             direction: parsed.documentElement.dir === 'ltr' ? 'ltr' : 'rtl',
+            columns,
             dirty: false,
           });
           setDocuments((prev) => [...prev, doc]);
@@ -1231,7 +1234,7 @@ export default function App() {
         } else if (formatKind === 'ktav') {
           bytes = serializeKtavDocument(activeDoc, html);
         } else if (formatKind === 'html') {
-          bytes = exportToStandaloneHtml(activeDoc.title, html, activeDoc.direction, activeDoc.headerHtml || '');
+          bytes = exportToStandaloneHtml(activeDoc.title, html, activeDoc.direction, activeDoc.headerHtml || '', activeDoc.columns ?? 1);
         } else {
           bytes = exportToPlainText(html);
         }
