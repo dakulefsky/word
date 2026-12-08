@@ -91,6 +91,9 @@ test('All offline bundled vendor assets, dictionaries, and fonts exist', () => {
     'public/fonts/selawkb.woff2',
     'LICENSES.md',
   ];
+  if (process.env.CI === 'true') {
+    required.push('public/vendor/he/he.aff', 'public/vendor/he/he.dic');
+  }
   for (const rel of required) {
     const stat = fs.statSync(path.join(ROOT, rel));
     assert.ok(stat.size > 1024, `${rel} should be a valid non-empty asset`);
@@ -842,4 +845,17 @@ test('Native PDF export uses Electron printing and never depends on Microsoft Wo
   assert.match(appSrc, /formatKind === 'pdf'/);
   assert.match(topBar, /Export PDF/);
   assert.match(host, /application\/pdf/);
+});
+
+test('Hspell 1.4 Hunspell dictionary loads as an optional offline Hebrew layer', {
+  skip: !fs.existsSync(path.join(ROOT, 'public/vendor/he/he.aff')) ||
+    !fs.existsSync(path.join(ROOT, 'public/vendor/he/he.dic')),
+}, async () => {
+  const spell = await loadTsModule('src/services/spellService.ts');
+  const aff = fs.readFileSync(path.join(ROOT, 'public/vendor/he/he.aff'), 'utf-8');
+  const dic = fs.readFileSync(path.join(ROOT, 'public/vendor/he/he.dic'), 'utf-8');
+  assert.equal(await spell.initHebrewDictionary({ aff, dic }), true);
+  assert.equal(spell.isHebrewHspellLoaded(), true);
+  assert.equal(spell.isKnownHebrewWord('מחשב', new Set()), true);
+  assert.ok(spell.getSuggestions('מחשבב', 'he', new Set(), 5).length > 0);
 });
