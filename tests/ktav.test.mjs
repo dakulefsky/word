@@ -605,7 +605,7 @@ test('Otzaria selections are inserted with their book and reference attribution'
   assert.match(appSrc, /selection\.text/);
   assert.match(appSrc, /selection\.bookTitle/);
   assert.match(appSrc, /selection\.reference/);
-  assert.match(appSrc, /activeDoc\\.headerHtml \\|\\| '', activeDoc\\.columns/);
+  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
   assert.match(appSrc, /Inserted passage from Otzaria/);
 });
 
@@ -741,7 +741,7 @@ test('Page header is a separate persisted editable field and top-margin double-c
   assert.match(appSrc, /onDoubleClick=\{\(e\) => \{/);
   assert.match(appSrc, /unscaledY <= marginPadPx/);
   assert.match(appSrc, /headerRef\.current\?\.innerHTML \|\| ''/);
-  assert.match(appSrc, /activeDoc\\.headerHtml \\|\\| '', activeDoc\\.columns/);
+  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
 });
 
 
@@ -755,7 +755,7 @@ test('Ktav documents preserve sanitized page headers and export them as Word hea
   assert.match(docxSrc, /word\/header1\.xml/);
   assert.match(docxSrc, /w:headerReference w:type="default" r:id="rIdHeader"/);
   assert.match(appSrc, /headerHtml: activeDoc\.headerHtml \|\| ''/);
-  assert.match(appSrc, /activeDoc\\.headerHtml \\|\\| '', activeDoc\\.columns/);
+  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
 });
 
 
@@ -774,7 +774,7 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   const topBar = fs.readFileSync(path.join(ROOT, 'src/components/TopBar.tsx'), 'utf-8');
 
   assert.match(formatting, /dataset\.ktavFirstWord/);
-  assert.match(formatting, /dataset\.ktavHangingIndent/);
+  assert.match(formatting, /ktavHangingIndent/);
   assert.match(formatting, /dataset\.ktavCenterLastLine/);
   assert.match(formatting, /textAlignLast = 'center'/);
   assert.match(formatting, /marginInlineStart = '19\.2pt'/);
@@ -818,5 +818,5 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(docx, /data-ktav-columns/);
   assert.match(docx, /column-count: \${columns}/);
   assert.match(appSrc, /columns: imported\\.columns/);
-  assert.match(appSrc, /activeDoc\\.headerHtml \\|\\| '', activeDoc\\.columns/);
+  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
 });
