@@ -33,9 +33,9 @@ The upstream feature set includes:
 
 The current C# backend is substantially more than a Word add-in. `KitveiHakodesh.Core` targets `net10.0-windows10.0.19041.0`, references a separate FTS library and document-conversion library, and includes databases such as `Dictionary.db` and `HebrewBooksCatalog.db`. It also contains seforim database access, catalog/search, annotations, downloads, and local-file indexing.
 
-The project separates an OS-neutral `KitveiHakodesh.Core.Portable` subset targeting plain `net10.0`, but the full Core has Windows-specific registry, NTFS, and service dependencies. Its documented architecture uses a native-AOT Windows service and named-pipe client. It is therefore not yet a simple library that can be added to Ktav's Electron bundle. The portable subset and a narrow service boundary are the first integration candidates to evaluate.
+Ktav now builds the upstream Vue frontend and the native-AOT Windows service from a pinned Klei Kodesh commit in CI. The app hosts the service lazily when the user opens the Kitvei Hakodesh panel. The service is launched as a child process with a per-instance named pipe (`KHS_PIPE_NAME`, `KHS_OWNER_PID`); Ktav obtains its loopback endpoint/token over the pipe and exposes the frontend through a loopback-only local host. The host proxies authenticated `/rpc` and `/rpc-stream` calls and capability-based `/khs-file` reads. This keeps the backend local and avoids a Word/VSTO dependency.
 
-Do not copy the whole Kitvei Hakodesh tree or its databases into Ktav blindly. Audit every database, corpus, font, package, submodule, and data-source license separately before bundling it.
+The installer stages the frontend and service as separate resources, preserves the corresponding source tree and submodules in `KleiKodesh-Source.zip`, and includes the upstream AGPL license and notices. The full data library still needs real Windows-app validation, including database discovery, first-run downloads, full-text indexing, catalog search, annotations, and file opening. Audit every bundled database, corpus, font, package, submodule, and data-source license separately.
 
 ### Kiwix offline library
 
