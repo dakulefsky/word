@@ -59,7 +59,7 @@ Ktav already has a regex mode in its Find & Replace UI. Klei Kodesh also has a W
 
 ### Hspell
 
-Ktav's current license inventory says Hspell and its word lists were excluded because of AGPLv3. The Klei Kodesh repository contains old extracted Hspell-related Java class files inside the Nakdan source archive, but that alone does **not** establish that the current Nakdan client depends on them or that they are suitable for direct reuse. The separate Hspell engine and dictionary license, source provenance, build requirements, and exact data licensing still need a dedicated audit before adding anything.
+Ktav's current license inventory says Hspell and its word lists were excluded because of AGPLv3. The Klei Kodesh repository contains old extracted Hspell-related Java class files inside the Nakdan source archive, but that alone does **not** establish that the current Nakdan client depends on them or that they are suitable for direct reuse. Hspell 1.4 is AGPLv3 for both engine and generated word lists. The owner authorized it; Ktav now builds the generated Hunspell dictionary from a pinned upstream source revision in Linux CI, loads it as an optional modern-Hebrew layer after first paint, and publishes the corresponding source archive with releases. It supplements rather than replaces Ktav's Torah dictionary. Windows CI still needs to verify the generated assets and full spell-check regression suite.
 
 ## Licensing decision and handling
 
@@ -113,6 +113,6 @@ The native PDF export path is now implemented. The selection-to-library workflow
 - DOCX paragraph export/import now maps before/after spacing, line spacing, and hanging indents. Character spacing and width scaling are mapped to OpenXML run properties.
 - These first commands are native Ktav implementations informed by the upstream feature descriptions; no Klei Kodesh source code has yet been copied or adapted. The more specialized upstream first-word/hanging algorithm and Word-specific two-column balancing are not yet ported.
 - Ktav's existing regex workflow remains in place; a feature-by-feature comparison with Klei Kodesh's richer regex engine is still required.
-- No Kitvei Hakodesh database, Kiwix runtime, curated browser, or Dicta network client has been added to Ktav yet.
+- Hspell 1.4 integration is in CI validation; no Kitvei Hakodesh database, Kiwix runtime, curated browser, or Dicta network client has been added to Ktav yet.
 - Klei Kodesh attribution is now visible in Ktav's About dialog.
 - Windows CI is running for the new commits; do not treat the feature as release-ready until the latest run passes and the formatting is tested in the installed Windows app.
