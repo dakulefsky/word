@@ -959,6 +959,18 @@ function parseRunXmlToHtml(runXml: string): string {
     /<w:bCs(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr);
   if (hasItalic) out = `<em>${out}</em>`;
   if (hasBold) out = `<strong>${out}</strong>`;
+  const spacingValue = /<w:spacing\s+w:val="(-?\d+)"/.exec(rPr)?.[1];
+  const widthValue = /<w:w\s+w:val="(\d+)"/.exec(rPr)?.[1];
+  const runStyles: string[] = [];
+  if (spacingValue !== undefined) {
+    const cssName = /^\s+$/u.test(texts.join('')) ? 'word-spacing' : 'letter-spacing';
+    runStyles.push(`${cssName}:${Number(spacingValue) / 20}pt`);
+  }
+  if (widthValue !== undefined) {
+    const scale = Number(widthValue) / 10;
+    if (scale >= 50 && scale <= 200) runStyles.push(`font-stretch:${scale}%`);
+  }
+  if (runStyles.length) out = `<span style="${runStyles.join(';')}">${out}</span>`;
   const rFontsTag = /<w:rFonts\s+([^/>]+)/.exec(rPr)?.[1];
   if (rFontsTag) {
     const isRtl = /<w:rtl(?:\s|\/|>)/.test(rPr);
