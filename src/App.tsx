@@ -1214,12 +1214,14 @@ export default function App() {
   }, [handleLoadedFile, showToast]);
 
   const handleExport = useCallback(
-    async (formatKind: 'docx' | 'ktav' | 'html' | 'txt', forceDialog = false) => {
+    async (formatKind: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog = false) => {
       if (!activeDoc) return;
       const html = editorRef.current ? getCleanEditorHtml(editorRef.current) : activeDoc.contentHtml;
       try {
         let bytes: Uint8Array;
-        if (formatKind === 'docx') {
+        if (formatKind === 'pdf') {
+          bytes = await KtavHost.printToPdf(activeDoc.pageSize);
+        } else if (formatKind === 'docx') {
           bytes = await exportToDocxBytes({
             title: activeDoc.title,
             html,
@@ -1243,11 +1245,15 @@ export default function App() {
           defaultName: activeDoc.title,
           format: formatKind,
           data: bytes,
-          existingPath: activeDoc.filePath,
-          forceDialog,
+          existingPath: formatKind === 'pdf' ? null : activeDoc.filePath,
+          forceDialog: formatKind === 'pdf' || forceDialog,
         });
 
         if (!result.canceled) {
+          if (formatKind === 'pdf') {
+            showToast(`Exported PDF ${result.fileName || activeDoc.title + '.pdf'}`);
+            return;
+          }
           setDocuments((prev) =>
             prev.map((d) =>
               d.id === activeDoc.id
