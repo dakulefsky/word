@@ -941,6 +941,79 @@ function extractXmlParaMeta(pm: string): XmlParaMeta {
   };
 }
 
+function textRangeAtOffsets(root: HTMLElement, start: number, end: number): Range | null {
+  if (end <= start) return null;
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let offset = 0;
+  let startNode: Text | null = null;
+  let endNode: Text | null = null;
+  let startOffset = 0;
+  let endOffset = 0;
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    const length = node.data.length;
+    if (!startNode && start >= offset && start <= offset + length) {
+      startNode = node;
+      startOffset = Math.max(0, start - offset);
+    }
+    if (end > offset && end <= offset + length) {
+      endNode = node;
+      endOffset = end - offset;
+      break;
+    }
+    offset += length;
+    node = walker.nextNode() as Text | null;
+  }
+  if (!startNode || !endNode) return null;
+  const range = doc.createRange();
+  range.setStart(startNode, startOffset);
+  range.setEnd(endNode, endOffset);
+  return range;
+}
+
+function applyOpenXmlCharacterFormatting(block: HTMLElement, paragraphXml: string): void {
+  const runs = paragraphXml.match(/<w:r(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:r>/g) || [];
+  const formatted: Array<{ start: number; end: number; style: string }> = [];
+  let offset = 0;
+  let allRunText = '';
+  for (const run of runs) {
+    const runText = Array.from(run.matchAll(/<w:t[^>]*>([\\s\\S]*?)<\\/w:t>/g))
+      .map((match) => unescXml(match[1]))
+      .join('');
+    if (!runText) continue;
+    const rPr = /<w:rPr>([\\s\\S]*?)<\\/w:rPr>/.exec(run)?.[1] || '';
+    const spacing = /<w:spacing\\s+w:val="(-?\\d+)"/.exec(rPr)?.[1];
+    const width = /<w:w\\s+w:val="(\\d+)"/.exec(rPr)?.[1];
+    const styles: string[] = [];
+    if (spacing !== undefined) {
+      const property = /^\\s+$/u.test(runText) ? 'word-spacing' : 'letter-spacing';
+      styles.push(`${property}:${Number(spacing) / 20}pt`);
+    }
+    if (width !== undefined) {
+      const scale = Number(width) / 10;
+      if (scale >= 50 && scale <= 200) styles.push(`font-stretch:${scale}%`);
+    }
+    if (styles.length) formatted.push({ start: offset, end: offset + runText.length, style: styles.join(';') });
+    allRunText += runText;
+    offset += runText.length;
+  }
+  if (!formatted.length || allRunText !== (block.textContent || '')) return;
+  formatted.sort((a, b) => b.start - a.start);
+  for (const item of formatted) {
+    const range = textRangeAtOffsets(block, item.start, item.end);
+    if (!range) continue;
+    const span = block.ownerDocument.createElement('span');
+    span.setAttribute('style', item.style);
+    try {
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+    } catch {
+      // Leave malformed or structurally complex ranges untouched.
+    }
+  }
+}
+
 function parseRunXmlToHtml(runXml: string): string {
   const footnoteRef = /<w:footnoteReference\b[^>]*w:id="(\d+)"/.exec(runXml);
   if (footnoteRef) {
@@ -1004,6 +1077,7 @@ export async function importDocxBytes(
   let docDirection: DocDirection = 'rtl';
   let columns: 1 | 2 = 1;
   const nonEmptyMeta: XmlParaMeta[] = [];
+  const nonEmptyParagraphs: string[] = [];
   let rawDocXml = '';
   let rawFootnotesXml = '';
   let rawHeaderXml = '';
@@ -1026,6 +1100,7 @@ export async function importDocxBytes(
         const hasContent = /<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>/.test(pm) || /<w:drawing/.test(pm);
         if (hasContent) {
           nonEmptyMeta.push(extractXmlParaMeta(pm));
+          nonEmptyParagraphs.push(pm);
         }
       }
     }
@@ -1130,7 +1205,10 @@ export async function importDocxBytes(
     blocks.forEach((b) => {
       const text = b.textContent || '';
       const hasMedia = Boolean(b.querySelector('img'));
-      const meta = (text.length > 0 || hasMedia) ? nonEmptyMeta[metaIdx++] : undefined;
+      const hasContent = text.length > 0 || hasMedia;
+      const currentMetaIndex = metaIdx;
+      const meta = hasContent ? nonEmptyMeta[metaIdx++] : undefined;
+      const paragraphXml = hasContent ? nonEmptyParagraphs[currentMetaIndex] : undefined;
       const inferred = meta?.dir || detectTextDirection(text, docDirection);
       b.setAttribute('dir', inferred);
       if (meta?.align && !b.style.textAlign) {
@@ -1139,6 +1217,18 @@ export async function importDocxBytes(
       if (meta?.fontCss && !b.style.fontFamily) {
         b.style.fontFamily = meta.fontCss;
       }
+      if (meta?.spaceBeforePt !== null && meta?.spaceBeforePt !== undefined) b.style.marginBlockStart = `${meta.spaceBeforePt}pt`;
+      if (meta?.spaceAfterPt !== null && meta?.spaceAfterPt !== undefined) b.style.marginBlockEnd = `${meta.spaceAfterPt}pt`;
+      if (meta?.lineHeight !== null && meta?.lineHeight !== undefined && meta.lineHeight > 0 && meta.lineHeight <= 5) {
+        b.style.lineHeight = String(meta.lineHeight);
+      }
+      if (meta?.hangingIndentPt && meta.hangingIndentPt > 0) {
+        b.style.marginInlineStart = `${meta.startIndentPt ?? meta.hangingIndentPt}pt`;
+        b.style.textIndent = `-${meta.hangingIndentPt}pt`;
+      } else if (meta?.startIndentPt && meta.startIndentPt > 0) {
+        b.style.marginInlineStart = `${meta.startIndentPt}pt`;
+      }
+      if (paragraphXml) applyOpenXmlCharacterFormatting(b, paragraphXml);
       if (meta?.spaceBeforePt !== null && meta?.spaceBeforePt !== undefined) {
         b.style.marginBlockStart = `${meta.spaceBeforePt}pt`;
       }
