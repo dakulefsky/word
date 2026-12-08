@@ -919,11 +919,11 @@ function extractXmlParaMeta(pm: string): XmlParaMeta {
     }
   }
 
-  const spacingTag = /<w:spacing\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
+  const spacingTag = /<w:spacing\s+([^>]+)>/.exec(pPr)?.[1] || '';
   const beforeRaw = /w:before="(\d+)"/.exec(spacingTag)?.[1];
   const afterRaw = /w:after="(\d+)"/.exec(spacingTag)?.[1];
   const lineRaw = /w:line="(\d+)"/.exec(spacingTag)?.[1];
-  const indTag = /<w:ind\s+([^/>]+)\\/?\s*>/.exec(pPr)?.[1] || '';
+  const indTag = /<w:ind\s+([^>]+)>/.exec(pPr)?.[1] || '';
   const startRaw = /w:start="(\d+)"/.exec(indTag)?.[1];
   const hangingRaw = /w:hanging="(\d+)"/.exec(indTag)?.[1];
 
