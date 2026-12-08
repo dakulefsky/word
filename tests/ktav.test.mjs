@@ -818,10 +818,10 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(docx, /fontStretch/);
   assert.match(docx, /w:cols w:num=\"2\"/);
   assert.match(docx, /sectionColumns/);
-  assert.match(docx, /columns: 1 \\| 2/);
+  assert.match(docx, /columns\?: 1/);
   assert.match(docx, /data-ktav-columns/);
   assert.match(docx, /column-count: \${columns}/);
-  assert.match(appSrc, /columns: imported\\.columns/);
+  assert.ok(appSrc.includes('columns: imported.columns'));
   assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
 });
 
