@@ -71,10 +71,27 @@ async function fetchLatestRelease(app) {
     },
     signal: AbortSignal.timeout(15000),
   });
+  if (response.status === 404) {
+    // A public repository with no stable release yet returns 404 from
+    // /releases/latest. This is a normal "no update published" state, not
+    // an authentication or connectivity failure.
+    return {
+      supported: true,
+      available: false,
+      currentVersion: app.getVersion(),
+      latestVersion: null,
+      releaseStatus: 'not-published',
+      releaseUrl: `https://github.com/${OWNER}/${REPOSITORY}/releases`,
+      reason: 'No update is available yet. Ktav does not have a published stable release on its update channel. The updater will work as soon as the first stable release is published.',
+    };
+  }
   if (!response.ok) {
-    throw new Error(response.status === 404
-      ? 'GitHub has no publicly available latest Ktav release yet. Publish a stable GitHub Release with the Windows installer and SHA256SUMS file before checking for in-app updates again.'
-      : `GitHub update check failed (HTTP ${response.status}).`);
+    const detail = response.status === 401
+      ? 'GitHub rejected the request. No sign-in should be required for Ktav updates; try again later.'
+      : response.status === 403
+        ? 'GitHub temporarily blocked the update check (often due to API rate limits). Try again later.'
+        : `GitHub update check failed (HTTP ${response.status}).`;
+    throw new Error(detail);
   }
 
   const release = await response.json();
@@ -137,6 +154,7 @@ async function downloadUpdate({ app, sender }) {
   try {
     const release = await fetchLatestRelease(app);
     if (!release.supported) throw new Error(release.reason);
+    if (release.releaseStatus === 'not-published') throw new Error(release.reason);
     if (!release.available) throw new Error('Ktav is already up to date.');
     if (!release.installerUrl || !release.checksumsUrl) throw new Error('The release is missing required update files.');
 
