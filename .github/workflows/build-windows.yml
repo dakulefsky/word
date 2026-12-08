@@ -100,11 +100,9 @@ jobs:
       - name: Preserve corresponding Klei Kodesh source
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path build/klei-source-staging | Out-Null
-          robocopy klei-kodesh-src build/klei-source-staging /E /XD .git node_modules bin obj dist packages .vs /XF *.user *.suo
-          if ($LASTEXITCODE -ge 8) { throw "Could not stage Klei Kodesh corresponding source (robocopy exit $LASTEXITCODE)." }
-          Compress-Archive -Path build/klei-source-staging/* -DestinationPath build/KleiKodesh-Source.zip -Force
-          Remove-Item build/klei-source-staging -Recurse -Force
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          tar -a -c -f build/KleiKodesh-Source.zip --exclude=.git --exclude=node_modules --exclude=bin --exclude=obj --exclude=dist --exclude=packages --exclude=.vs -C klei-kodesh-src .
+          if (-not (Test-Path build/KleiKodesh-Source.zip)) { throw "Klei Kodesh source archive was not created." }
           if ((Get-Item build/KleiKodesh-Source.zip).Length -lt 100000) { throw "Klei Kodesh source archive is unexpectedly small." }
 
       - name: Build Kitvei Hakodesh frontend
