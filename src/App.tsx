@@ -1220,7 +1220,15 @@ export default function App() {
       try {
         let bytes: Uint8Array;
         if (formatKind === 'pdf') {
-          bytes = await KtavHost.printToPdf(activeDoc.pageSize);
+          const marginMm = activeDoc.margins === 'narrow' ? 13 : activeDoc.margins === 'wide' ? 32 : 20;
+          const printStyle = document.createElement('style');
+          printStyle.textContent = `@page { size: ${activeDoc.pageSize}; margin: ${marginMm}mm; }`;
+          document.head.appendChild(printStyle);
+          try {
+            bytes = await KtavHost.printToPdf(activeDoc.pageSize);
+          } finally {
+            printStyle.remove();
+          }
         } else if (formatKind === 'docx') {
           bytes = await exportToDocxBytes({
             title: activeDoc.title,
