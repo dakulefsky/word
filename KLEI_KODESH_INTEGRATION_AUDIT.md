@@ -1,0 +1,82 @@
+# Klei Kodesh integration audit and implementation plan
+
+**Status: source audit started; no Klei Kodesh code has yet been copied into Ktav.**
+
+This document supersedes the earlier assumption that Ktav must remain entirely separate from Klei Kodesh. The Ktav owner explicitly authorized AGPL-licensed incorporation on 2026-12-08. The goal is a native Ktav experience, not a Word add-in hosted in a different window.
+
+## Verified architecture findings
+
+### Ktav
+
+- Ktav is a React + TypeScript editor hosted in Electron. Its active document is stored as HTML in `KtavDocument.contentHtml`; the editing surface is a `contentEditable` DOM element.
+- Formatting commands currently operate on the live DOM / browser selection, and document changes are committed through Ktav's existing editor-change and undo handling.
+- The app bundles an offline Hebrew Torah dictionary and an Aramaic lexical layer. English uses nspell with a bundled dictionary.
+- Regex find/replace already exists in Ktav's own UI; it should be evaluated and tested rather than replaced wholesale.
+- The current Ktav app does not contain the Klei Kodesh WPF/.NET runtime or its document engine.
+
+### Klei Kodesh Torah Document Design
+
+The upstream `KleiKodeshVsto/DocDesign/DocDesignTaskPane` is a .NET Framework 4.8 WPF library. Its project references Microsoft Word Interop and Office Tools. The task-pane view models are MVVM, but their operations call a static `Vsto` gateway exposing Word's `Application`, `Selection`, `Document`, and styles.
+
+The upstream feature set includes:
+
+- First-word character styling.
+- Single- and double-column first-word hanging formatting.
+- Centering the last line of a paragraph.
+- Two-column balancing by iteratively changing paragraph spacing and inspecting Word's page/column geometry.
+- Fine adjustment/reset of paragraph-before/after, line spacing, word spacing, character scale, and character stretch.
+- Selection-change synchronization, undo grouping, and screen-update suppression.
+
+**Important porting boundary:** the WPF task pane is not a drop-in component for Ktav. The project targets .NET Framework 4.8 and uses Word COM throughout. Ktav's editor is a browser DOM inside Electron. Reusing the existing view unchanged would either fail to load or expose controls whose operations cannot act on the Ktav document. Each command needs a Ktav document adapter and browser-native implementation, with explicit regression tests.
+
+### Kitvei Hakodesh
+
+The current C# backend is substantially more than a Word add-in. `KitveiHakodesh.Core` targets `net10.0-windows10.0.19041.0`, references a separate FTS library and document-conversion library, and includes databases such as `Dictionary.db` and `HebrewBooksCatalog.db`. It also contains seforim database access, catalog/search, annotations, downloads, and local-file indexing.
+
+The project separates an OS-neutral `KitveiHakodesh.Core.Portable` subset targeting plain `net10.0`, but the full Core has Windows-specific registry, NTFS, and service dependencies. Its documented architecture uses a native-AOT Windows service and named-pipe client. It is therefore not yet a simple library that can be added to Ktav's Electron bundle. The portable subset and a narrow service boundary are the first integration candidates to evaluate.
+
+Do not copy the whole Kitvei Hakodesh tree or its databases into Ktav blindly. Audit every database, corpus, font, package, submodule, and data-source license separately before bundling it.
+
+### Nakdan
+
+The C# `DictaApiClient` sends text to Dicta's HTTPS Nakdan endpoints and extracts vocalized output/options. This is a network service, not an offline engine. The UI can be native in Ktav, but vocalization must be clearly marked as requiring internet access and must not block normal offline editing. Add request limits, cancellation, clear failure handling, and a privacy notice before shipping it.
+
+### Regex find/replace
+
+Ktav already has a regex mode in its Find & Replace UI. Klei Kodesh also has a Word-specific WPF task pane. The right direction is to test Ktav's existing implementation against the upstream workflow and add missing functionality (selection scope, replace-all safety, zero-width matches, capture groups, invalid-pattern handling) rather than port Word COM UI.
+
+### Hspell
+
+Ktav's current license inventory says Hspell and its word lists were excluded because of AGPLv3. The Klei Kodesh repository contains old extracted Hspell-related Java class files inside the Nakdan source archive, but that alone does **not** establish that the current Nakdan client depends on them or that they are suitable for direct reuse. The separate Hspell engine and dictionary license, source provenance, build requirements, and exact data licensing still need a dedicated audit before adding anything.
+
+## Licensing decision and handling
+
+The owner explicitly authorized AGPL incorporation into this personal Ktav project. That authorization resolves the project's prior internal decision to avoid AGPL code; it does not replace the license terms.
+
+Before any upstream code is copied or adapted:
+
+1. Preserve the upstream copyright, AGPLv3 license, and Klei Kodesh Section 7(b) additional attribution term.
+2. When a copied/adapted Klei Kodesh component is present, show the exact end-user attribution in a reasonably visible place (the About dialog is the intended location): **"Based on Klei Kodesh — https://kleikodesh.github.io/"**
+3. Keep the complete license and additional terms with the covered source and distributed copies.
+4. If a covered version is conveyed to others, satisfy AGPL source-code and notice requirements for the covered work. A public repository containing adapted code should retain the corresponding source and license notices. Private modification/use without conveying copies is treated differently by AGPL §2; do not assume that a future installer, fork, hosted service, or third-party distribution is still private use.
+5. Audit transitive dependencies and bundled data individually. The Klei Kodesh repository is a collection of components and submodules, not one uniformly licensed payload.
+
+This is an engineering compliance checklist, not legal advice.
+
+## Implementation sequence
+
+1. **Torah formatting foundation:** implement the Klei Kodesh paragraph/spacing operations against Ktav's actual DOM selection and document model. Preserve selection, make each bulk action one Ktav undo operation, and ensure edits flow through the existing dirty/autosave path.
+2. **Paragraph tools:** first-word style, hanging indent, center-last-line. Validate RTL/LTR, niqqud, mixed Latin/Hebrew runs, tables, footnotes, and multi-paragraph selections.
+3. **Spacing tools:** paragraph before/after, line spacing, word spacing, character spacing/scale. Persist semantics through Ktav HTML and DOCX round-trip; do not silently drop unsupported formatting.
+4. **Two-column balancing:** first add explicit section/column representation and reliable layout measurement. Only then port the iterative balancing logic. Ktav's current continuous editor must not pretend to know Word's paginated page geometry.
+5. **Nakdan:** add an optional online vocalization command with cancellation, progress, and transparent network-failure handling. Keep offline editing and spell-check unaffected.
+6. **Kitvei Hakodesh:** evaluate the portable C# subset or a small Windows service bridge. Keep seforim indexing/search off the editor startup critical path and make database downloads opt-in.
+7. **Hspell:** finish the source/data license and technical audit, then decide whether to replace or supplement the existing Hebrew checker. Do not bundle the historical extracted Java classes as a shortcut.
+8. **Release checks:** run the full Windows workflow and add document fixtures for Torah typography, columns, DOCX import/export, undo/redo, autosave, and offline startup.
+
+## Current implementation status
+
+- No Klei Kodesh source has been copied into Ktav yet.
+- No Klei Kodesh formatting operation is yet available in the Ktav UI.
+- The existing Ktav regex workflow and existing spell-check engines remain unchanged.
+- No Kitvei Hakodesh database or Dicta network client has been added to Ktav.
