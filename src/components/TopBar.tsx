@@ -107,6 +107,7 @@ export interface TopBarProps {
       | 'macros'
       | 'clips'
       | 'book'
+      | 'kitvei'
       | 'about'
       | 'otzaria'
       | 'updates'
@@ -372,6 +373,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { divider: true, label: '' },
       { label: 'Protect Document (Read-Only)', checked: doc.protected, onClick: props.onToggleProtected },
       { label: 'Book Compiler (Merge Docs)…', onClick: () => props.onOpenDialog('book') },
+      { label: 'Kitvei Hakodesh — Sefer Library…', onClick: () => props.onOpenDialog('kitvei') },
       { divider: true, label: '' },
       { label: 'Document Archive', onClick: () => props.onToggleDrawer('archive') },
       { label: 'Backups & Recovery History', onClick: () => props.onToggleDrawer('backups') },
