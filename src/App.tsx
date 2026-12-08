@@ -1129,6 +1129,7 @@ export default function App() {
             contentHtml: safeHtml,
             headerHtml: sanitizeImportedHtml(imported.headerHtml),
             direction: imported.direction,
+            columns: imported.columns,
             footnotesCount: importedFootnoteIds.length ? Math.max(...importedFootnoteIds) : 0,
             dirty: false,
           });
@@ -1222,6 +1223,7 @@ export default function App() {
             direction: activeDoc.direction,
             pageSize: activeDoc.pageSize,
             margins: activeDoc.margins,
+            columns: activeDoc.columns ?? 1,
             pageBorder: activeDoc.pageBorder,
             defaultFont: settings.defaultFont,
           });
@@ -1872,6 +1874,13 @@ export default function App() {
           );
           showToast(`Document direction set to ${dir.toUpperCase()}`);
         }}
+        onSetColumns={(columns) => {
+          setDocuments((prev) =>
+            prev.map((d) => (d.id === activeDoc.id ? { ...d, columns, dirty: true, updatedAt: Date.now() } : d))
+          );
+          scheduleAutosave();
+          showToast(columns === 2 ? 'Two-column layout enabled.' : 'One-column layout enabled.');
+        }}
         onSetLineHeight={handleSetLineHeight}
         onIndent={handleIndent}
         onClearFormat={() => handleExec('removeFormat')}
@@ -2423,6 +2432,9 @@ export default function App() {
                 fontFamily: settings.defaultFont,
                 fontSize: `${settings.defaultFontSizePt}pt`,
                 lineHeight: settings.defaultLineHeight,
+                columnCount: activeDoc.columns === 2 ? 2 : 1,
+                columnGap: '28px',
+                columnFill: 'balance',
                 transform: settings.zoom === 100 ? undefined : `scale(${settings.zoom / 100})`,
                 transformOrigin: 'top left',
               }}
