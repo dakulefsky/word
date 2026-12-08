@@ -973,21 +973,21 @@ function textRangeAtOffsets(root: HTMLElement, start: number, end: number): Rang
 }
 
 function applyOpenXmlCharacterFormatting(block: HTMLElement, paragraphXml: string): void {
-  const runs = paragraphXml.match(/<w:r(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:r>/g) || [];
+  const runs = paragraphXml.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
   const formatted: Array<{ start: number; end: number; style: string }> = [];
   let offset = 0;
   let allRunText = '';
   for (const run of runs) {
-    const runText = Array.from(run.matchAll(/<w:t[^>]*>([\\s\\S]*?)<\\/w:t>/g))
+    const runText = Array.from(run.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g))
       .map((match) => unescXml(match[1]))
       .join('');
     if (!runText) continue;
-    const rPr = /<w:rPr>([\\s\\S]*?)<\\/w:rPr>/.exec(run)?.[1] || '';
-    const spacing = /<w:spacing\\s+w:val="(-?\\d+)"/.exec(rPr)?.[1];
-    const width = /<w:w\\s+w:val="(\\d+)"/.exec(rPr)?.[1];
+    const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(run)?.[1] || '';
+    const spacing = /<w:spacing\s+w:val="(-?\d+)"/.exec(rPr)?.[1];
+    const width = /<w:w\s+w:val="(\d+)"/.exec(rPr)?.[1];
     const styles: string[] = [];
     if (spacing !== undefined) {
-      const property = /^\\s+$/u.test(runText) ? 'word-spacing' : 'letter-spacing';
+      const property = /^\s+$/u.test(runText) ? 'word-spacing' : 'letter-spacing';
       styles.push(`${property}:${Number(spacing) / 20}pt`);
     }
     if (width !== undefined) {
@@ -1026,7 +1026,7 @@ function parseRunXmlToHtml(runXml: string): string {
   );
   if (texts.length === 0) return '';
   let out = escHtmlText(texts.join(''));
-  const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(runXml)?.[1] || '';
+    const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(run)?.[1] || '';
   if (/<w:u\s+w:val="(?!none)[^"]+"/.test(rPr)) out = `<u>${out}</u>`;
   const hasItalic =
     /<w:i(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr) ||
