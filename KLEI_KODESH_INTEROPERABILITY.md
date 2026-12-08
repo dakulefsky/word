@@ -45,4 +45,5 @@ If a covered version is conveyed, comply with AGPL source and notice requirement
 
 - Ktav's Otzaria bridge is implemented and packaged.
 - Ktav exports editable footnotes as native WordprocessingML footnotes; representative Word/Klei Kodesh round-trip testing remains outstanding.
-- Native Klei Kodesh formatting tools, Nakdan, and Kitvei Hakodesh are not yet implemented in Ktav.
+- Initial native Torah paragraph-formatting commands are now present in the Format menu: bold first word, hanging indent, and center last line. These are early Ktav-native equivalents, not a port of the full upstream Word/VSTO implementation.
+- The specialized upstream two-column balancing, Nakdan, and Kitvei Hakodesh are not yet implemented in Ktav.
