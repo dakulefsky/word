@@ -764,7 +764,7 @@ test('DOCX import reads a separate OpenXML page header', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   assert.match(docxSrc, /word\/header1\.xml/);
   assert.match(docxSrc, /const headerHtml = headerParagraphs\.map/);
-  assert.match(docxSrc, /return \{ html, headerHtml, direction: docDirection, warnings \}/);
+  assert.match(docxSrc, /return \{ html, headerHtml, direction: docDirection, columns, warnings \}/);
   assert.match(appSrc, /headerHtml: sanitizeImportedHtml\(imported\.headerHtml\)/);
 });
 
