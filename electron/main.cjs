@@ -477,6 +477,7 @@ if (!gotLock) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       const url = details.url || '';
       const isKitveiHost = /^http:\/\/127\.0\.0\.1:\d+\//.test(url) && !url.startsWith('http://127.0.0.1:3000/');
+      const isKitveiFile = isKitveiHost && url.includes('/khs-file/');
       const isKtavApp = url.startsWith('file://') ||
         url.startsWith('http://localhost:3000/') ||
         url.startsWith('http://127.0.0.1:3000/');
@@ -484,9 +485,11 @@ if (!gotLock) {
         callback({ responseHeaders: details.responseHeaders });
         return;
       }
-      const policy = isKitveiHost
-        ? "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none';"
-        : "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; object-src 'none';";
+      const policy = isKitveiFile
+        ? "default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'none'; object-src 'none'; frame-ancestors 'self';"
+        : isKitveiHost
+          ? "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none';"
+          : "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; object-src 'none';";
       callback({
         responseHeaders: {
           ...details.responseHeaders,
