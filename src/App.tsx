@@ -39,6 +39,7 @@ import {
   SPELL_MODE_LABELS,
 } from './services/spellService';
 import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
+import { toggleCenterLastLine, toggleFirstWordBold, toggleHangingIndent } from './services/torahFormatting';
 import {
   countDocumentStats,
   createNewDocument,
@@ -728,6 +729,24 @@ export default function App() {
         return;
       }
       editorRef.current?.focus();
+      const editor = editorRef.current;
+      if (editor && cmd.startsWith('ktav:torah:')) {
+        const operations: Record<string, () => number> = {
+          'ktav:torah:first-word-bold': () => toggleFirstWordBold(editor),
+          'ktav:torah:hanging-indent': () => toggleHangingIndent(editor),
+          'ktav:torah:center-last-line': () => toggleCenterLastLine(editor),
+        };
+        const count = operations[cmd]?.() ?? 0;
+        if (count === 0) {
+          showToast('Select one or more paragraphs inside the document first.');
+          return;
+        }
+        if (isRecordingMacro) recordedActionsRef.current.push({ type: 'exec', command: cmd, value });
+        commitEditorChange(true);
+        refreshFormatState();
+        showToast(`Torah formatting applied to ${count} paragraph${count === 1 ? '' : 's'}.`);
+        return;
+      }
       document.execCommand(cmd, false, value);
       if (isRecordingMacro) {
         recordedActionsRef.current.push({ type: 'exec', command: cmd, value });
