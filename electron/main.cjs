@@ -476,7 +476,7 @@ if (!gotLock) {
     // inheriting Ktav's restrictive application policy.
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       const url = details.url || '';
-      const isKitveiHost = /^http:\/\/127\.0\.0\.1:\d+\//.test(url);
+      const isKitveiHost = /^http:\/\/127\.0\.0\.1:\d+\//.test(url) && !url.startsWith('http://127.0.0.1:3000/');
       const isKtavApp = url.startsWith('file://') ||
         url.startsWith('http://localhost:3000/') ||
         url.startsWith('http://127.0.0.1:3000/');
