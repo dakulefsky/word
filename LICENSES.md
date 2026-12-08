@@ -1,6 +1,6 @@
 # Third-Party Licenses & Distribution Audit — Ktav (כתב)
 
-Ktav is designed for **100% offline**, permissive or closed-source distribution with **zero GNU AGPL / GPL dependencies** in the distributed application bundle.
+Ktav is an offline-first Windows word processor. Its distribution now includes selected **GNU AGPLv3 components**—Klei Kodesh's Kitvei Hakodesh library and Hspell 1.4—alongside Ktav's own code. Their license texts and corresponding source archives are included in the installer and published with releases. Any redistribution must preserve those notices and comply with the applicable licenses.
 
 ---
 
@@ -20,10 +20,11 @@ The owner explicitly authorized incorporating Klei Kodesh components into this p
 - Copyright: KleiKodesh, 2025
 - License: GNU AGPL version 3, with an additional Section 7(b) attribution term.
 - Required visible attribution: **"Based on Klei Kodesh — https://kleikodesh.github.io/"**. This is present in Ktav's About dialog.
-- No Klei Kodesh source code has yet been copied into the Ktav application bundle. The first Torah-formatting features are native Ktav implementations of equivalent functionality.
-- If Ktav incorporates or adapts covered upstream code, preserve all copyright/license notices and satisfy AGPL source-code and legal-notice obligations whenever a covered version is conveyed. A future installer or third-party distribution must be reviewed under those terms; this is not a promise that Ktav can remain closed-source after incorporating covered code.
+- Ktav packages the upstream Kitvei Hakodesh Vue frontend and native .NET service as separate resources; the Ktav-native paragraph/spacing/column commands are implemented against Ktav's own editor model rather than embedding the Word/VSTO task pane.
+- The complete pinned Klei Kodesh source tree, including checked-out submodules, is archived as `KleiKodesh-Source.zip` and included in the installer under `resources/licenses` and alongside Windows release assets.
+- Preserve all copyright/license notices and satisfy AGPL source-code and legal-notice obligations whenever a covered version is conveyed. The installer includes the license and corresponding source archive; release downloads publish them separately as well.
 
-The license is retained now so future integrations do not accidentally omit the upstream terms.
+The exact required attribution is visible in Ktav's About dialog.
 
 ---
 
@@ -31,7 +32,7 @@ The license is retained now so future integrations do not accidentally omit the 
 
 | Resource | License | Decision | Rationale |
 | --- | --- | --- | --- |
-| **Hspell 1.4** (`hspell`, generated Hunspell `he.aff` / `he.dic`) | **GNU AGPLv3** | **Authorized; built into CI package** | The owner explicitly authorized AGPL incorporation. Both the engine and generated dictionary/affix files are AGPL-covered. Ktav will add Hspell as a separate optional niqqud-less modern-Hebrew layer; it will not replace Ktav's Torah dictionary or Aramaic lexicon. Upstream source is pinned to [deepin-community/hspell@7da8a5867fb1c7e9f06a76986981d110eb5dcf70](https://github.com/deepin-community/hspell/tree/7da8a5867fb1c7e9f06a76986981d110eb5dcf70); build output is produced by the upstream `make hunspell` target. The corresponding source archive is published alongside Windows release assets. Preserve `licenses/Hspell-LICENSE.txt` and `licenses/Hspell-COPYING.txt`. |
+| **Hspell 1.4** (`hspell`, generated Hunspell `he.aff` / `he.dic`) | **GNU AGPLv3** | **Authorized; bundled in installer** | The owner explicitly authorized AGPL incorporation. Both the engine and generated dictionary/affix files are AGPL-covered. Ktav bundles Hspell as a separate optional niqqud-less modern-Hebrew layer; it does not replace Ktav's Torah dictionary or Aramaic lexicon. The generated dictionary and matching source archive are included in the installer and release assets. Upstream source is pinned to [deepin-community/hspell@7da8a5867fb1c7e9f06a76986981d110eb5dcf70](https://github.com/deepin-community/hspell/tree/7da8a5867fb1c7e9f06a76986981d110eb5dcf70); build output is produced by the upstream `make hunspell` target. The corresponding source archive is published alongside Windows release assets. Preserve `licenses/Hspell-LICENSE.txt` and `licenses/Hspell-COPYING.txt`. |
 | **Comprehensive Aramaic Lexicon (CAL)** | Academic / restricted redistribution | **Excluded** | CAL lexical databases prohibit unrestricted redistribution inside commercial or standalone desktop bundles without separate institutional licensing. |
 | **Microsoft Proprietary Fonts** (`David`, `Narkisim`, `Miriam`, `Guttman Vilna`, `Georgia`, `Times New Roman`, `Arial`) | Windows EULA (non-redistributable) | **Referenced as system fonts only** | Never bundled or redistributed in `public/fonts/`. Referenced purely by CSS family name with bundled SIL OFL 1.1 offline fallback equivalents (`David Libre`, `Miriam Libre`, `Tinos`, `Frank Ruhl Libre`, `EB Garamond`, `Heebo`). |
 
