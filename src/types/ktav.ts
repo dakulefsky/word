@@ -275,11 +275,12 @@ declare global {
       readFileByPath: (filePath: string) => Promise<OpenFileResult>;
       saveFileDialog: (opts: {
         defaultName: string;
-        format: 'docx' | 'ktav' | 'html' | 'txt';
+        format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf';
         data: Uint8Array;
         existingPath?: string | null;
       }) => Promise<SaveFileResult>;
       printDocument: () => Promise<void>;
+      printToPdf: (options: { pageSize: PageSize }) => Promise<Uint8Array>;
       newWindow: () => Promise<void>;
       getSystemTheme: () => Promise<'light' | 'dark'>;
       openOtzariaReference: (reference: string) => Promise<boolean>;
