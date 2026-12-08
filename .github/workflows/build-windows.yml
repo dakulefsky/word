@@ -34,6 +34,7 @@ jobs:
           sudo apt-get install -y build-essential perl zlib1g-dev
           cd hspell-src
           ./configure
+          export PERL5LIB="$PWD"
           make hunspell
           test -s he.aff
           test -s he.dic
