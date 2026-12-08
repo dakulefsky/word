@@ -246,7 +246,8 @@ declare global {
         supported: boolean;
         available: boolean;
         currentVersion: string;
-        latestVersion?: string;
+        latestVersion?: string | null;
+        releaseStatus?: 'not-published';
         releaseName?: string;
         releaseNotes?: string;
         releaseUrl?: string;
