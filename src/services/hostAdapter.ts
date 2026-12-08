@@ -1,6 +1,7 @@
 import type {
   BackupSnapshot,
   OpenFileResult,
+  PageSize,
   PersistedWorkspace,
   RecoveryJournal,
   SaveFileResult,
@@ -134,7 +135,7 @@ function getExtension(fileName: string): string {
   return idx >= 0 ? fileName.slice(idx + 1).toLowerCase() : '';
 }
 
-function getMimeForFormat(format: 'docx' | 'ktav' | 'html' | 'txt'): string {
+function getMimeForFormat(format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf'): string {
   switch (format) {
     case 'docx':
       return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -144,6 +145,8 @@ function getMimeForFormat(format: 'docx' | 'ktav' | 'html' | 'txt'): string {
       return 'text/html;charset=utf-8';
     case 'txt':
       return 'text/plain;charset=utf-8';
+    case 'pdf':
+      return 'application/pdf';
   }
 }
 
@@ -311,7 +314,7 @@ export const KtavHost = {
 
   async saveFile(opts: {
     defaultName: string;
-    format: 'docx' | 'ktav' | 'html' | 'txt';
+    format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf';
     data: Uint8Array;
     existingPath?: string | null;
     forceDialog?: boolean;
@@ -341,6 +344,13 @@ export const KtavHost = {
       return;
     }
     window.print();
+  },
+
+  async printToPdf(pageSize: PageSize): Promise<Uint8Array> {
+    if (!window.ktavElectron) {
+      throw new Error('PDF file export is available in the installed Ktav desktop app.');
+    }
+    return window.ktavElectron.printToPdf({ pageSize });
   },
 
   async openOtzariaReference(reference: string): Promise<boolean> {
