@@ -27,11 +27,11 @@ The license is retained now so future integrations do not accidentally omit the 
 
 ---
 
-## 3. Excluded Copyleft / Restricted Resources (License Audit)
+## 3. Copyleft / Restricted Resources (License Audit)
 
 | Resource | License | Decision | Rationale |
 | --- | --- | --- | --- |
-| **Hspell** (`hspell`, `hunspell-he`, `aspell-he`) | **GNU AGPLv3** | **Excluded** | Hspell's AGPLv3 license covers both the morphological engine source code and the generated word lists / affix tables. Excluded to preserve permissive / closed-source distribution compatibility. |
+| **Hspell 1.4** (`hspell`, generated Hunspell `he.aff` / `he.dic`) | **GNU AGPLv3** | **Authorized; integration pending** | The owner explicitly authorized AGPL incorporation. Both the engine and generated dictionary/affix files are AGPL-covered. Ktav will add Hspell as a separate optional niqqud-less modern-Hebrew layer; it will not replace Ktav's Torah dictionary or Aramaic lexicon. Upstream source: [deepin-community/hspell](https://github.com/deepin-community/hspell); build output is produced by the upstream `make hunspell` target. Preserve `licenses/Hspell-LICENSE.txt` and `licenses/Hspell-COPYING.txt`. |
 | **Comprehensive Aramaic Lexicon (CAL)** | Academic / restricted redistribution | **Excluded** | CAL lexical databases prohibit unrestricted redistribution inside commercial or standalone desktop bundles without separate institutional licensing. |
 | **Microsoft Proprietary Fonts** (`David`, `Narkisim`, `Miriam`, `Guttman Vilna`, `Georgia`, `Times New Roman`, `Arial`) | Windows EULA (non-redistributable) | **Referenced as system fonts only** | Never bundled or redistributed in `public/fonts/`. Referenced purely by CSS family name with bundled SIL OFL 1.1 offline fallback equivalents (`David Libre`, `Miriam Libre`, `Tinos`, `Frank Ruhl Libre`, `EB Garamond`, `Heebo`). |
 
