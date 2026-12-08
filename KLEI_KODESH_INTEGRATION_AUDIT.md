@@ -37,6 +37,18 @@ The project separates an OS-neutral `KitveiHakodesh.Core.Portable` subset target
 
 Do not copy the whole Kitvei Hakodesh tree or its databases into Ktav blindly. Audit every database, corpus, font, package, submodule, and data-source license separately before bundling it.
 
+### Kiwix offline library
+
+The VSTO project includes a customized `kiwix-js-main` web application hosted in a WinForms/WebView2 task pane. This is a genuine offline-reading feature, separate from the online curated browser. The Kiwix runtime, ZIM parser, upstream modifications, bundled assets, and each ZIM content file need their own license/provenance review. The intended Ktav integration is an in-app offline library screen with user-selected ZIM files stored outside the application install directory; do not bundle copyrighted ZIM encyclopedias by default.
+
+### Curated website browser
+
+The `WebSitesTaskPane` is a WPF/WebView2 tabbed browser with a customizable whitelist, drag-reordering, and multiple tabs. Ktav already runs on Chromium/Electron, so it does not need a second WebView2 host. The equivalent should use a hardened in-app browser surface or external browser handoff, with a curated editable bookmark catalogue, isolated navigation, and explicit download/permission policy. It must not weaken Ktav's existing Content Security Policy or expose Node APIs to web content.
+
+### Regex Find & Replace
+
+The upstream regex search model is largely UI-independent and has an injected `IWordService` boundary. Its search engine supports regex patterns, capture-group replacement, case sensitivity, whole-word matching, wildcard modes, result navigation, and formatted replacement options. Ktav already has regex search and replace, so the integration should compare feature-by-feature and add missing model capabilities without importing Word's WPF controls or WordService. The upstream model and its dependencies still require license review before direct code reuse.
+
 ### Nakdan
 
 The C# `DictaApiClient` sends text to Dicta's HTTPS Nakdan endpoints and extracts vocalized output/options. This is a network service, not an offline engine. The UI can be native in Ktav, but vocalization must be clearly marked as requiring internet access and must not block normal offline editing. Add request limits, cancellation, clear failure handling, and a privacy notice before shipping it.
@@ -79,6 +91,6 @@ This is an engineering compliance checklist, not legal advice.
 - The first native Torah-formatting primitives have been added to Ktav: toggle bold on each selected paragraph's first word, toggle a standard hanging paragraph indent, and toggle centered last-line alignment.
 - These commands are exposed in the Format menu and route through Ktav's existing editor-change commit path, so they mark the document dirty and schedule persistence.
 - These first commands are native Ktav implementations informed by the upstream feature descriptions; no Klei Kodesh source code has yet been copied or adapted. The more specialized upstream first-word/hanging algorithm and Word-specific two-column balancing are not yet ported.
-- The existing Ktav regex workflow and spell-check engines remain unchanged.
-- No Kitvei Hakodesh database or Dicta network client has been added to Ktav.
+- Ktav's existing regex workflow remains in place; a feature-by-feature comparison with Klei Kodesh's richer regex engine is still required.
+- No Kitvei Hakodesh database, Kiwix runtime, curated browser, or Dicta network client has been added to Ktav yet.
 - Windows CI is running for the new commits; do not treat the feature as release-ready until the latest run passes and the formatting is tested in the installed Windows app.
