@@ -37,6 +37,8 @@ jobs:
           make hunspell
           test -s he.aff
           test -s he.dic
+          cd ..
+          tar -czf hspell-source.tar.gz -C hspell-src .
 
       - name: Upload generated Hspell dictionary
         uses: actions/upload-artifact@v4
@@ -45,6 +47,7 @@ jobs:
           path: |
             hspell-src/he.aff
             hspell-src/he.dic
+            hspell-source.tar.gz
           if-no-files-found: error
 
   build-windows:
@@ -54,11 +57,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download generated Hspell dictionary
+      - name: Download generated Hspell dictionary and source
         uses: actions/download-artifact@v4
         with:
           name: hspell-hebrew-dictionary
-          path: public/vendor/he
+          path: hspell-artifact
+
+      - name: Stage Hspell runtime files and corresponding source
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path public/vendor/he, release | Out-Null
+          Copy-Item hspell-artifact/hspell-src/he.aff public/vendor/he/he.aff
+          Copy-Item hspell-artifact/hspell-src/he.dic public/vendor/he/he.dic
+          Copy-Item hspell-artifact/hspell-source.tar.gz release/Hspell-Source.tar.gz
+          if ((Get-Item public/vendor/he/he.dic).Length -lt 1000000) { throw "Hspell dictionary is unexpectedly small." }
+          if (-not (Test-Path release/Hspell-Source.tar.gz)) { throw "Hspell corresponding source archive is missing." }
 
       - name: Verify release tag matches package version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -197,7 +210,7 @@ jobs:
       - name: Generate SHA-256 checksums for release assets
         shell: pwsh
         run: |
-          $lines = Get-ChildItem release -File | Where-Object { $_.Extension -in @(".exe", ".otzplugin") } | ForEach-Object {
+          $lines = Get-ChildItem release -File | Where-Object { $_.Extension -in @(".exe", ".otzplugin") -or $_.Name -eq "Hspell-Source.tar.gz" } | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"
           }
@@ -211,6 +224,7 @@ jobs:
           path: |
             release/*.exe
             release/*.otzplugin
+            release/Hspell-Source.tar.gz
             release/SHA256SUMS
           if-no-files-found: error
 
@@ -226,4 +240,5 @@ jobs:
           files: |
             release/*.exe
             release/*.otzplugin
+            release/Hspell-Source.tar.gz
             release/SHA256SUMS
