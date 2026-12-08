@@ -811,4 +811,6 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(docx, /wordSpacingTwips/);
   assert.match(docx, /letterSpacingTwips/);
   assert.match(docx, /fontStretch/);
+  assert.match(docx, /w:cols w:num=\"2\"/);
+  assert.match(docx, /sectionColumns/);
 });
