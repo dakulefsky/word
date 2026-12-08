@@ -311,6 +311,10 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Format Painter', checked: isFormatPainter, onClick: props.onToggleFormatPainter },
       { label: 'Clear Formatting', onClick: props.onClearFormat },
       { label: 'Paragraph & Page Layout…', onClick: () => props.onOpenDialog('paragraph') },
+      { divider: true, label: '' },
+      { label: 'Torah Formatting: Bold First Word', onClick: () => props.onExec('ktav:torah:first-word-bold') },
+      { label: 'Torah Formatting: Hanging Indent', onClick: () => props.onExec('ktav:torah:hanging-indent') },
+      { label: 'Torah Formatting: Center Last Line', onClick: () => props.onExec('ktav:torah:center-last-line') },
       ...(format.inTable
         ? [
             { divider: true, label: '' },
