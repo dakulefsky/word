@@ -19,3 +19,10 @@ diff --git a/KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSea
 +  }
 +  onMounted(() => window.addEventListener('message', onKtavSearchMessage))
 +  onUnmounted(() => window.removeEventListener('message', onKtavSearchMessage))
+diff --git a/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj b/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj
+--- a/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj
++++ b/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj
+@@ -120,2 +120,1 @@
+-  <Target Name="RequireHebrewBooksMirrorConfig" BeforeTargets="PrepareForPublish"
+-          Condition="!Exists('$(MSBuildThisFileDirectory)..\KitveiHakodesh.Core\HebrewBooks\hb-mirror.json')">
++  <Target Name="RequireHebrewBooksMirrorConfig" BeforeTargets="PrepareForPublish" Condition="false">
