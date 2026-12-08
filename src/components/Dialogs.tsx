@@ -997,6 +997,9 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <p className="text-muted leading-relaxed">
           Adapted with explicit permission from <span className="text-ink">otzaria-word-plugin</span> (v1.3.6) by <span className="text-ink">Yair Daniel</span>. All Otzaria SDK hooks have been removed and replaced with native local storage, backups, crash recovery, and offline cross-document search.
         </p>
+        <p className="text-muted leading-relaxed">
+          Based on Klei Kodesh — <a className="text-accent underline" href="https://kleikodesh.github.io/" target="_blank" rel="noreferrer">https://kleikodesh.github.io/</a>
+        </p>
       </div>
       <div className="space-y-1 text-[11.5px] text-muted">
         <div className="font-medium text-ink">Bundled Offline Components (Permissive Licenses)</div>
