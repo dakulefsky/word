@@ -250,6 +250,14 @@ jobs:
           if (-not $installer) { throw "NSIS installer was not generated." }
           if (-not $portable) { throw "Portable executable was not generated." }
 
+      - name: Attach AGPL corresponding source archives
+        shell: pwsh
+        run: |
+          Copy-Item build/Hspell-Source.tar.gz release/Hspell-Source.tar.gz -Force
+          Copy-Item build/KleiKodesh-Source.zip release/KleiKodesh-Source.zip -Force
+          if (-not (Test-Path release/Hspell-Source.tar.gz)) { throw "Hspell source archive is missing from release assets." }
+          if (-not (Test-Path release/KleiKodesh-Source.zip)) { throw "Klei Kodesh source archive is missing from release assets." }
+
       - name: Package Otzaria companion plugin
         shell: pwsh
         run: |
@@ -261,7 +269,7 @@ jobs:
       - name: Generate SHA-256 checksums for release assets
         shell: pwsh
         run: |
-          $lines = Get-ChildItem release -File | Where-Object { $_.Extension -in @(".exe", ".otzplugin") -or $_.Name -eq "Hspell-Source.tar.gz" } | ForEach-Object {
+          $lines = Get-ChildItem release -File | Where-Object { $_.Extension -in @(".exe", ".otzplugin") -or $_.Name -in @("Hspell-Source.tar.gz", "KleiKodesh-Source.zip") } | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"
           }
@@ -276,6 +284,7 @@ jobs:
             release/*.exe
             release/*.otzplugin
             release/Hspell-Source.tar.gz
+            release/KleiKodesh-Source.zip
             release/SHA256SUMS
           if-no-files-found: error
 
