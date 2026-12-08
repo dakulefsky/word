@@ -859,3 +859,30 @@ test('Hspell 1.4 Hunspell dictionary loads as an optional offline Hebrew layer',
   assert.equal(spell.isKnownHebrewWord('מחשב', new Set()), true);
   assert.ok(spell.getSuggestions('מחשבב', 'he', new Set(), 5).length > 0);
 });
+
+test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  const hostSrc = fs.readFileSync(path.join(ROOT, 'electron/kitveiHost.cjs'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const dialogSrc = fs.readFileSync(path.join(ROOT, 'src/components/KitveiHakodeshDialog.tsx'), 'utf-8');
+  const topBar = fs.readFileSync(path.join(ROOT, 'src/components/TopBar.tsx'), 'utf-8');
+  const builder = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf-8');
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
+
+  assert.match(mainSrc, /ktav:openKitveiHakodesh/);
+  assert.match(mainSrc, /frame-src 'self' http:\/\/127\.0\.0\.1:\*/);
+  assert.match(hostSrc, /KHS_PIPE_NAME/);
+  assert.match(hostSrc, /KHS_OWNER_PID/);
+  assert.match(hostSrc, /getHttpPort/);
+  assert.match(hostSrc, /127\.0\.0\.1/);
+  assert.match(hostSrc, /khs-endpoint/);
+  assert.match(hostSrc, /khs-file/);
+  assert.match(hostSrc, /X-KHS-Token/);
+  assert.match(appSrc, /activeDialog === 'kitvei'/);
+  assert.match(dialogSrc, /sandbox="allow-scripts allow-same-origin/);
+  assert.match(topBar, /Kitvei Hakodesh — Sefer Library/);
+  assert.match(builder, /from: build\/kitvei-service/);
+  assert.match(builder, /from: build\/kitvei-ui/);
+  assert.match(workflow, /PublishKitveiHakodeshService/);
+  assert.match(workflow, /KleiKodesh-Source\.zip/);
+});
