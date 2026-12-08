@@ -11,6 +11,7 @@ export interface ContextMenuState {
   spellOccKey: string | null;
   spellSuggestions: string[];
   inTable: boolean;
+  selectedText: string;
 }
 
 interface ContextMenuProps {
@@ -25,6 +26,7 @@ interface ContextMenuProps {
   onSetParagraphDir: (dir: DocDirection) => void;
   onAddComment: () => void;
   onTableAction: (action: 'addRow' | 'addCol' | 'delRow') => void;
+  onSearchKitvei: (query: string) => void;
 }
 
 export const ContextMenu: React.FC<ContextMenuProps> = ({
@@ -39,6 +41,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onSetParagraphDir,
   onAddComment,
   onTableAction,
+  onSearchKitvei,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: menu.x, top: menu.y });
@@ -150,6 +153,18 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     >
       Copy
     </button>
+    {menu.selectedText.trim().length >= 2 && (
+      <button
+        type="button"
+        onClick={() => {
+          onSearchKitvei(menu.selectedText);
+          onClose();
+        }}
+        className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      >
+        Search Selection in Kitvei Hakodesh
+      </button>
+    )}
     <button
       type="button"
       onClick={() => {
