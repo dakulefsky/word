@@ -93,7 +93,7 @@ export interface TopBarProps {
   onNewWindow: () => void;
   onOpenFile: () => void;
   onSaveWorkspace: () => void;
-  onExport: (format: 'docx' | 'ktav' | 'html' | 'txt', forceDialog?: boolean) => void;
+  onExport: (format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog?: boolean) => void;
   onCreateBackup: () => void;
   onSaveToArchive: () => void;
   onPrint: () => void;
@@ -252,6 +252,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Export Native (.ktav)…', onClick: () => props.onExport('ktav', true) },
       { label: 'Export Standalone HTML…', onClick: () => props.onExport('html', true) },
       { label: 'Export Plain Text (.txt)…', onClick: () => props.onExport('txt', true) },
+      { label: 'Export PDF…', onClick: () => props.onExport('pdf', true) },
       { divider: true, label: '' },
       { label: 'Page Setup & Defaults…', onClick: () => props.onOpenDialog('paragraph') },
       { label: 'Otzaria Connection…', onClick: () => props.onOpenDialog('otzaria') },
