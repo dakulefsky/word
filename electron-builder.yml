@@ -14,6 +14,18 @@ extraResources:
     to: kitvei-service
   - from: build/kitvei-ui
     to: kitvei-ui
+  - from: LICENSES.md
+    to: LICENSES.md
+  - from: licenses/KleiKodesh-LICENSE.txt
+    to: licenses/KleiKodesh-LICENSE.txt
+  - from: licenses/Hspell-LICENSE.txt
+    to: licenses/Hspell-LICENSE.txt
+  - from: licenses/Hspell-COPYING.txt
+    to: licenses/Hspell-COPYING.txt
+  - from: build/Hspell-Source.tar.gz
+    to: licenses/Hspell-Source.tar.gz
+  - from: build/KleiKodesh-Source.zip
+    to: licenses/KleiKodesh-Source.zip
 extraMetadata:
   main: electron/main.cjs
 asar: true
