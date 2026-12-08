@@ -1,31 +1,29 @@
-# Klei Kodesh interoperability
+# Klei Kodesh integration
 
-Ktav is an independent editor. It does not embed, fork, or redistribute Klei Kodesh code. Interoperability is through the shared Word document format (DOCX) and the native Otzaria connection.
+Ktav is beginning a native integration of selected Klei Kodesh capabilities. The goal is to make the useful Torah-writing tools available inside Ktav itself, while preserving Ktav's existing editor, storage, offline startup, and DOCX workflows.
 
-## What is already in place
+This is not a plan to host Microsoft Word or the Klei Kodesh VSTO add-in inside Ktav. The upstream Word task panes use Word COM and .NET Framework 4.8; Ktav is a React/TypeScript contentEditable editor in Electron. The commands must be adapted to Ktav's document model and tested there.
 
-- Ktav imports and exports DOCX, so manuscripts can be exchanged with Microsoft Word and Klei Kodesh's Word add-in.
-- Ktav has its own Hebrew-first editing, paragraph formatting, tables, images, footnotes, find/replace, and offline Hebrew/Rabbinic Aramaic spell-checking.
-- The Ktav Bridge companion plugin connects Ktav with Otzaria: selected text can be sent into a Ktav document with source attribution, and citations can reopen the source in Otzaria.
-- The Otzaria connection uses the official plugin SDK and a loopback-only local bridge. Ktav remains usable when Otzaria is closed.
+## Existing Ktav functionality
 
-## Compatibility boundary
+- Hebrew-first editing with RTL/LTR support, tables, images, footnotes, endnotes, headers, and DOCX import/export.
+- Find and Replace already has a regex mode; the existing implementation should be tested and extended where needed.
+- Offline English, Hebrew Torah, and Rabbinic Aramaic spell-checking.
+- The Ktav Bridge companion plugin connects Ktav with Otzaria using a loopback-only local bridge.
+- Ktav remains usable when Otzaria is closed and without an internet connection.
 
-Klei Kodesh is a Word/VSTO toolkit, not a document format. Its tools operate on Word's live document model. A DOCX file can carry much of the underlying document content and formatting, but it cannot make Klei Kodesh's Word ribbon, task panes, or automation run inside Ktav.
+## Klei Kodesh components under integration
 
-The Klei Kodesh project documents these feature areas:
-
-| Klei Kodesh area | Ktav approach |
-| --- | --- |
-| Torah document design (paragraphs, spacing, hanging indents, two-column alignment) | Implement equivalent native Ktav commands; preserve ordinary paragraph formatting through DOCX |
-| Regex find and replace | Use Ktav's own find/replace engine; retain a native regex workflow |
-| Nakdan / Dicta vocalization | Keep optional service-based vocalization separate from the offline spell-checker; never imply the spell-checker performs niqqud |
-| Kitvei Hakodesh / seforim library | Use the official Otzaria SDK integration rather than reading Otzaria's database files |
-| Word ribbon and task panes | Not portable to Ktav; provide native Ktav UI for equivalent workflows |
+| Component | Upstream architecture | Ktav integration direction |
+| --- | --- | --- |
+| Torah Document Design | WPF/.NET Framework 4.8; Word COM static gateway | Native DOM-backed paragraph and spacing operations; adapt undo and selection handling |
+| Two-column alignment | Word page/column geometry and iterative paragraph-spacing changes | Implement only after Ktav has reliable section/column layout and measurement |
+| Regex Find | Word-specific WPF task pane | Test and extend Ktav's existing regex find/replace |
+| Nakdan | C# client calling Dicta HTTPS endpoints | Optional online vocalization; never represent it as offline spell-check |
+| Kitvei Hakodesh | .NET 10 Core, FTS library, Windows service, databases | Evaluate portable subset or a narrow Windows service bridge; audit data licenses |
+| Hspell | Historical Hspell-related classes occur in old Nakdan source archive | Separate source/dictionary license audit before any reuse |
 
 ## DOCX compatibility requirements
-
-The goal is reliable round-trip interchange, not merely opening a file:
 
 1. Preserve Hebrew and English text, niqqud, cantillation marks, and mixed-direction runs.
 2. Preserve paragraph direction, alignment, indentation, spacing, page setup, and section breaks where supported.
@@ -33,15 +31,18 @@ The goal is reliable round-trip interchange, not merely opening a file:
 4. Keep unsupported Word/Klei Kodesh-specific metadata intact when possible; if a feature cannot be preserved, report it rather than silently flattening or discarding it.
 5. Maintain regression fixtures created by Word and Klei Kodesh, including documents with complex Torah typography and multi-column layouts.
 
-## Licensing and implementation rule
+## Licensing
 
-Do not copy or adapt Klei Kodesh source code into Ktav without an explicit licensing decision. Implement compatible behavior independently, using public descriptions of workflows and ordinary DOCX interoperability. This keeps Ktav's distribution options separate from Klei Kodesh's AGPL obligations.
+The Ktav owner explicitly authorized AGPL-licensed incorporation on 2026-12-08. This changes the earlier project decision to exclude AGPL code, but does not waive AGPLv3 or the Klei Kodesh Section 7(b) additional attribution term.
+
+No Klei Kodesh code has yet been copied into Ktav. Once a component is copied or adapted, preserve its copyright and license notices and display the exact required attribution in a reasonably visible place:
+
+**"Based on Klei Kodesh — https://kleikodesh.github.io/"**
+
+If a covered version is conveyed, comply with AGPL source and notice requirements. Audit all transitive dependencies, databases, fonts, and corpus licenses separately. See [KLEI_KODESH_INTEGRATION_AUDIT.md](KLEI_KODESH_INTEGRATION_AUDIT.md) for the detailed findings and implementation sequence.
 
 ## Current status
 
-- The Otzaria bridge is implemented and packaged.
-- Ktav exports its editable footnotes as native WordprocessingML footnotes (`word/footnotes.xml`) with native reference markers, instead of flattening them into ordinary body text.
-- DOCX import/export exists, but native Word/Klei Kodesh footnote import and full round-trip compatibility have not yet been certified against a representative set of real documents.
-- The next engineering step is a fixture-based DOCX audit, including footnote-heavy Hebrew documents, followed by targeted fixes for any formatting loss.
-
-Do not describe compatibility as complete until imported Word footnotes can be edited in Ktav and exported back without loss, and the result has been opened and checked in Microsoft Word.
+- Ktav's Otzaria bridge is implemented and packaged.
+- Ktav exports editable footnotes as native WordprocessingML footnotes; representative Word/Klei Kodesh round-trip testing remains outstanding.
+- Native Klei Kodesh formatting tools, Nakdan, and Kitvei Hakodesh are not yet implemented in Ktav.
