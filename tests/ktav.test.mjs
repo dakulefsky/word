@@ -777,7 +777,7 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(formatting, /ktavHangingIndent/);
   assert.match(formatting, /dataset\.ktavCenterLastLine/);
   assert.match(formatting, /textAlignLast = 'center'/);
-  assert.match(formatting, /marginInlineStart = '19\.2pt'/);
+  assert.match(formatting, /const amount = double \? '38\\.4pt' : '19\\.2pt'/);
   assert.match(appSrc, /toggleFirstWordBold/);
   assert.match(appSrc, /toggleHangingIndent/);
   assert.match(appSrc, /toggleCenterLastLine/);
