@@ -72,3 +72,17 @@ test('Missing public release is explained without claiming the repository is pri
   assert.match(docs, /not currently operational/);
   assert.match(docs, /Do not embed a personal access token/);
 });
+
+
+test('Missing stable release is a normal no-update status, not an updater error', async () => {
+  const fs = await import('node:fs/promises');
+  const updaterSource = await fs.readFile(new URL('../electron/updater.cjs', import.meta.url), 'utf8');
+  const dialogSource = await fs.readFile(new URL('../src/components/UpdateDialog.tsx', import.meta.url), 'utf8');
+
+  assert.match(updaterSource, /response\.status === 404/);
+  assert.match(updaterSource, /releaseStatus: 'not-published'/);
+  assert.match(updaterSource, /if \(release\.releaseStatus === 'not-published'\) throw new Error\(release\.reason\)/);
+  assert.match(dialogSource, /result\.releaseStatus === 'not-published'/);
+  assert.match(dialogSource, /No update is available yet/);
+  assert.match(dialogSource, /latest published version of Ktav/);
+});
