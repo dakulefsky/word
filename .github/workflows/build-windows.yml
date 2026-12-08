@@ -82,6 +82,9 @@ jobs:
           path: klei-kodesh-src
           submodules: recursive
 
+      - name: Apply Ktav selection-search bridge to Kitvei Hakodesh
+        run: git -C klei-kodesh-src apply ../patches/klei-kodesh/ktav-search-message.patch
+
       - name: Setup Node for Kitvei Hakodesh frontend
         uses: actions/setup-node@v4
         with:
