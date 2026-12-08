@@ -10,6 +10,10 @@ files:
 extraResources:
   - from: build/icon.ico
     to: icon.ico
+  - from: build/kitvei-service
+    to: kitvei-service
+  - from: build/kitvei-ui
+    to: kitvei-ui
 extraMetadata:
   main: electron/main.cjs
 asar: true
