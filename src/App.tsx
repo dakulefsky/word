@@ -39,7 +39,7 @@ import {
   SPELL_MODE_LABELS,
 } from './services/spellService';
 import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
-import { adjustCharacterScale, adjustCharacterSpacing, adjustLineSpacing, adjustSpaceAfter, adjustSpaceBefore, adjustWordSpacing, resetInlineSpacing, resetLineSpacing, resetSpaceAfter, resetSpaceBefore, toggleCenterLastLine, toggleFirstWordBold, toggleHangingIndent } from './services/torahFormatting';
+import { captureEditorSelection, restoreEditorSelection, adjustCharacterScale, adjustCharacterSpacing, adjustLineSpacing, adjustSpaceAfter, adjustSpaceBefore, adjustWordSpacing, resetInlineSpacing, resetLineSpacing, resetSpaceAfter, resetSpaceBefore, toggleCenterLastLine, toggleFirstWordBold, toggleHangingIndent } from './services/torahFormatting';
 import {
   countDocumentStats,
   createNewDocument,
@@ -754,7 +754,9 @@ export default function App() {
           'ktav:torah:character-spacing-reset': () => resetInlineSpacing(editor, 'letterSpacing'),
           'ktav:torah:word-spacing-reset': () => resetInlineSpacing(editor, 'wordSpacing'),
         };
+        const selectionBookmark = captureEditorSelection(editor);
         const count = operations[cmd]?.() ?? 0;
+        restoreEditorSelection(editor, selectionBookmark);
         if (count === 0) {
           showToast('Select one or more paragraphs inside the document first.');
           return;
