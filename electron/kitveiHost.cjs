@@ -214,7 +214,7 @@ function proxyRequest(req, res, servicePort, targetPath, token) {
     headers,
   }, (upstream) => {
     const responseHeaders = {};
-    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'last-modified']) {
+    for (const name of ['content-type', 'content-length', 'content-range', 'content-disposition', 'accept-ranges', 'cache-control', 'last-modified', 'etag', 'expires', 'content-encoding']) {
       if (upstream.headers[name]) responseHeaders[name] = upstream.headers[name];
     }
     res.writeHead(upstream.statusCode || 502, responseHeaders);
