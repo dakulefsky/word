@@ -50,7 +50,7 @@ patchFile(
 patchFile(
   'KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj',
   (source) => {
-    if (source.includes('Name="RequireHebrewBooksMirrorConfig"') && source.includes('Condition="false"')) return source;
+    if (/<Target Name="RequireHebrewBooksMirrorConfig"[^>]*Condition="false"/s.test(source)) return source;
     const target = /<Target Name="RequireHebrewBooksMirrorConfig" BeforeTargets="PrepareForPublish"\s+Condition="!Exists\('[^']*hb-mirror\.json'\)">/;
     if (!target.test(source)) throw new Error('Could not find private HebrewBooks mirror publish gate.');
     return source.replace(target, '<Target Name="RequireHebrewBooksMirrorConfig" BeforeTargets="PrepareForPublish" Condition="false">');
