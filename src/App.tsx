@@ -39,7 +39,7 @@ import {
   SPELL_MODE_LABELS,
 } from './services/spellService';
 import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
-import { toggleCenterLastLine, toggleFirstWordBold, toggleHangingIndent } from './services/torahFormatting';
+import { adjustCharacterScale, adjustCharacterSpacing, adjustLineSpacing, adjustSpaceAfter, adjustSpaceBefore, adjustWordSpacing, resetInlineSpacing, resetLineSpacing, resetSpaceAfter, resetSpaceBefore, toggleCenterLastLine, toggleFirstWordBold, toggleHangingIndent } from './services/torahFormatting';
 import {
   countDocumentStats,
   createNewDocument,
@@ -735,6 +735,23 @@ export default function App() {
           'ktav:torah:first-word-bold': () => toggleFirstWordBold(editor),
           'ktav:torah:hanging-indent': () => toggleHangingIndent(editor),
           'ktav:torah:center-last-line': () => toggleCenterLastLine(editor),
+          'ktav:torah:space-before-plus': () => adjustSpaceBefore(editor, 0.5),
+          'ktav:torah:space-before-minus': () => adjustSpaceBefore(editor, -0.5),
+          'ktav:torah:space-before-reset': () => resetSpaceBefore(editor),
+          'ktav:torah:space-after-plus': () => adjustSpaceAfter(editor, 0.5),
+          'ktav:torah:space-after-minus': () => adjustSpaceAfter(editor, -0.5),
+          'ktav:torah:space-after-reset': () => resetSpaceAfter(editor),
+          'ktav:torah:line-spacing-plus': () => adjustLineSpacing(editor, 0.05),
+          'ktav:torah:line-spacing-minus': () => adjustLineSpacing(editor, -0.05),
+          'ktav:torah:line-spacing-reset': () => resetLineSpacing(editor),
+          'ktav:torah:word-spacing-plus': () => adjustWordSpacing(editor, 0.5),
+          'ktav:torah:word-spacing-minus': () => adjustWordSpacing(editor, -0.5),
+          'ktav:torah:character-spacing-plus': () => adjustCharacterSpacing(editor, 0.25),
+          'ktav:torah:character-spacing-minus': () => adjustCharacterSpacing(editor, -0.25),
+          'ktav:torah:character-scale-wider': () => adjustCharacterScale(editor, 5),
+          'ktav:torah:character-scale-narrower': () => adjustCharacterScale(editor, -5),
+          'ktav:torah:character-spacing-reset': () => resetInlineSpacing(editor, 'letterSpacing'),
+          'ktav:torah:word-spacing-reset': () => resetInlineSpacing(editor, 'wordSpacing'),
         };
         const count = operations[cmd]?.() ?? 0;
         if (count === 0) {
