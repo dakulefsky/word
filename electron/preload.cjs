@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('ktavElectron', {
   saveFileDialog: (opts) => ipcRenderer.invoke('ktav:saveFileDialog', opts),
 
   printDocument: () => ipcRenderer.invoke('ktav:print'),
+  printToPdf: (options) => ipcRenderer.invoke('ktav:printToPdf', options),
   newWindow: () => ipcRenderer.invoke('ktav:newWindow'),
   getSystemTheme: () => ipcRenderer.invoke('ktav:getSystemTheme'),
   openOtzariaReference: (reference) => ipcRenderer.invoke('ktav:openOtzariaReference', reference),
