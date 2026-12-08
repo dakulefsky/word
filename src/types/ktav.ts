@@ -47,6 +47,8 @@ export interface KtavDocument {
   direction: DocDirection;
   pageSize: PageSize;
   margins: MarginPreset;
+  /** Number of text columns in the document body. */
+  columns?: 1 | 2;
   pageBorder: boolean;
   footnotesCount: number;
   endnotesCount: number;
