@@ -4,7 +4,8 @@ type UpdateInfo = {
   supported: boolean;
   available: boolean;
   currentVersion: string;
-  latestVersion?: string;
+  latestVersion?: string | null;
+  releaseStatus?: 'not-published';
   releaseName?: string;
   releaseNotes?: string;
   releaseUrl?: string;
@@ -43,7 +44,11 @@ export const UpdateDialog: React.FC<{
       setInfo(result);
       setDownloaded(false);
       setProgress(null);
-      if (result.supported && !result.available) setMessage('You are running the latest version.');
+      if (result.releaseStatus === 'not-published') {
+        setMessage(result.reason || 'No update is available yet. The first stable Ktav release has not been published.');
+      } else if (result.supported && !result.available) {
+        setMessage('You are running the latest published version of Ktav.');
+      }
       if (!result.supported) setMessage(result.reason || 'In-app updates are not available in this build.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not check for updates. You can keep using Ktav offline.');
