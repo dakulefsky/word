@@ -767,3 +767,22 @@ test('DOCX import reads a separate OpenXML page header', () => {
   assert.match(docxSrc, /return \{ html, headerHtml, direction: docDirection, warnings \}/);
   assert.match(appSrc, /headerHtml: sanitizeImportedHtml\(imported\.headerHtml\)/);
 });
+
+test('Native Torah formatting commands are wired to the editor and use persistent DOM attributes', () => {
+  const formatting = fs.readFileSync(path.join(ROOT, 'src/services/torahFormatting.ts'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const topBar = fs.readFileSync(path.join(ROOT, 'src/components/TopBar.tsx'), 'utf-8');
+
+  assert.match(formatting, /data-ktav-first-word/);
+  assert.match(formatting, /data-ktav-hanging-indent/);
+  assert.match(formatting, /data-ktav-center-last-line/);
+  assert.match(formatting, /textAlignLast = 'center'/);
+  assert.match(formatting, /marginInlineStart = '1\.6em'/);
+  assert.match(appSrc, /toggleFirstWordBold/);
+  assert.match(appSrc, /toggleHangingIndent/);
+  assert.match(appSrc, /toggleCenterLastLine/);
+  assert.match(appSrc, /commitEditorChange\(true\)/);
+  assert.match(topBar, /Torah Formatting: Bold First Word/);
+  assert.match(topBar, /Torah Formatting: Hanging Indent/);
+  assert.match(topBar, /Torah Formatting: Center Last Line/);
+});
