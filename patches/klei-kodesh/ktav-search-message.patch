@@ -4,7 +4,7 @@ diff --git a/KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSea
 @@ -43,1 +43,1 @@
 -import { ref, watch } from 'vue'
 +import { onMounted, onUnmounted, ref, watch } from 'vue'
-@@ -192,3 +192,12 @@
+@@ -192,3 +192,14 @@
  export function useGlobalSearch(searchQuery: ReturnType<typeof ref<string>>) {
    const booksDataStore = useBooksDataStore()
    const settingsStore = useSettingsStore()
