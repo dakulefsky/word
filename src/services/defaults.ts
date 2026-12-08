@@ -233,6 +233,7 @@ export function createNewDocument(partial?: Partial<KtavDocument>): KtavDocument
     direction: 'rtl',
     pageSize: 'A4',
     margins: 'normal',
+    columns: 1,
     pageBorder: false,
     footnotesCount: 0,
     endnotesCount: 0,
