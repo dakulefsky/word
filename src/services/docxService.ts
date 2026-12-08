@@ -1026,7 +1026,7 @@ function parseRunXmlToHtml(runXml: string): string {
   );
   if (texts.length === 0) return '';
   let out = escHtmlText(texts.join(''));
-    const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(run)?.[1] || '';
+  const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(runXml)?.[1] || '';
   if (/<w:u\s+w:val="(?!none)[^"]+"/.test(rPr)) out = `<u>${out}</u>`;
   const hasItalic =
     /<w:i(?:\s+w:val="(?:1|true)")?\s*\/?>/.test(rPr) ||
