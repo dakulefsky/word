@@ -820,3 +820,22 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(appSrc, /columns: imported\\.columns/);
   assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
 });
+
+test('Native PDF export uses Electron printing and never depends on Microsoft Word', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
+  const preloadSrc = fs.readFileSync(path.join(ROOT, 'electron/preload.cjs'), 'utf-8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
+  const topBar = fs.readFileSync(path.join(ROOT, 'src/components/TopBar.tsx'), 'utf-8');
+  const host = fs.readFileSync(path.join(ROOT, 'src/services/hostAdapter.ts'), 'utf-8');
+
+  assert.match(mainSrc, /ipcMain\.handle\('ktav:printToPdf'/);
+  assert.match(mainSrc, /webContents\.printToPDF/);
+  assert.match(mainSrc, /ALLOWED_SAVE_FORMATS = new Set\(\[[^\]]*'pdf'/);
+  assert.match(mainSrc, /PDF Document \(\*\.pdf\)/);
+  assert.match(preloadSrc, /printToPdf: \(options\) => ipcRenderer\.invoke\('ktav:printToPdf'/);
+  assert.match(appSrc, /KtavHost\.printToPdf/);
+  assert.match(appSrc, /printStyle\.remove\(\)/);
+  assert.match(appSrc, /formatKind === 'pdf'/);
+  assert.match(topBar, /Export PDF/);
+  assert.match(host, /application\/pdf/);
+});
