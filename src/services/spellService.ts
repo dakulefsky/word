@@ -11,9 +11,9 @@ import {
  * Multi-Language Offline Spell-Checking Engine for Ktav (כתב)
  *
  * Supports three distinct language layers — 100% offline, zero AI transmission,
- * and zero AGPL/GPL dependencies (Hspell intentionally excluded due to AGPLv3):
+ * and no network transmission; Hspell is an optional AGPLv3 supplement:
  *   1. English — `nspell` (MIT) + `dictionary-en` SCOWL (MIT AND BSD) + Judaica terms
- *   2. Hebrew / לשון הקודש — Bundled 102,465-entry Torah dictionary + compound prefix,
+ *   2. Hebrew / לשון הקודש — Bundled Torah dictionary + Hspell 1.4 modern-Hebrew lexicon + compound prefix,
  *      suffix, final-letter, acronym/gematria, niqqud, and plene/defective morphology
  *   3. Rabbinic Aramaic / ארמית — Dedicated Babylonian/Palestinian Talmudic lexicon,
  *      proclitic/suffix analyzer, and conservative variant spelling normalization
@@ -224,6 +224,8 @@ const HEBREW_CHAR_RE = /[א-ת]/;
 
 let _enSpell: ReturnType<typeof nspell> | null = null;
 let _enLoading: Promise<boolean> | null = null;
+let _heSpell: ReturnType<typeof nspell> | null = null;
+let _heLoading: Promise<boolean> | null = null;
 
 /**
  * Loads the bundled offline SCOWL English dictionary (MIT AND BSD) via nspell (MIT).
@@ -276,6 +278,51 @@ export async function initEnglishDictionary(override?: {
   })();
 
   return _enLoading;
+}
+
+/**
+ * Loads Hspell 1.4's AGPLv3 Hunspell dictionary as an additional modern-Hebrew
+ * acceptance/suggestion layer. Ktav's Torah dictionary remains authoritative;
+ * Hspell never replaces the Aramaic lexicon and is loaded asynchronously.
+ */
+export async function initHebrewDictionary(override?: { aff: string; dic: string }): Promise<boolean> {
+  if (override) {
+    _heSpell = nspell(override.aff, override.dic);
+    clearSpellCache();
+    return true;
+  }
+  if (_heSpell) return true;
+  if (_heLoading) return _heLoading;
+
+  _heLoading = (async () => {
+    try {
+      let aff: string;
+      let dic: string;
+      if (typeof window !== 'undefined' && window.ktavElectron) {
+        ({ aff, dic } = await window.ktavElectron.loadHebrewDictionary());
+      } else {
+        const base = import.meta.env.BASE_URL;
+        const [affRes, dicRes] = await Promise.all([
+          fetch(`${base}vendor/he/he.aff`),
+          fetch(`${base}vendor/he/he.dic`),
+        ]);
+        if (!affRes.ok || !dicRes.ok) throw new Error('Hspell dictionary assets could not be loaded.');
+        [aff, dic] = await Promise.all([affRes.text(), dicRes.text()]);
+      }
+      _heSpell = nspell(aff, dic);
+      clearSpellCache();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      _heLoading = null;
+    }
+  })();
+  return _heLoading;
+}
+
+export function isHebrewHspellLoaded(): boolean {
+  return _heSpell !== null;
 }
 
 export function isEnglishDictLoaded(): boolean {
@@ -520,6 +567,8 @@ export function isKnownHebrewWord(
   if (!dict) return true;
 
   if (lookupBaseHebrew(clean, dict, customDict, true, false)) return true;
+  // Supplement the Torah lexicon with Hspell's carefully curated modern Hebrew forms.
+  if (_heSpell?.correct(clean)) return true;
 
   // Suffix-only stripping
   if (lookupWithHebrewSuffix(clean, dict, customDict, 3)) return true;
@@ -597,6 +646,7 @@ let _lastMode: SpellMode | '' = '';
 let _lastStrict: AramaicStrictness | '' = '';
 let _lastDictSize = -1;
 let _lastEnLoaded = false;
+let _lastHeLoaded = false;
 
 function getSetTag(s: Set<string>): string {
   let id = _setIds.get(s);
@@ -612,6 +662,8 @@ export function clearSpellCache(): void {
   _activeConfigKey = '';
   _lastCustomRef = null;
   _lastIgnoredRef = null;
+  _lastEnLoaded = _enSpell !== null;
+  _lastHeLoaded = _heSpell !== null;
 }
 
 export function checkToken(
@@ -630,18 +682,20 @@ export function checkToken(
   const dict = baseDict || (typeof window !== 'undefined' ? window._torahDict : undefined);
   const dictSize = dict ? dict.size : 0;
   const enLoaded = _enSpell !== null;
+  const heLoaded = _heSpell !== null;
 
   if (
     mode !== _lastMode ||
     aramaicStrictness !== _lastStrict ||
     dictSize !== _lastDictSize ||
     enLoaded !== _lastEnLoaded ||
+    heLoaded !== _lastHeLoaded ||
     customDict !== _lastCustomRef ||
     customDict.size !== _lastCustomSize ||
     ignoredDocWords !== _lastIgnoredRef ||
     ignoredDocWords.size !== _lastIgnoredSize
   ) {
-    const nextKey = `${mode}|${aramaicStrictness}|${dictSize}|${enLoaded ? 1 : 0}|${getSetTag(customDict)}|${getSetTag(ignoredDocWords)}`;
+    const nextKey = `${mode}|${aramaicStrictness}|${dictSize}|${enLoaded ? 1 : 0}|${heLoaded ? 1 : 0}|${getSetTag(customDict)}|${getSetTag(ignoredDocWords)}`;
     if (nextKey !== _activeConfigKey) {
       _activeConfigKey = nextKey;
       _activeWordCache = new Map();
@@ -650,6 +704,7 @@ export function checkToken(
     _lastStrict = aramaicStrictness;
     _lastDictSize = dictSize;
     _lastEnLoaded = enLoaded;
+    _lastHeLoaded = heLoaded;
     _lastCustomRef = customDict;
     _lastCustomSize = customDict.size;
     _lastIgnoredRef = ignoredDocWords;
@@ -995,7 +1050,10 @@ export function getSuggestions(
     const clean = normalizeEnglishWord(rawWord);
     return _enSpell.suggest(clean).slice(0, limit);
   }
-  return getHebrewOrAramaicSuggestions(rawWord, language, customDict, limit, baseDict);
+  const base = getHebrewOrAramaicSuggestions(rawWord, language, customDict, limit, baseDict);
+  if (language !== 'he' || !_heSpell) return base;
+  const hspell = _heSpell.suggest(normalizeHebrewWord(rawWord)).map((word) => projectNiqqud(rawWord, word));
+  return Array.from(new Set([...base, ...hspell])).slice(0, limit);
 }
 
 /** Backwards-compatible helper */
