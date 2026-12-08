@@ -75,12 +75,31 @@ Before any upstream code is copied or adapted:
 
 This is an engineering compliance checklist, not legal advice.
 
+## Word-specific infrastructure to replace natively
+
+Klei Kodesh also contains Word-host-specific plumbing. These are not features to keep as dependencies; Ktav should own the equivalent behavior:
+
+| Word/VSTO component | Native Ktav replacement |
+| --- | --- |
+| Word Ribbon + context-menu XML | Ktav File/Edit/Format/Tools menus and editor right-click menu |
+| Word `Selection` / `Range` actions | Ktav's contentEditable selection/range adapter, with explicit RTL-aware commands |
+| `WdActionManager`, `UndoRecord`, `ScreenFreeze` | Ktav transaction wrapper that groups a formatting command into one undo step, preserves selection, suppresses intermediate renders, and commits once to autosave |
+| VBA COM automation object and `.dotm` macros | Ktav's own macro recorder/player and keyboard shortcut registry; no COM automation or Word startup templates |
+| Word task-pane manager and Office chrome | Ktav's existing dock/drawer system with native panel lifecycle, pop-out only where useful, and app theme propagation |
+| Word window snap / child document helper | Ktav split-view document workspace; avoid opening a second app window that can overwrite the shared workspace |
+| Word's built-in Hebrew thesaurus | Ktav dictionary/synonym provider backed by the Kitvei Hakodesh dictionary and vetted lexical sources; do not depend on Microsoft Office language packs |
+| Word-to-PDF COM conversion | Implemented as native Electron `webContents.printToPDF` export, using Ktav's page size and margins |
+| Word selection search/catalog/open-link/compare commands | Ktav editor context actions that send selected text to the integrated seforim library, open supported sefer links, and compare a source passage against the document using Ktav's tracked-change/undo model |
+| Word add-in updater | Ktav's existing signed/checksummed GitHub release updater; never install or update Word add-ins |
+
+The native PDF export path is now implemented. The selection-to-library workflows and the full Ktav split-view/macro/transaction adapters remain on the implementation list.
+
 ## Implementation sequence
 
-1. **Torah formatting foundation:** implement the Klei Kodesh paragraph/spacing operations against Ktav's actual DOM selection and document model. Preserve selection, make each bulk action one Ktav undo operation, and ensure edits flow through the existing dirty/autosave path.
+1. **Finish Torah formatting foundation:** consolidate the new paragraph/spacing operations behind a shared Ktav formatting transaction, preserve selection, make each bulk action one Ktav undo operation, and ensure edits flow through the existing dirty/autosave path.
 2. **Paragraph tools:** first-word style, hanging indent, center-last-line. Validate RTL/LTR, niqqud, mixed Latin/Hebrew runs, tables, footnotes, and multi-paragraph selections.
-3. **Spacing tools:** paragraph before/after, line spacing, word spacing, character spacing/scale. Persist semantics through Ktav HTML and DOCX round-trip; do not silently drop unsupported formatting.
-4. **Two-column balancing:** first add explicit section/column representation and reliable layout measurement. Only then port the iterative balancing logic. Ktav's current continuous editor must not pretend to know Word's paginated page geometry.
+3. **Spacing tools:** paragraph before/after, line spacing, word spacing, character spacing/scale. The first native controls and DOCX mappings are in place; complete real Word/Klei Kodesh fixtures and verify visual round-trip before marking this complete.
+4. **Two-column balancing:** the document-level column setting and CSS balanced layout are implemented. Next add page/section-aware column breaks and compare actual column balance against Klei Kodesh fixtures; only add manual paragraph-spacing compensation if Chromium's native balancing is insufficient.
 5. **Nakdan:** add an optional online vocalization command with cancellation, progress, and transparent network-failure handling. Keep offline editing and spell-check unaffected.
 6. **Kitvei Hakodesh:** evaluate the portable C# subset or a small Windows service bridge. Keep seforim indexing/search off the editor startup critical path and make database downloads opt-in.
 7. **Hspell:** finish the source/data license and technical audit, then decide whether to replace or supplement the existing Hebrew checker. Do not bundle the historical extracted Java classes as a shortcut.
