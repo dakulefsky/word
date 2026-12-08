@@ -66,18 +66,22 @@ export function toggleFirstWordBold(root: HTMLElement): number {
   return changed;
 }
 
-export function toggleHangingIndent(root: HTMLElement): number {
+export function toggleHangingIndent(root: HTMLElement, double = false): number {
   const paragraphs = selectedParagraphs(root);
+  const dataKey = double ? 'ktavDoubleHangingIndent' : 'ktavHangingIndent';
+  const otherKey = double ? 'ktavHangingIndent' : 'ktavDoubleHangingIndent';
+  const amount = double ? '38.4pt' : '19.2pt';
   for (const paragraph of paragraphs) {
-    const active = paragraph.dataset.ktavHangingIndent === 'true';
+    const active = paragraph.dataset[dataKey] === 'true';
+    paragraph.style.removeProperty('margin-inline-start');
+    paragraph.style.removeProperty('text-indent');
+    delete paragraph.dataset[otherKey];
     if (active) {
-      paragraph.style.removeProperty('margin-inline-start');
-      paragraph.style.removeProperty('text-indent');
-      delete paragraph.dataset.ktavHangingIndent;
+      delete paragraph.dataset[dataKey];
     } else {
-      paragraph.style.marginInlineStart = '19.2pt';
-      paragraph.style.textIndent = '-19.2pt';
-      paragraph.dataset.ktavHangingIndent = 'true';
+      paragraph.style.marginInlineStart = amount;
+      paragraph.style.textIndent = `-${amount}`;
+      paragraph.dataset[dataKey] = 'true';
     }
   }
   return paragraphs.length;
@@ -180,8 +184,14 @@ export function resetSpaceAfter(root: HTMLElement): number {
 export function adjustLineSpacing(root: HTMLElement, delta: number): number {
   const paragraphs = selectedParagraphs(root);
   for (const paragraph of paragraphs) {
-    const computed = Number.parseFloat(paragraph.style.lineHeight || window.getComputedStyle(paragraph).lineHeight);
-    const base = Number.isFinite(computed) && computed > 0 && computed < 5 ? computed : 1.5;
+    const computed = window.getComputedStyle(paragraph);
+    const inlineValue = Number.parseFloat(paragraph.style.lineHeight);
+    const computedValue = Number.parseFloat(computed.lineHeight) / Math.max(1, Number.parseFloat(computed.fontSize));
+    const base = Number.isFinite(inlineValue) && inlineValue > 0 && inlineValue < 5
+      ? inlineValue
+      : Number.isFinite(computedValue) && computedValue > 0 && computedValue < 5
+        ? computedValue
+        : 1.5;
     paragraph.style.lineHeight = String(Math.max(0.8, Math.min(3, base + delta)));
   }
   return paragraphs.length;
@@ -193,45 +203,36 @@ export function resetLineSpacing(root: HTMLElement): number {
   return paragraphs.length;
 }
 
+function inlineCurrentValue(target: { range: Range; paragraph: HTMLElement }, property: InlineSpacingProperty): string {
+  const node = target.range.startContainer;
+  const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+  const styled = element?.closest('span[style]') as HTMLElement | null;
+  return styled?.style[property] || target.paragraph.style[property] ||
+    (element ? window.getComputedStyle(element)[property] : window.getComputedStyle(target.paragraph)[property]);
+}
+
 export function adjustWordSpacing(root: HTMLElement, delta: number): number {
   const target = selectedInlineTarget(root);
   if (!target) return 0;
-  const current = readCssPoints(target.paragraph.style.wordSpacing || window.getComputedStyle(target.paragraph).wordSpacing);
+  const current = readCssPoints(inlineCurrentValue(target, 'wordSpacing'));
   return wrapSelectedInline(root, 'wordSpacing', `${Math.max(-12, Math.min(48, current + delta)).toFixed(2)}pt`);
 }
 
 export function adjustCharacterSpacing(root: HTMLElement, delta: number): number {
   const target = selectedInlineTarget(root);
   if (!target) return 0;
-  const current = readCssPoints(target.paragraph.style.letterSpacing || window.getComputedStyle(target.paragraph).letterSpacing);
+  const current = readCssPoints(inlineCurrentValue(target, 'letterSpacing'));
   return wrapSelectedInline(root, 'letterSpacing', `${Math.max(-3, Math.min(24, current + delta)).toFixed(2)}pt`);
 }
 
 export function adjustCharacterScale(root: HTMLElement, delta: number): number {
   const target = selectedInlineTarget(root);
   if (!target) return 0;
-  const current = Number.parseFloat(target.paragraph.style.fontStretch || window.getComputedStyle(target.paragraph).fontStretch) || 100;
+  const current = Number.parseFloat(inlineCurrentValue(target, 'fontStretch')) || 100;
   const next = Math.max(50, Math.min(200, current + delta));
   return wrapSelectedInline(root, 'fontStretch', `${next}%`);
 }
 
 export function resetInlineSpacing(root: HTMLElement, property: InlineSpacingProperty): number {
-  const target = selectedInlineTarget(root);
-  if (!target) return 0;
-  if (target.range.collapsed) {
-    target.paragraph.style.removeProperty(property.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`));
-    return 1;
-  }
-  const ancestor = target.range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-    ? target.range.commonAncestorContainer as Element
-    : target.range.commonAncestorContainer.parentElement;
-  const spans = ancestor?.querySelectorAll(`span[style*="${property.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}"]`) || [];
-  let changed = 0;
-  spans.forEach((span) => {
-    if (target.range.intersectsNode(span)) {
-      (span as HTMLElement).style.removeProperty(property.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`));
-      changed++;
-    }
-  });
-  return changed || 1;
+  return wrapSelectedInline(root, property, 'normal');
 }
