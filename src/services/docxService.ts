@@ -120,6 +120,9 @@ interface RunStyle {
   font?: string | null;
   sizeHalfPt?: number | null;
   rtl?: boolean;
+  letterSpacingTwips?: number;
+  wordSpacingTwips?: number;
+  fontStretch?: number;
 }
 
 interface MediaItem {
@@ -194,6 +197,9 @@ function buildRunPr(style: RunStyle, isRtlRun: boolean): string {
   if (style.sizeHalfPt) {
     parts.push(`<w:sz w:val="${style.sizeHalfPt}"/><w:szCs w:val="${style.sizeHalfPt}"/>`);
   }
+  if (style.letterSpacingTwips !== undefined) parts.push(`<w:spacing w:val="${style.letterSpacingTwips}"/>`);
+  if (style.wordSpacingTwips !== undefined) parts.push(`<w:spacing w:val="${style.wordSpacingTwips}"/>`);
+  if (style.fontStretch !== undefined) parts.push(`<w:w w:val="${style.fontStretch * 10}"/>`);
   if (style.sup) parts.push('<w:vertAlign w:val="superscript"/>');
   if (style.sub) parts.push('<w:vertAlign w:val="subscript"/>');
   if (isRtlRun) parts.push('<w:rtl/>');
@@ -317,6 +323,12 @@ function serializeInline(
   if (fam) next.font = fam;
   const sz = parseFontSizeHalfPt(st.fontSize);
   if (sz) next.sizeHalfPt = sz;
+  const letterSpacing = cssLengthToTwips(st.letterSpacing);
+  if (letterSpacing !== null) next.letterSpacingTwips = letterSpacing;
+  const wordSpacing = cssLengthToTwips(st.wordSpacing);
+  if (wordSpacing !== null) next.wordSpacingTwips = wordSpacing;
+  const fontStretch = Number.parseFloat(st.fontStretch || '');
+  if (Number.isFinite(fontStretch) && fontStretch >= 50 && fontStretch <= 200) next.fontStretch = fontStretch;
 
   const dirAttr = (el.getAttribute('dir') || st.direction || '').toLowerCase();
   if (dirAttr === 'rtl') next.rtl = true;
@@ -344,6 +356,16 @@ export function sanitizeDocxHyperlinkTarget(rawHref: string): string | null {
   } catch {
     return null;
   }
+}
+
+function cssLengthToTwips(value: string | undefined): number | null {
+  if (!value || value === 'normal') return null;
+  const raw = value.trim().toLowerCase();
+  const n = Number.parseFloat(raw);
+  if (!Number.isFinite(n)) return null;
+  if (raw.endsWith('pt')) return Math.round(n * 20);
+  if (raw.endsWith('px')) return Math.round(n * 15);
+  return null;
 }
 
 function mapAlignment(align: string, isRtl: boolean): string {
@@ -383,14 +405,18 @@ function serializeParagraph(
   const jc = mapAlignment(el.style.textAlign || el.getAttribute('align') || '', isRtl);
   pPr.push(`<w:jc w:val="${jc}"/>`);
 
-  // Line spacing
+  // Paragraph spacing and line height. CSS pt values map directly to Word twips.
+  const beforeTwips = cssLengthToTwips(el.style.marginBlockStart);
+  const afterTwips = cssLengthToTwips(el.style.marginBlockEnd);
   const lh = parseFloat(el.style.lineHeight || '');
-  if (!Number.isNaN(lh) && lh > 0 && lh <= 5) {
-    const lineVal = Math.round(lh * 240);
-    pPr.push(`<w:spacing w:line="${lineVal}" w:lineRule="auto" w:after="120"/>`);
-  } else {
-    pPr.push('<w:spacing w:line="360" w:lineRule="auto" w:after="120"/>');
-  }
+  const lineVal = !Number.isNaN(lh) && lh > 0 && lh <= 5 ? Math.round(lh * 240) : 360;
+  const spacingAttrs = [
+    `w:line="${lineVal}"`,
+    'w:lineRule="auto"',
+    `w:before="${beforeTwips ?? 0}"`,
+    `w:after="${afterTwips ?? 120}"`,
+  ];
+  pPr.push(`<w:spacing ${spacingAttrs.join(' ')}/>`);
 
   // Indentation
   const padStart = parseFloat(el.style.marginInlineStart || el.style.paddingInlineStart || '');
@@ -403,6 +429,10 @@ function serializeParagraph(
       : !isRtl && !Number.isNaN(padLeft)
         ? padLeft
         : 0;
+  const hangingPx = parseFloat(el.style.textIndent || '');
+  if (Number.isFinite(hangingPx) && hangingPx < 0) {
+    pPr.push(`<w:ind w:start="${Math.round(Math.abs(indentPx) * 15)}" w:hanging="${Math.round(Math.abs(hangingPx) * 15)}"/>`);
+  }
   if (extra?.isQuote) {
     pPr.push('<w:ind w:left="540" w:right="540"/>');
     pPr.push('<w:shd w:val="clear" w:color="auto" w:fill="F4F6F9"/>');
