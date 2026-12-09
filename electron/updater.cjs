@@ -9,7 +9,7 @@ const { spawn } = require('child_process');
 const OWNER = 'dakulefsky';
 const REPOSITORY = 'word';
 const RELEASE_API = `https://api.github.com/repos/${OWNER}/${REPOSITORY}/releases/latest`;
-const MAX_INSTALLER_BYTES = 350 * 1024 * 1024;
+const MAX_INSTALLER_BYTES = 1024 * 1024 * 1024;
 const TRUSTED_ASSET_HOSTS = new Set([
   'github.com',
   'objects.githubusercontent.com',
@@ -266,6 +266,7 @@ async function installDownloadedUpdate({ app }) {
 }
 
 module.exports = {
+  MAX_INSTALLER_BYTES,
   compareVersions,
   checksumForAsset,
   fetchLatestRelease,

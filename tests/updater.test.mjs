@@ -70,7 +70,7 @@ test('Missing public release is explained without claiming the repository is pri
   assert.match(updaterSource, /releaseStatus: 'not-published'/);
   assert.match(updaterSource, /No update is available yet/);
   assert.doesNotMatch(updaterSource, /source repository is private/);
-  assert.match(docs, /not currently operational/);
+  assert.match(docs, /Until the first stable release/);
   assert.match(docs, /Do not embed a personal access token/);
 });
 
@@ -153,4 +153,13 @@ test('Updater distinguishes an unpublished release from a network failure', asyn
 
   fetch.mock.mockImplementation(async () => { throw new TypeError('fetch failed'); });
   await assert.rejects(updater.fetchLatestRelease(app, 'win32'), /fetch failed/);
+});
+
+test('Installer download and packaging share a 1 GiB size ceiling', async () => {
+  const fs = await import('node:fs/promises');
+  const workflow = await fs.readFile(new URL('../.github/workflows/build-windows.yml', import.meta.url), 'utf8');
+  assert.equal(updater.MAX_INSTALLER_BYTES, 1024 ** 3);
+  assert.ok(updater.MAX_INSTALLER_BYTES > 544874194);
+  assert.match(workflow, /require\('\.\/electron\/updater\.cjs'\)\.MAX_INSTALLER_BYTES/);
+  assert.match(workflow, /\$file\.Length -gt \$maxInstallerBytes/);
 });

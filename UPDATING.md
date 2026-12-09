@@ -4,7 +4,7 @@
 
 The source repository `dakulefsky/word` is public, so installed Ktav clients can query its GitHub Releases API without authentication. The updater does not need—and must not contain—a personal access token.
 
-The in-app updater is **not currently operational** until the first stable public GitHub Release is published with the required Windows installer and checksum manifest. The update check uses GitHub's `/releases/latest` endpoint. A public repository by itself is not enough: there must be a published, non-draft, non-prerelease stable release. The release must include:
+The update check uses GitHub's `/releases/latest` endpoint. A public repository by itself is not enough: there must be a published, non-draft, non-prerelease stable release. The release must include:
 
 - A Windows installer named `Ktav-Setup-<version>-<architecture>.exe`
 - A `SHA256SUMS` manifest containing the exact installer filename and SHA-256 hash
@@ -13,7 +13,9 @@ Until the first stable release with those assets is published, the app should re
 
 ## Release process
 
-The Windows workflow validates that the release tag matches `package.json`, packages the installer, generates `SHA256SUMS`, and publishes the installer and manifest to GitHub Releases when run for a release tag. The first public release still needs to be created and verified.
+The Windows workflow validates that the release tag matches `package.json`, packages the installer, generates `SHA256SUMS`, and publishes from a version tag or an explicitly pushed matching `release/vX.Y.Z` branch.
+
+Ktav 2.3.2 accepts installers up to 1 GiB. Windows CI checks the installer against the same limit before publication. A copy of Ktav that still enforces the 350 MiB cap needs an over-the-top manual install if the replacement installer exceeds that cap.
 
 Do not embed a personal access token or other long-lived GitHub credential in the desktop application. That would expose the credential to anyone who can inspect the installed app.
 

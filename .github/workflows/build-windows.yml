@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'release/v*'
     tags:
       - 'v*'
   pull_request:
@@ -127,14 +128,17 @@ jobs:
           if (-not (Test-Path "build/kitvei-ui/index.html")) { throw "Kitvei Hakodesh frontend was not built." }
 
       - name: Verify release tag matches package version
-        if: startsWith(github.ref, 'refs/tags/v')
+        id: release-version
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v'))
         shell: pwsh
         run: |
-          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          $tag = $env:GITHUB_REF_NAME -replace '^release/', ''
+          $tagVersion = $tag.Substring(1)
           $packageVersion = (Get-Content package.json | ConvertFrom-Json).version
           if ($tagVersion -ne $packageVersion) {
             throw "Release tag v$tagVersion does not match package.json version $packageVersion."
           }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -252,6 +256,13 @@ jobs:
           $portable = Get-ChildItem release -Filter "Ktav-Portable-*.exe"
           if (-not $installer) { throw "NSIS installer was not generated." }
           if (-not $portable) { throw "Portable executable was not generated." }
+          $maxInstallerBytes = [long](node -p "require('./electron/updater.cjs').MAX_INSTALLER_BYTES")
+          if ($LASTEXITCODE -ne 0 -or $maxInstallerBytes -le 0) { throw "Could not read the desktop updater's installer limit." }
+          foreach ($file in $installer) {
+            if ($file.Length -gt $maxInstallerBytes) {
+              throw "$($file.Name) is $($file.Length) bytes and exceeds the updater limit of $maxInstallerBytes bytes."
+            }
+          }
 
       - name: Attach AGPL corresponding source archives
         shell: pwsh
@@ -293,10 +304,14 @@ jobs:
 
 
       - name: Publish GitHub Release for the in-app updater
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.release-version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          name: Ktav ${{ github.ref_name }}
+          tag_name: ${{ steps.release-version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Ktav ${{ steps.release-version.outputs.tag }}
+          body: |
+            If your installed updater still reports a 350 MiB limit, download and run the Windows setup file over your existing installation. This release accepts verified installers up to 1 GiB for future updates.
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true

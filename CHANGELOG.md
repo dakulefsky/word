@@ -1,5 +1,11 @@
 # Changelog — Ktav (כתב)
 
+## v2.3.2 — Larger in-app updates
+
+- Allow verified Windows installers up to 1 GiB in the updater.
+- Check installer size in Windows CI before publishing.
+- Install this update manually if your installed build still uses the 350 MiB limit.
+
 ## v2.3.1 — Desktop test update
 
 - Default the interface to Hebrew, with an independent interface direction setting and an English option.
