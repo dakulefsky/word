@@ -1,0 +1,68 @@
+name: Publish verified Ktav 2.3.1 test build
+
+on:
+  push:
+    branches: ['release/v2.3.1']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-ktav-2.3.1
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TESTED_COMMIT: 76ccd626b25ca12eae7605fa359b909066c26de6
+      BUILD_RUN: '48293404078'
+    steps:
+      - name: Require the successful Windows build for the tested commit
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" > build-run.json
+          jq -e --arg sha "$TESTED_COMMIT" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/build-windows.yml"' build-run.json
+
+      - name: Download the Windows build and corresponding source
+        uses: actions/download-artifact@v4
+        with:
+          name: ktav-windows-297
+          run-id: '48293404078'
+          github-token: ${{ github.token }}
+          path: release
+
+      - name: Verify release assets
+        working-directory: release
+        run: |
+          for file in Ktav-Setup-2.3.1-x64.exe Ktav-Portable-2.3.1-x64.exe Ktav-Bridge.otzplugin Hspell-Source.tar.gz KleiKodesh-Source.zip; do
+            test -s "$file"
+            grep -Fq "  $file" SHA256SUMS
+          done
+          tr -d '\r' < SHA256SUMS | sha256sum --check --strict -
+          bytes=$(stat -c '%s' Ktav-Setup-2.3.1-x64.exe)
+          echo "Installer size: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+          if (( bytes > 350 * 1024 * 1024 )); then
+            echo "Download and run Ktav-Setup-2.3.1-x64.exe manually. The installer exceeds the 350 MiB limit in existing in-app updaters." > ../install-note.md
+          else
+            echo "Use Tools → Check for Updates in installed Ktav, or download and run Ktav-Setup-2.3.1-x64.exe." > ../install-note.md
+          fi
+
+      - name: Publish the test update
+        run: |
+          cat > release-notes.md <<'NOTES'
+          Windows desktop test update for Ktav.
+
+          - Hebrew interface by default, with separate language and layout direction preferences.
+          - Fixes for Format Painter, font selection, undo, Find & Replace, and stale recovery.
+          - Manual page breaks in one- and two-column PDFs.
+          - Refreshed app branding and updated Electron runtime.
+
+          The build is intended for testing. SHA256SUMS verifies the installer download.
+          NOTES
+          printf '\n' >> release-notes.md
+          cat install-note.md >> release-notes.md
+          gh release create v2.3.1 release/* --target "$TESTED_COMMIT" --title "Ktav v2.3.1 — Desktop test update" --notes-file release-notes.md --latest
