@@ -234,8 +234,10 @@ test('Electron never silently force-closes a window when workspace persistence f
   assert.match(mainSrc, /closingPending = new WeakSet/);
   assert.match(mainSrc, /preverifiedClose = new WeakSet/);
   assert.match(mainSrc, /windows\.size !== 1/);
-  assert.match(mainSrc, /Multiple windows share one workspace/);
-  assert.match(mainSrc, /Open another window anyway/);
+  assert.match(mainSrc, /const existing = Array\.from\(windows\)\.find/);
+  assert.match(mainSrc, /enqueueOpenFile\(existing, openFilePath\)/);
+  assert.doesNotMatch(mainSrc, /ipcMain\.handle\('ktav:newWindow'/);
+  assert.match(appSrc, /if \(!window\.ktavElectron\) window\.addEventListener\('beforeunload'/);
   assert.match(mainSrc, /preverifiedClose\.add\(win\)/);
   assert.match(mainSrc, /15000/);
   assert.match(mainSrc, /Try saving again/);
@@ -447,7 +449,8 @@ test('Windows release workflow uses the Bun lockfile and verifies separate insta
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
 
   assert.match(workflow, /bun install --frozen-lockfile/);
-  assert.doesNotMatch(workflow, /npm ci/);
+  assert.match(workflow, /working-directory: klei-kodesh-src\/KitveiHakodesh\/vue-frontend\s+run: \|\s+npm ci/);
+  assert.equal((workflow.match(/\bnpm ci\b/g) || []).length, 1);
   assert.match(workflow, /branches:\s*\n\s*- main/);
   assert.match(workflow, /Generate Windows application icon/);
   // This workflow uploads artifacts; electron-builder must not try to publish a GitHub release.
@@ -465,7 +468,7 @@ test('Windows release workflow uses the Bun lockfile and verifies separate insta
   assert.doesNotMatch(builder, /ext: docx/);
 
   assert.match(mainSrc, /process\.resourcesPath, 'icon\.ico'/);
-  assert.match(workflow, /@\(16, 24, 32, 48, 64, 256\)/);
+  assert.match(workflow, /@\(16, 20, 24, 32, 40, 48, 64, 128, 256\)/);
 });
 
 test('Native .ktav document save and reopen round-trip preserves content, niqqud, and metadata', async () => {
@@ -722,10 +725,11 @@ test('Unreadable workspace startup never autosaves a blank starter over existing
   assert.match(appSrc, /const \[startupError, setStartupError\] = useState<string \| null>\(null\)/);
   assert.match(appSrc, /catch \(error\) \{[\s\S]*setStartupError\(/);
   assert.match(appSrc, /if \(!ready \|\| startupError\) return;/);
-  assert.match(appSrc, /function isValidDocumentCollection\(value: unknown\)/);
-  assert.match(appSrc, /typeof doc\.contentHtml !== 'string'/);
-  assert.match(appSrc, /isValidDocumentCollection\(recovery\.documents\)/);
-  assert.match(appSrc, /recovery\.documents\.some\(\(doc\) => doc\.id === recovery\.activeDocId\)/);
+  const editorDom = fs.readFileSync(path.join(ROOT, 'src/utils/editorDom.ts'), 'utf-8');
+  assert.match(editorDom, /function isValidDocumentCollection\(value: unknown\)/);
+  assert.match(editorDom, /typeof doc\.contentHtml !== 'string'/);
+  assert.match(editorDom, /isValidDocumentCollection\(recovery\.documents\)/);
+  assert.match(editorDom, /recovery\.documents\.some\(\(doc\) => doc\.id === recovery\.activeDocId\)/);
   assert.match(appSrc, /workspaceRef\.current && ready && !startupError/);
   assert.match(appSrc, /if \(startupError \|\| !ready\) \{/);
   assert.match(appSrc, /if \(startupError \|\| !ready\) \{[\s\S]*confirmCloseReady\(\)/);
@@ -740,7 +744,7 @@ test('Page header is a separate persisted editable field and top-margin double-c
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   const typesSrc = fs.readFileSync(path.join(ROOT, 'src/types/ktav.ts'), 'utf-8');
   assert.match(typesSrc, /headerHtml\?: string/);
-  assert.match(appSrc, /aria-label="Page header"/);
+  assert.match(appSrc, /aria-label=\{t\("Page header"\)\}/);
   assert.match(appSrc, /onDoubleClick=\{\(e\) => \{/);
   assert.match(appSrc, /unscaledY <= marginPadPx/);
   assert.match(appSrc, /headerRef\.current\?\.innerHTML \|\| ''/);
@@ -781,9 +785,9 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(formatting, /dataset\.ktavCenterLastLine/);
   assert.match(formatting, /textAlignLast = 'center'/);
   assert.ok(formatting.includes("const amount = double ? '38.4pt' : '19.2pt'"));
-  assert.match(appSrc, /toggleFirstWordBold/);
-  assert.match(appSrc, /toggleHangingIndent/);
-  assert.match(appSrc, /toggleCenterLastLine/);
+  assert.match(formatting, /toggleFirstWordBold/);
+  assert.match(formatting, /toggleHangingIndent/);
+  assert.match(formatting, /toggleCenterLastLine/);
   assert.match(appSrc, /commitEditorChange\(true\)/);
   assert.match(topBar, /Torah Formatting: Bold First Word/);
   assert.match(topBar, /Torah Formatting: Hanging Indent/);
@@ -797,13 +801,14 @@ test('Native Torah formatting commands are wired to the editor and use persisten
     'character-spacing-plus', 'character-spacing-minus', 'character-spacing-reset',
     'character-scale-wider', 'character-scale-narrower',
   ]) {
-    assert.match(appSrc, new RegExp('ktav:torah:' + feature));
+    assert.match(formatting, new RegExp('ktav:torah:' + feature));
     assert.match(topBar, new RegExp('ktav:torah:' + feature));
   }
-  assert.match(formatting, /export function captureEditorSelection/);
-  assert.match(formatting, /export function restoreEditorSelection/);
-  assert.match(appSrc, /captureEditorSelection\(editor\)/);
-  assert.match(appSrc, /restoreEditorSelection\(editor, selectionBookmark\)/);
+  const editorSelection = fs.readFileSync(path.join(ROOT, 'src/utils/editorSelection.ts'), 'utf-8');
+  assert.match(editorSelection, /export function captureEditorSelection/);
+  assert.match(editorSelection, /export function restoreEditorSelection/);
+  assert.match(formatting, /captureEditorSelection\(editor\)/);
+  assert.match(formatting, /restoreEditorSelection\(editor, selectionBookmark\)/);
   assert.match(formatting, /export function adjustSpaceBefore/);
   assert.match(formatting, /export function adjustSpaceAfter/);
   assert.match(formatting, /export function adjustLineSpacing/);
@@ -854,6 +859,12 @@ test('Hspell 1.4 Hunspell dictionary loads as an optional offline Hebrew layer',
   const spell = await loadTsModule('src/services/spellService.ts');
   const aff = fs.readFileSync(path.join(ROOT, 'public/vendor/he/he.aff'), 'utf-8');
   const dic = fs.readFileSync(path.join(ROOT, 'public/vendor/he/he.dic'), 'utf-8');
+  const { loadHspellDictionary } = await loadTsModule('src/services/hspellDictionary.ts');
+  const hspell = loadHspellDictionary(aff, dic);
+  assert.equal(hspell.correct('מחשב'), true);
+  assert.equal(hspell.correct('במחשב'), true);
+  assert.equal(hspell.correct('מחשבב'), false);
+  assert.ok(hspell.suggest('מחשבב', 10).includes('מחשב'));
   assert.equal(await spell.initHebrewDictionary({ aff, dic }), true);
   assert.equal(spell.isHebrewHspellLoaded(), true);
   assert.equal(spell.isKnownHebrewWord('מחשב', new Set()), true);
@@ -871,6 +882,7 @@ test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host
 
   assert.match(mainSrc, /ktav:openKitveiHakodesh/);
   assert.match(mainSrc, /frame-src 'self' http:\/\/127\.0\.0\.1:\*/);
+  assert.match(mainSrc, /frame-src 'self' http:\/\/127\.0\.0\.1:\*; worker-src 'self' blob:;/);
   assert.match(hostSrc, /KHS_PIPE_NAME/);
   assert.match(hostSrc, /KHS_OWNER_PID/);
   assert.match(hostSrc, /getHttpPort/);
@@ -883,7 +895,8 @@ test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host
   assert.match(topBar, /Kitvei Hakodesh — Sefer Library/);
   assert.match(builder, /from: build\/kitvei-service/);
   assert.match(builder, /from: build\/kitvei-ui/);
-  assert.match(workflow, /PublishKitveiHakodeshService/);
+  assert.match(workflow, /dotnet publish .*KitveiHakodeshService\.csproj.*-r win-x64/);
+  assert.match(workflow, /Join-Path \$env:GITHUB_WORKSPACE "build\/kitvei-service"/);
   assert.match(workflow, /KleiKodesh-Source\.zip/);
 });
 
@@ -896,10 +909,86 @@ test('Right-click selection can be searched directly in Kitvei Hakodesh', () => 
 
   assert.match(contextMenu, /menu\.selectedText\.trim\(\)\.length >= 2/);
   assert.match(contextMenu, /Search Selection in Kitvei Hakodesh/);
-  assert.match(appSrc, /selectedText: window\.getSelection/);
+  assert.match(appSrc, /selectedText: \(window\.getSelection\(\)\?\.toString\(\) \|\| \'\'\)\.trim\(\)\.slice\(0, 500\)/);
   assert.match(appSrc, /setKitveiSearchQuery\(query\.trim\(\)\)/);
   assert.match(dialog, /postMessage\(\{ type: 'ktav:search', query \}/);
   assert.match(bridgePatch, /ktav:search/);
   assert.match(bridgePatch, /RequireHebrewBooksMirrorConfig/);
   assert.match(workflow, /node scripts\/patch-klei-kodesh\.mjs klei-kodesh-src/);
+});
+
+test('DOCX imports the body column setting and standard and legacy run widths', async () => {
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const zip = new JSZip();
+  zip.file('word/document.xml', `
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p><w:pPr><w:sectPr><w:cols w:num="1"/></w:sectPr></w:pPr></w:p>
+        <w:p>
+          <w:r><w:rPr><w:w w:val="85"/></w:rPr><w:t>בראשית</w:t></w:r>
+          <w:r><w:rPr><w:w w:val="1150"/><w:wCs w:val="1150"/></w:rPr><w:t>English</w:t></w:r>
+        </w:p>
+        <w:sectPr><w:cols w:space="720" w:num='2'/><w:bidi w:val="0"/></w:sectPr>
+      </w:body>
+    </w:document>`);
+  const imported = await importDocxBytes(await zip.generateAsync({ type: 'uint8array' }));
+  assert.equal(imported.columns, 2);
+  assert.equal(imported.direction, 'ltr');
+  assert.match(imported.html, /font-stretch:85%">בראשית/);
+  assert.match(imported.html, /font-stretch:115%">English/);
+});
+
+test('File export only marks the exported document revision as saved', async () => {
+  const { sameExportRevision } = await loadTsModule('src/utils/editorDom.ts');
+  const { createNewDocument } = await loadTsModule('src/services/defaults.ts');
+  const original = createNewDocument({ contentHtml: '<p>בראשית</p>', columns: 2, dirty: true });
+  const exported = original.contentHtml;
+
+  assert.equal(sameExportRevision({ ...original }, original, exported), true);
+  assert.equal(sameExportRevision({ ...original, contentHtml: '<p>בראשית ברא</p>' }, original, exported), false);
+  assert.equal(sameExportRevision({ ...original, headerHtml: '<p>כותרת</p>' }, original, exported), false);
+  assert.equal(sameExportRevision({ ...original, columns: 1 }, original, exported), false);
+});
+
+test('Regex replacement expands captures and lookaround against the source run', async () => {
+  const { findInText, expandReplacement } = await loadTsModule('src/services/findReplace.ts');
+  const text = 'xבראשית!';
+  const pattern = /(?<=x)(?<book>ברא)(שית)(?=!)/gu;
+  const [match] = findInText(text, pattern);
+  const template = "$<book>:$2:$12:$03:$&:$$:$`:$'";
+  assert.equal(
+    text.slice(0, match.index) + expandReplacement(template, text, match) + text.slice(match.index + match.text.length),
+    text.replace(pattern, template)
+  );
+  assert.deepEqual(findInText('😀א', /(?=.)|א/gu), []);
+  assert.equal(findInText('aaaa', /a/g, 2).length, 2);
+});
+
+test('Startup offers recovery only for a distinct journal newer than the saved workspace', async () => {
+  const { getRecoveryCandidate } = await loadTsModule('src/utils/editorDom.ts');
+  const doc = { id: 'a', title: 'Draft', contentHtml: '<p>Saved</p>', updatedAt: 20 };
+  const saved = { activeDocId: 'a', documents: [doc], savedAt: 25 };
+  const journal = { activeDocId: 'a', documents: [doc], timestamp: 30, cleanShutdown: false };
+  const changed = { ...journal, documents: [{ ...doc, contentHtml: '<p>Recovered</p>' }] };
+
+  assert.equal(getRecoveryCandidate(saved, journal), null);
+  assert.equal(getRecoveryCandidate(saved, { ...changed, timestamp: 24 }), null);
+  assert.equal(getRecoveryCandidate(saved, { ...changed, cleanShutdown: true }), null);
+  assert.equal(getRecoveryCandidate({ ...saved, savedAt: undefined }, { ...changed, timestamp: 19 }), null);
+  assert.equal(getRecoveryCandidate(saved, changed), changed);
+});
+
+test('The interface defaults to Hebrew and English can be selected independently of document direction', async () => {
+  const { DEFAULT_SETTINGS } = await loadTsModule('src/services/defaults.ts');
+  const { normalizeUiLanguage, translateUi } = await loadTsModule('src/services/uiLanguage.tsx');
+  assert.equal(DEFAULT_SETTINGS.uiLanguage, 'he');
+  assert.equal(normalizeUiLanguage(undefined), 'he');
+  assert.equal(normalizeUiLanguage('invalid'), 'he');
+  assert.equal(normalizeUiLanguage('en'), 'en');
+  assert.equal(translateUi('he', 'Settings'), 'הגדרות');
+  assert.equal(translateUi('en', 'Settings'), 'Settings');
+  const english = { ...DEFAULT_SETTINGS, uiLanguage: 'en' };
+  assert.equal(english.defaultDirection, 'rtl');
+  assert.equal(english.uiDirection, 'rtl');
+  assert.equal({ ...DEFAULT_SETTINGS, uiDirection: 'ltr' }.uiLanguage, 'he');
 });

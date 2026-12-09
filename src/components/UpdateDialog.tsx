@@ -1,3 +1,4 @@
+import { useUiText } from '../services/uiLanguage';
 import React, { useCallback, useEffect, useState } from 'react';
 
 type UpdateInfo = {
@@ -18,6 +19,7 @@ export const UpdateDialog: React.FC<{
   onClose: () => void;
   onBeforeInstall: () => Promise<void>;
 }> = ({ onClose, onBeforeInstall }) => {
+  const t = useUiText();
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
@@ -50,8 +52,8 @@ export const UpdateDialog: React.FC<{
         setMessage('You are running the latest published version of Ktav.');
       }
       if (!result.supported) setMessage(result.reason || 'In-app updates are not available in this build.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not check for updates. You can keep using Ktav offline.');
+    } catch {
+      setError('Could not check for updates. Check your internet connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -75,8 +77,9 @@ export const UpdateDialog: React.FC<{
       setDownloaded(true);
       setProgress({ percent: 100, transferred: 0, total: 0 });
       setMessage('Update downloaded and verified. Your documents will be saved before installation.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'The update could not be downloaded.');
+    } catch {
+      setMessage('');
+      setError('The update could not be downloaded or verified. Try again.');
     } finally {
       setBusy(false);
       setIsDownloading(false);
@@ -91,13 +94,17 @@ export const UpdateDialog: React.FC<{
     try {
       const safety = await window.ktavElectron.checkUpdateInstallSafety();
       if (!safety.canInstall) {
-        throw new Error(safety.reason || 'Close other Ktav windows before installing.');
+        setMessage('');
+        setError(safety.reason || 'Close other Ktav windows before installing.');
+        setBusy(false);
+        return;
       }
       await onBeforeInstall();
       await window.ktavElectron.installUpdate();
       setMessage('Installer started. Ktav will close and update.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'The update could not be installed. Your documents remain open.');
+    } catch {
+      setMessage('');
+      setError('The update could not be installed. Your documents remain open.');
       setBusy(false);
     }
   };
@@ -113,8 +120,8 @@ export const UpdateDialog: React.FC<{
     <div className="ktav-no-print fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="ktav-update-title" className="w-full max-w-md bg-surface border border-line rounded-lg shadow-xl overflow-hidden">
         <div className="h-11 px-4 border-b border-line flex items-center justify-between">
-          <h3 id="ktav-update-title" className="text-[13.5px] font-semibold text-ink">Ktav Updates</h3>
-          <button type="button" onClick={onClose} disabled={busy} className="w-7 h-7 rounded text-muted hover:text-ink disabled:opacity-40" aria-label="Close">×</button>
+          <h3 id="ktav-update-title" className="text-[13.5px] font-semibold text-ink">{t("Ktav Updates")}</h3>
+          <button type="button" onClick={onClose} disabled={busy} className="w-7 h-7 rounded text-muted hover:text-ink disabled:opacity-40" aria-label={t("Close")}>×</button>
         </div>
         <div className="p-4 space-y-3 text-[12.5px] text-ink">
           <div className="flex items-center justify-between gap-3">
@@ -139,10 +146,10 @@ export const UpdateDialog: React.FC<{
               <div className="h-1.5 rounded bg-surface-subtle overflow-hidden"><div className="h-full bg-accent transition-all" style={{ width: `${progress.percent ?? 0}%` }} /></div>
             </div>
           )}
-          {message && <p role="status" className="text-muted">{message}</p>}
-          {error && <p role="alert" className="text-danger">{error}</p>}
+          {message && <p role="status" className="text-muted">{t(message)}</p>}
+          {error && <p role="alert" className="text-danger">{t(error)}</p>}
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
-            <button type="button" onClick={() => void check()} disabled={busy} className="h-8 px-3 rounded border border-line hover:bg-surface-subtle disabled:opacity-50">Check again</button>
+            <button type="button" onClick={() => void check()} disabled={busy} className="h-8 px-3 rounded border border-line hover:bg-surface-subtle disabled:opacity-50">{t("Check again")}</button>
             <div className="flex gap-2">
               {isDownloading && (
                 <button
@@ -153,9 +160,9 @@ export const UpdateDialog: React.FC<{
                   Cancel download
                 </button>
               )}
-              <button type="button" onClick={onClose} disabled={busy} className="h-8 px-3 rounded border border-line text-muted hover:text-ink disabled:opacity-50">Close</button>
+              <button type="button" onClick={onClose} disabled={busy} className="h-8 px-3 rounded border border-line text-muted hover:text-ink disabled:opacity-50">{t("Close")}</button>
               {info?.available && !downloaded && (
-                <button type="button" onClick={() => void download()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">Download update</button>
+                <button type="button" onClick={() => void download()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">{t("Download update")}</button>
               )}
               {downloaded && (
                 <button type="button" onClick={() => void install()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">Install & restart</button>

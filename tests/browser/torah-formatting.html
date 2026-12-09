@@ -1,0 +1,109 @@
+<!doctype html><body>Pending<script type="module">
+import JSZip from 'jszip';
+import { prepareColumnPrint } from '/src/utils/printLayout.ts';
+import { applyPaintedStyle, capturePaintedStyle } from '/src/services/formatPainter.ts';
+import FindReplaceWorker from '/src/services/findReplace.worker.ts?worker&inline';
+import { expandReplacement } from '/src/services/findReplace.ts';
+import { exportToDocxBytes } from '/src/services/docxService.ts';
+import { sanitizeImportedHtml } from '/src/services/defaults.ts';
+import { captureEditorSelection, restoreEditorSelection, getEditorSelectionRange, setSelectedTextStyle } from '/src/utils/editorSelection.ts';
+import { adjustCharacterSpacing, resetInlineSpacing, adjustCharacterScale, applyTorahFormatting } from '/src/services/torahFormatting.ts';
+function check(value, label) { if (!value) throw Error(label); }
+try {
+  const root = document.createElement('div');
+  root.contentEditable = 'true';
+  root.innerHTML = '<p dir="rtl" style="letter-spacing:2pt">א<strong>בְּרֵאשִׁית</strong></p><ul><li dir="ltr"><em>English</em> tail</li></ul>';
+  document.body.append(root);
+  const hebrew = root.querySelector('strong').firstChild;
+  const latin = root.querySelector('em').firstChild;
+  const selection = getSelection();
+  selection.setBaseAndExtent(latin, 3, hebrew, 0);
+  const bookmark = captureEditorSelection(root);
+  check(adjustCharacterSpacing(root, 0.25) === 2, 'affected paragraph count');
+  restoreEditorSelection(root, bookmark);
+  check(captureEditorSelection(root).anchorOffset === bookmark.anchorOffset && captureEditorSelection(root).focusOffset === bookmark.focusOffset, 'reverse selection');
+  check(root.querySelectorAll(':scope > p, :scope > ul').length === 2 && root.querySelector('ul > li > em').textContent === 'English', 'paragraph and list structure');
+  check(root.querySelector('strong > span').style.letterSpacing === '2.25pt', 'Hebrew spacing');
+  check(root.querySelector('em > span').textContent === 'Eng' && root.querySelector('em > span').style.letterSpacing === '0.25pt', 'partial English spacing');
+  resetInlineSpacing(root, 'letterSpacing');
+  restoreEditorSelection(root, bookmark);
+  check(root.querySelector('strong > span').style.letterSpacing === 'normal', 'reset inside styled paragraph');
+  adjustCharacterScale(root, -5);
+  restoreEditorSelection(root, bookmark);
+  resetInlineSpacing(root, 'fontStretch');
+  check(root.querySelector('em > span').style.fontStretch === '100%', 'width reset');
+  const html = sanitizeImportedHtml(root.innerHTML);
+  const bytes = await exportToDocxBytes({ title:'Torah',html,direction:'rtl',pageSize:'A4',margins:'normal' });
+  const zip = await JSZip.loadAsync(bytes);
+  const xml = await zip.file('word/document.xml').async('string');
+  check(/<w:spacing w:val="40"\/><w:rtl\/><\/w:rPr><w:t[^>]*>א<\/w:t>/.test(xml), 'unselected spacing preserved');
+  check(!/<w:spacing w:val="40"[^<]*><\/w:rPr><w:t[^>]*>בְּרֵאשִׁית/.test(xml), 'selected spacing reset');
+  root.innerHTML = '<p dir="rtl"> <em>בְּרֵא</em><a href="#source">שִׁית</a> בָּרָא</p>';
+  selection.collapse(root.querySelector('em').firstChild, 0);
+  check(applyTorahFormatting(root, 'ktav:torah:first-word-bold') === 1, 'format split Hebrew first word');
+  check(Array.from(root.querySelectorAll('strong'), node => node.textContent).join('') === 'בְּרֵאשִׁית', 'whole first word bolded');
+  check(root.querySelector('em > strong') && root.querySelector('a > strong'), 'first-word emphasis and link preserved');
+  selection.collapse(root.querySelector('a strong').firstChild, 0);
+  check(applyTorahFormatting(root, 'ktav:torah:first-word-bold') === 1 && !root.querySelector('strong'), 'remove all first-word markers');
+  const quoteBytes = await exportToDocxBytes({
+    title: 'Mixed quote',
+    html: '<blockquote dir="ltr" style="margin-inline-start:36pt;text-indent:-12pt">English</blockquote><p dir="rtl">בראשית</p>',
+    direction: 'rtl', pageSize: 'A4', margins: 'normal',
+  });
+  const quoteZip = await JSZip.loadAsync(quoteBytes);
+  const quoteXml = new DOMParser().parseFromString(await quoteZip.file('word/document.xml').async('string'), 'application/xml');
+  const quoteProps = quoteXml.getElementsByTagNameNS('*', 'pPr')[0];
+  check(Array.from(quoteProps.children, child => child.localName).join(',') === 'shd,bidi,spacing,ind,jc', 'paragraph property sequence');
+  check(quoteProps.children[1].getAttribute('w:val') === '0', 'LTR quote inside RTL document');
+  check(quoteProps.children[3].getAttribute('w:start') === '720' &&
+    quoteProps.children[3].getAttribute('w:end') === '540' &&
+    quoteProps.children[3].getAttribute('w:hanging') === '240', 'quote and hanging indentation combined');
+  const worker = new FindReplaceWorker();
+  const input = 'xבראשית!';
+  const matches = await new Promise((resolve, reject) => {
+    worker.onmessage = (event) => resolve(event.data);
+    worker.onerror = reject;
+    worker.postMessage({ texts: [input], source: '(?<=x)(?<book>ברא)שית(?=!)', flags: 'gu' });
+  }).finally(() => worker.terminate());
+  check(matches[0].length === 1, 'worker lookup');
+  check(expandReplacement('$<book>', input, matches[0][0]) === 'ברא', 'lookaround and named replacement');
+  root.innerHTML = '<p><span style="font: italic bold 19pt serif; color: #234567">בראשית</span></p><p><b>alpha</b> beta</p>';
+  root.focus();
+  const source = root.querySelector('span').firstChild;
+  selection.collapse(source, 2);
+  const copied = capturePaintedStyle(root);
+  check(copied && !applyPaintedStyle(root, copied), 'caret-only stroke leaves content alone');
+  const targetStart = root.querySelector('b').firstChild;
+  const targetEnd = root.lastElementChild.lastChild;
+  const beforeText = root.textContent;
+  selection.setBaseAndExtent(targetEnd, targetEnd.length, targetStart, 1);
+  check(applyPaintedStyle(root, copied), 'paint backward partial selection');
+  check(root.textContent === beforeText, 'brush preserves all text');
+  check(selection.toString() === 'lpha beta', 'brush preserves selected text');
+  check(root.querySelector('b').textContent === 'a', 'unselected style remains intact');
+  check(root.lastElementChild.querySelector('span').style.color === 'rgb(35, 69, 103)', 'brush applies color');
+  root.innerHTML = '<p><font size="7">Outside selection</font></p><p dir="rtl"><a href="#ref">בראשית</a> English</p>';
+  const link = root.querySelector('a');
+  const hebrewText = link.firstChild;
+  const englishText = root.lastElementChild.lastChild;
+  selection.setBaseAndExtent(englishText, 4, hebrewText, 1);
+  check(setSelectedTextStyle(root, getEditorSelectionRange(root), 'fontSize', '19pt'), 'font size applied');
+  check(root.querySelector('font[size="7"]').textContent === 'Outside selection', 'unselected legacy font size preserved');
+  check(root.querySelector('a') === link && link.getAttribute('href') === '#ref', 'font size leaves link intact');
+  check(selection.toString() === 'ראשית Eng', 'font change preserves reverse mixed-script selection');
+  check(setSelectedTextStyle(root, getEditorSelectionRange(root), 'fontFamily', 'serif'), 'font family applied');
+  check(link.querySelector('span').style.fontFamily === 'serif', 'selected link text uses new font');
+  check(root.lastElementChild.textContent === 'בראשית English', 'font controls preserve all text');
+  const printSource = '<p>First</p><hr class="ktav-page-break"><p>Second</p>';
+  root.innerHTML = printSource;
+  root.style.columnCount = '2';
+  const clearPrint = prepareColumnPrint(root);
+  const printCopy = root.nextElementSibling;
+  check(printCopy?.classList.contains('ktav-paginated-print') && printCopy.children.length === 2, 'print sections at explicit page breaks');
+  check(printCopy.children[0].textContent === 'First' && printCopy.children[1].textContent === 'Second', 'print content order');
+  check(root.innerHTML === printSource, 'live editor HTML stays intact while printing');
+  clearPrint();
+  check(!root.classList.contains('ktav-print-source') && !document.querySelector('.ktav-paginated-print'), 'print copy removed');
+  document.body.textContent = 'PASS';
+} catch (err) { document.body.textContent = 'FAIL: ' + err.message; }
+</script>

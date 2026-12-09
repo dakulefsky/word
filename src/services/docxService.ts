@@ -199,7 +199,7 @@ function buildRunPr(style: RunStyle, isRtlRun: boolean): string {
     parts.push(`<w:sz w:val="${style.sizeHalfPt}"/><w:szCs w:val="${style.sizeHalfPt}"/>`);
   }
   if (style.letterSpacingTwips !== undefined) parts.push(`<w:spacing w:val="${style.letterSpacingTwips}"/>`);
-  if (style.fontStretch !== undefined) parts.push(`<w:w w:val="${style.fontStretch * 10}"/><w:wCs w:val="${style.fontStretch * 10}"/>`);
+  if (style.fontStretch !== undefined) parts.push(`<w:w w:val="${Math.round(style.fontStretch)}"/>`);
   if (style.sup) parts.push('<w:vertAlign w:val="superscript"/>');
   if (style.sub) parts.push('<w:vertAlign w:val="subscript"/>');
   if (isRtlRun) parts.push('<w:rtl/>');
@@ -335,8 +335,10 @@ function serializeInline(
   if (sz) next.sizeHalfPt = sz;
   const letterSpacing = cssLengthToTwips(st.letterSpacing);
   if (letterSpacing !== null) next.letterSpacingTwips = letterSpacing;
+  else if (st.letterSpacing === 'normal') delete next.letterSpacingTwips;
   const wordSpacing = cssLengthToTwips(st.wordSpacing);
   if (wordSpacing !== null) next.wordSpacingTwips = wordSpacing;
+  else if (st.wordSpacing === 'normal') delete next.wordSpacingTwips;
   const fontStretch = Number.parseFloat(st.fontStretch || '');
   if (Number.isFinite(fontStretch) && fontStretch >= 50 && fontStretch <= 200) next.fontStretch = fontStretch;
 
@@ -410,10 +412,11 @@ function serializeParagraph(
   if (extra?.numId) {
     pPr.push(`<w:numPr><w:ilvl w:val="${extra.ilvl ?? 0}"/><w:numId w:val="${extra.numId}"/></w:numPr>`);
   }
+  if (extra?.isQuote) pPr.push('<w:shd w:val="clear" w:color="auto" w:fill="F4F6F9"/>');
   if (isRtl) pPr.push('<w:bidi/>');
+  else if (docDir === 'rtl') pPr.push('<w:bidi w:val="0"/>');
 
   const jc = mapAlignment(el.style.textAlign || el.getAttribute('align') || '', isRtl);
-  pPr.push(`<w:jc w:val="${jc}"/>`);
 
   // Paragraph spacing and line height. CSS pt values map directly to Word twips.
   const beforeTwips = cssLengthToTwips(el.style.marginBlockStart);
@@ -434,15 +437,15 @@ function serializeParagraph(
       ? cssLengthToTwips(el.style.marginRight || el.style.paddingRight)
       : cssLengthToTwips(el.style.marginLeft || el.style.paddingLeft)) ?? 0;
   const hangingTwips = cssLengthToTwips(el.style.textIndent);
-  if (hangingTwips !== null && hangingTwips < 0) {
-    pPr.push(`<w:ind w:start="${Math.max(startTwips, Math.abs(hangingTwips))}" w:hanging="${Math.abs(hangingTwips)}"/>`);
-  } else if (startTwips > 0) {
-    pPr.push(`<w:ind w:start="${startTwips}"/>`);
-  }
-  if (extra?.isQuote) {
-    pPr.push('<w:ind w:left="540" w:right="540"/>');
-    pPr.push('<w:shd w:val="clear" w:color="auto" w:fill="F4F6F9"/>');
-  }
+  const hanging = hangingTwips !== null && hangingTwips < 0 ? Math.abs(hangingTwips) : 0;
+  const start = Math.max(startTwips, hanging, extra?.isQuote ? 540 : 0);
+  const indent = [
+    start ? `w:start="${start}"` : '',
+    extra?.isQuote ? 'w:end="540"' : '',
+    hanging ? `w:hanging="${hanging}"` : '',
+  ].filter(Boolean);
+  if (indent.length) pPr.push(`<w:ind ${indent.join(' ')}/>`);
+  pPr.push(`<w:jc w:val="${jc}"/>`);
 
   const runs = serializeInline(el, {}, isRtl, media, nextImgId);
   return `<w:p><w:pPr>${pPr.join('')}</w:pPr>${runs}</w:p>`;
@@ -753,22 +756,22 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>'}</w:pPr>
-    <w:rPr><w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/><w:sz w:val="26"/><w:szCs w:val="26"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+    <w:rPr><w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
-    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="240" w:after="120"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="CBD2DC"/></w:pBdr></w:pPr>
-    <w:rPr><w:b/><w:bCs/><w:color w:val="181A1F"/><w:sz w:val="44"/><w:szCs w:val="44"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+    <w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="CBD2DC"/></w:pBdr>${isRtlDoc ? '<w:bidi/>' : ''}<w:spacing w:before="240" w:after="120"/>${isRtlDoc ? '<w:jc w:val="right"/>' : ''}</w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="181A1F"/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>
-    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="200" w:after="80"/></w:pPr>
-    <w:rPr><w:b/><w:bCs/><w:color w:val="1F4B7A"/><w:sz w:val="34"/><w:szCs w:val="34"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+    <w:pPr>${isRtlDoc ? '<w:bidi/>' : ''}<w:spacing w:before="200" w:after="80"/>${isRtlDoc ? '<w:jc w:val="right"/>' : ''}</w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="1F4B7A"/><w:sz w:val="34"/><w:szCs w:val="34"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading3">
     <w:name w:val="heading 3"/><w:basedOn w:val="Normal"/>
-    <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : ''}<w:spacing w:before="160" w:after="60"/></w:pPr>
-    <w:rPr><w:b/><w:bCs/><w:color w:val="2F4863"/><w:sz w:val="28"/><w:szCs w:val="28"/>${isRtlDoc ? '<w:rtl/>' : ''}</w:rPr>
+    <w:pPr>${isRtlDoc ? '<w:bidi/>' : ''}<w:spacing w:before="160" w:after="60"/>${isRtlDoc ? '<w:jc w:val="right"/>' : ''}</w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="2F4863"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="FootnoteText">
     <w:name w:val="footnote text"/><w:basedOn w:val="Normal"/>
@@ -814,9 +817,9 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
     <w:sectPr>
       ${hasHeader ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : ''}
       ${pgSz}
-      ${columnsXml}
       <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="709" w:footer="709" w:gutter="0"/>
       ${borderXml}
+      ${columnsXml}
       ${isRtlDoc ? '<w:bidi/><w:rtlGutter/>' : ''}
     </w:sectPr>
   </w:body>
@@ -969,6 +972,12 @@ function textRangeAtOffsets(root: HTMLElement, start: number, end: number): Rang
   return range;
 }
 
+function readRunWidth(rPr: string): number {
+  const width = Number(/<w:w\s+w:val="(\d+)"/.exec(rPr)?.[1]);
+  // Older Ktav exports wrote tenths of a percent alongside a nonstandard w:wCs.
+  return /<w:wCs\b/.test(rPr) ? width / 10 : width;
+}
+
 function applyOpenXmlCharacterFormatting(block: HTMLElement, paragraphXml: string): void {
   const runs = paragraphXml.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
   const formatted: Array<{ start: number; end: number; style: string }> = [];
@@ -981,16 +990,13 @@ function applyOpenXmlCharacterFormatting(block: HTMLElement, paragraphXml: strin
     if (!runText) continue;
     const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(run)?.[1] || '';
     const spacing = /<w:spacing\s+w:val="(-?\d+)"/.exec(rPr)?.[1];
-    const width = /<w:w\s+w:val="(\d+)"/.exec(rPr)?.[1];
+    const scale = readRunWidth(rPr);
     const styles: string[] = [];
     if (spacing !== undefined) {
       const property = /^\s+$/u.test(runText) ? 'word-spacing' : 'letter-spacing';
       styles.push(`${property}:${Number(spacing) / 20}pt`);
     }
-    if (width !== undefined) {
-      const scale = Number(width) / 10;
-      if (scale >= 50 && scale <= 200) styles.push(`font-stretch:${scale}%`);
-    }
+    if (scale >= 50 && scale <= 200) styles.push(`font-stretch:${scale}%`);
     if (styles.length) formatted.push({ start: offset, end: offset + runText.length, style: styles.join(';') });
     allRunText += runText;
     offset += runText.length;
@@ -1034,16 +1040,13 @@ function parseRunXmlToHtml(runXml: string): string {
   if (hasItalic) out = `<em>${out}</em>`;
   if (hasBold) out = `<strong>${out}</strong>`;
   const spacingValue = /<w:spacing\s+w:val="(-?\d+)"/.exec(rPr)?.[1];
-  const widthValue = /<w:w\s+w:val="(\d+)"/.exec(rPr)?.[1];
+  const scale = readRunWidth(rPr);
   const runStyles: string[] = [];
   if (spacingValue !== undefined) {
     const cssName = /^\s+$/u.test(texts.join('')) ? 'word-spacing' : 'letter-spacing';
     runStyles.push(`${cssName}:${Number(spacingValue) / 20}pt`);
   }
-  if (widthValue !== undefined) {
-    const scale = Number(widthValue) / 10;
-    if (scale >= 50 && scale <= 200) runStyles.push(`font-stretch:${scale}%`);
-  }
+  if (scale >= 50 && scale <= 200) runStyles.push(`font-stretch:${scale}%`);
   if (runStyles.length) out = `<span style="${runStyles.join(';')}">${out}</span>`;
   const rFontsTag = /<w:rFonts\s+([^/>]+)/.exec(rPr)?.[1];
   if (rFontsTag) {
@@ -1086,11 +1089,21 @@ export async function importDocxBytes(
     rawFootnotesXml = (await zip.file('word/footnotes.xml')?.async('string')) || '';
     rawHeaderXml = (await zip.file('word/header1.xml')?.async('string')) || '';
     if (rawDocXml) {
-      const sectionColumns = /<w:sectPr[\s\S]*?<w:cols\s+[^>]*w:num="(\d+)"/.exec(rawDocXml)?.[1];
-      columns = sectionColumns && Number(sectionColumns) >= 2 ? 2 : 1;
-      const hasSectBidi = /<w:sectPr[\s\S]*?<w:bidi(?:\s|\/|>)/.test(rawDocXml);
-      if (hasSectBidi) docDirection = 'rtl';
-      else if (/<w:sectPr/.test(rawDocXml)) docDirection = 'ltr';
+      // Ktav currently has one document-wide layout. Use the final body section,
+      // which can differ from the earlier paragraph-level section breaks.
+      const lastSection = Array.from(rawDocXml.matchAll(
+        /<w:sectPr\b[^>]*?(?:\/>|>[\s\S]*?<\/w:sectPr>)/g
+      )).at(-1);
+      const finalSection = lastSection && /^\s*<\/w:body>/.test(
+        rawDocXml.slice(lastSection.index + lastSection[0].length)
+      ) ? lastSection[0] : '';
+
+      if (finalSection) {
+        const sectionColumns = /<w:cols\b[^>]*\bw:num\s*=\s*["'](\d+)["']/.exec(finalSection)?.[1];
+        columns = Number(sectionColumns) >= 2 ? 2 : 1;
+        const bidi = /<w:bidi\b[^>]*>/.exec(finalSection)?.[0];
+        docDirection = bidi && !/\bw:val\s*=\s*["'](?:0|false|off)["']/.test(bidi) ? 'rtl' : 'ltr';
+      }
 
       const paraMatches = rawDocXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
       for (const pm of paraMatches) {

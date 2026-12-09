@@ -45,10 +45,9 @@ This was a source-level review plus CI validation. It is not a substitute for ex
 - The renderer now captures the live editor DOM, saves the workspace and recovery journal, reads both back, and only acknowledges close after verification.
 - The NSIS updater is configured to relaunch Ktav after a successful silent install.
 
-## Known multi-window limitation
+## Desktop workspace ownership
 
-- The File menu's **New Window** command creates another renderer while all windows persist to the same installation-wide workspace file. Concurrent edits can overwrite one another because there is no per-window isolation or merge protocol; the app now warns before opening another window, and the updater refuses to run with multiple windows open.
-- The in-app updater refuses to install while multiple windows are open, but ordinary multi-window editing remains a data-integrity risk. The long-term fix is per-window document state or a main-process shared workspace coordinator; until then, use one Ktav window.
+The Electron main process reuses an existing editor window for subsequent launches and file associations. The File menu no longer offers a second writer to the shared workspace. Document tabs are still available in the primary window. Browser tabs use a separate persistence implementation and still need a concurrency review.
 
 ## Remaining verification
 
@@ -105,3 +104,55 @@ stable.
     limit before reading bytes; both image drops and image-picker imports are capped at 20 MB.
     File-open failures are surfaced to the user instead of becoming unhandled
     promise rejections.
+
+## December 8 commercial-readiness audit
+
+This pass followed editor state through export, Electron window ownership and shutdown, then checked the DOCX serializer, find loop, startup integration and packaging configuration. A full release qualification remains open.
+
+| Area | Findings and verification |
+| --- | --- |
+| Desktop workspace ownership | Removed the second writer to the installation workspace. File launches are routed into the same window. Source regression passes. Repeat on installed Windows, including file associations and close/reopen. |
+| Save, close and recovery | File export preserves edits that arrived during the save and clears dirty state only for the exported revision. Save-and-close leaves newer changes open and carries column layout into Word export. Desktop close uses its verified IPC write without an additional unload write, and aborts confirmation if the editor changes while persistence is checked. Exercise slow disks, simultaneous autosave/recovery, canceled dialogs, app termination and browser-tab concurrency before distribution. |
+| Torah editing and interoperability | Chromium exercises reverse mixed-script selections, first-word formatting across inline markup, spacing resets and DOCX paragraph properties. Word export combines quote and hanging indentation into one property, preserves LTR paragraph direction inside an RTL document and avoids inherited RTL run styles. Full OpenXML schema validation and real Word round-trips with lists, notes, tables and section layouts are pending. Accurate glyph scaling, page-aware columns and shared undo coverage remain open. |
+| Search and macros | Unicode match iteration advances correctly past zero-width matches. A cancelable worker runs search and limits results to 10,000 matches before allowing replacement. Replacement keeps original regex captures and surrounding text. Search still works one text node at a time, so text split across markup remains a gap. Recorded Torah commands now use the same native formatting dispatcher as the menu, and macro direction steps share the macro’s undo commit. |
+| Printing and PDF | Electron uses native printing and Chromium PDF generation. Installed Windows PDF output and physical printing still need verification with mixed RTL/LTR lines, notes, borders, headers and columns. |
+| Imports and large files | Desktop and browser guard file size before reading. DOCX decompression needs a separate expanded-size/resource-bound review, and large document editing needs measured latency. |
+| Lexical and library integration | The generated Hspell asset passes the local suite. Installed Windows Kitvei and Otzaria workflows, corpus quality review, indexing, and offline operation remain pending. |
+| Installer and updates | The revised sidecar staging workflow needs remote Windows CI. The pinned Electron runtime, installer signing and publisher identity, clean install, offline launch, and checksum-verified upgrade need release validation. |
+| Commercial distribution | LICENSES.md inventories known components. Review Klei Kodesh, Hspell, assets, databases, fonts, dependency notices, corresponding source, and the intended distribution model against the actual installer before release. |
+
+Local verification passed 68 automated tests with the Hspell assets staged, TypeScript, Electron main and preload syntax, the production renderer build and the Chromium formatting regression. No public release was made.
+
+The follow-up search audit brought the local suite to 69 passing tests. Production Chromium verified a named-capture replacement with lookbehind and lookahead, undo, timeout on a slow pattern and continued typing. The Chromium formatting fixture also verified the shared native dispatcher. Installed-Windows worker behavior and complete macro playback through the UI remain to be tested.
+
+## December 9 formatting consolidation and branding check
+
+Font family, font size, Torah inline formatting and Format Painter share selection validation, text slicing and wrapping. The font size control no longer rewrites existing legacy size-7 content outside the selection. Undo and redo share one history update, and typing controls keep their native undo shortcuts. Chromium verified the font toolbar with a reverse mixed-script selection and a link, plus Format Painter text preservation and Command-Z. The 69-test suite, TypeScript and production build passed.
+
+The toolbar and About icon decoded from the local production PNG in Chromium with external requests blocked and from the local file URL in macOS Electron. The installed Windows shortcut and installer icon still need a Windows check.
+
+## December 9 desktop runtime and update audit
+
+The production renderer was launched in macOS Electron 45.6.2 with a disposable user profile. The smoke check covered local startup, both offline dictionaries, TXT import, regex replacement, DOCX export and reimport, PDF creation, verified shutdown, and workspace reopening. Electron exposed a production-only Find & Replace failure: the app content policy rejected the packaged blob worker. The app policy now explicitly permits its local worker, and the same desktop test passed on retry. Search failures display their actual status.
+
+The Windows workflow now pins Electron 45.6.2 and electron-builder 26.18.0. The Windows configuration passed the new builder schema. Vite moved to 8.4.2, and the renderer dependency graph dropped unused AI/server/animation/build packages. The frozen lockfile installed cleanly, all 69 tests passed, and Bun reported no advisories for the 164 packages it checked. That audit covers the locked renderer graph. The Windows toolchain and upstream sidecar are tested separately.
+
+The live Ktav updater returned an unpublished-release status. A Windows run is still needed to build and install the NSIS package, exercise the actual update download/install, and test Kitvei Hakodesh and Otzaria in the packaged app.
+
+Inspection of the runtime PDF found a trailing blank page caused by the on-screen paper wrapper's fixed minimum height. Print layout now releases the workspace and paper wrapper heights. A rerun of the Electron smoke test and PDF text extraction confirmed one page for the short sample, with the edited document text and no toolbar text. Multi-page headers and two-column print layout still require representative documents.
+
+### Recovery and multi-page PDF follow-up
+
+Workspace writes now record a save timestamp, and startup filters stale and duplicate recovery journals while remaining compatible with older workspaces. In disposable Electron profiles, Ktav opened the newer workspace without offering the stale journal, and successfully restored a separate newer journal through the recovery banner. The regression suite has 70 passing tests.
+
+Electron PDF tests exposed a one-column pagination bug: setting CSS column count to one still created a multicolumn context that swallowed an explicit page break. One-column documents now use normal block flow. PDF text extraction confirmed the explicit break produced two pages and automatic pagination preserved 130 paragraphs across six nonblank pages. Two-column page breaks and multi-page headers remain open.
+
+### Interface language
+
+Ktav now defaults to Hebrew and right-to-left navigation. File → Settings → Interface language switches the main app interface between Hebrew and English and persists the choice with the workspace. Document and paragraph direction remain independent. The macOS Electron check verified the Hebrew default for an existing workspace without a preference, immediate switching, preference persistence across restart, and an unchanged LTR document. Some secondary copy, native dialogs and embedded library screens have their own language handling.
+
+Interface direction is now a separate workspace setting. It defaults to RTL regardless of language. The Electron check verified English with an RTL interface, Hebrew with an LTR interface, persisted preferences, and unchanged document direction.
+
+### Explicit page breaks in two-column PDFs
+
+The Electron fixture reproduced a two-column print bug in which Chromium discarded a manual break inside the multicolumn box. The print view now creates separate two-column boxes at top-level page breaks and removes them afterward. The live editor keeps its document HTML. PDF text extraction verified the text before and after an explicit break on separate pages and all 130 paragraphs across three pages of a separate two-column fixture. Multi-page headers and installed Windows print testing remain open.

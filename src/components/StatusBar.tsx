@@ -1,3 +1,4 @@
+import { useUiText } from '../services/uiLanguage';
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { DocDirection, PageSize, SpellMode } from '../types/ktav';
@@ -40,24 +41,26 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onToggleSpellDrawer,
   onToggleParagraphDir,
   onZoomChange,
-}) => (
+}) => {
+  const t = useUiText();
+  return (
   <footer className="ktav-no-print h-7 bg-surface border-t border-line px-3 flex items-center justify-between text-[11.5px] text-muted select-none shrink-0">
     <div className="flex items-center gap-2 min-w-0 truncate tabular-nums">
       <span className={saveStatus === 'Saved' ? 'text-muted' : 'text-accent font-medium'}>
-        {saveStatus}
+        {t(saveStatus)}
       </span>
       <span aria-hidden="true">·</span>
       <span>
-        {pages} {pages === 1 ? 'page' : 'pages'}
+        {pages} {t(pages === 1 ? 'page' : 'pages')}
       </span>
       <span aria-hidden="true">·</span>
-      <span>{words.toLocaleString()} words</span>
+      <span>{words.toLocaleString()} {t('words')}</span>
       <span aria-hidden="true">·</span>
-      <span className="hidden sm:inline">{chars.toLocaleString()} characters</span>
+      <span className="hidden sm:inline">{chars.toLocaleString()} {t('characters')}</span>
       {isTrackChanges && (
         <>
           <span aria-hidden="true">·</span>
-          <span className="text-accent">Tracking changes</span>
+          <span className="text-accent">{t('Tracking changes')}</span>
         </>
       )}
     </div>
@@ -67,9 +70,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         type="button"
         onClick={onToggleSpellDrawer}
         className="hover:text-ink transition-colors whitespace-nowrap"
-        title="Open Spell-Check language & review panel"
+        title={t("Open Spell-Check language & review panel")}
       >
-        Spell: {SPELL_MODE_TEXT[spellMode]}
+        {t('Spell:')} {t(SPELL_MODE_TEXT[spellMode])}
         {spellMode !== 'off' && spellIssueCount > 0 ? ` (${spellIssueCount})` : ''}
       </button>
       <span aria-hidden="true">·</span>
@@ -77,9 +80,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         type="button"
         onClick={onToggleParagraphDir}
         className="hover:text-ink transition-colors whitespace-nowrap"
-        title="Toggle current paragraph direction"
+        title={t("Toggle current paragraph direction")}
       >
-        {paragraphDirection === 'rtl' ? 'RTL (Hebrew)' : 'LTR (English)'}
+        {t(paragraphDirection === 'rtl' ? 'RTL (Hebrew)' : 'LTR (English)')}
       </button>
       <span aria-hidden="true">·</span>
       <span>{pageSize}</span>
@@ -89,7 +92,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           type="button"
           onClick={() => onZoomChange(Math.max(50, zoom - 10))}
           className="w-4 h-4 inline-flex items-center justify-center rounded hover:bg-surface-subtle hover:text-ink"
-          aria-label="Zoom out"
+          aria-label={t("Zoom out")}
         >
           <Minus className="w-3 h-3" />
         </button>
@@ -97,7 +100,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           type="button"
           onClick={() => onZoomChange(100)}
           className="w-9 text-center hover:text-ink"
-          title="Reset zoom to 100%"
+          title={t("Reset zoom to 100%")}
         >
           {zoom}%
         </button>
@@ -105,11 +108,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           type="button"
           onClick={() => onZoomChange(Math.min(200, zoom + 10))}
           className="w-4 h-4 inline-flex items-center justify-center rounded hover:bg-surface-subtle hover:text-ink"
-          aria-label="Zoom in"
+          aria-label={t("Zoom in")}
         >
           <Plus className="w-3 h-3" />
         </button>
       </div>
     </div>
   </footer>
-);
+  );
+};

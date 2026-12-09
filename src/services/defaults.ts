@@ -44,6 +44,8 @@ export const DEFAULT_KEYBINDINGS: Record<string, string> = {
 };
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
+  uiLanguage: 'he',
+  uiDirection: 'rtl',
   theme: 'light',
   darkPaper: false,
   zoom: 100,

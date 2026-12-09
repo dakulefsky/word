@@ -301,21 +301,24 @@ function requestWindowCloseConfirmation(win) {
 }
 
 function createWindow(openFilePath = null) {
+  // A renderer owns the entire shared workspace snapshot. Reuse it for
+  // subsequent launches and file opens so there is only one desktop writer.
+  const existing = Array.from(windows).find((win) => !win.isDestroyed());
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    if (openFilePath) enqueueOpenFile(existing, openFilePath);
+    return existing;
+  }
+
   // Packaged builds carry the generated Windows ICO in process.resourcesPath.
-  // Keep the bundled JPG as a development/fallback icon.
+  // Use the same PNG mark when developing without the generated ICO.
   let iconPath = app.isPackaged
     ? path.join(process.resourcesPath, 'icon.ico')
     : path.join(__dirname, '..', 'build', 'icon.ico');
   if (!fs.existsSync(iconPath)) {
-    iconPath = path.join(
-      __dirname,
-      '..',
-      'dist',
-      'src',
-      'assets',
-      'images',
-      'ktav_app_icon_1796585635824.jpg'
-    );
+    iconPath = path.join(__dirname, '..', 'public', 'brand', 'ktav-icon.png');
+    if (app.isPackaged) iconPath = path.join(__dirname, '..', 'dist', 'brand', 'ktav-icon.png');
   }
 
   const win = new BrowserWindow({
@@ -489,7 +492,7 @@ if (!gotLock) {
         ? "default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'none'; object-src 'none'; frame-ancestors 'self';"
         : isKitveiHost
           ? "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none';"
-          : "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; object-src 'none';";
+          : "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none';";
       callback({
         responseHeaders: {
           ...details.responseHeaders,
@@ -823,28 +826,6 @@ ipcMain.handle('ktav:printToPdf', async (event, options = {}) => {
     margins: { top: 0.2, bottom: 0.2, left: 0.2, right: 0.2 },
     preferCSSPageSize: true,
   });
-});
-
-ipcMain.handle('ktav:newWindow', async (event) => {
-  if (windows.size > 0) {
-    const current = BrowserWindow.fromWebContents(event.sender);
-    const options = {
-      type: 'warning',
-      title: 'Multiple windows share one workspace',
-      message: 'Opening another Ktav window can cause one window to overwrite changes from another.',
-      detail: 'Ktav currently stores one shared workspace for the installation. Use one window whenever possible.',
-      buttons: ['Cancel', 'Open another window anyway'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    };
-    const result = current
-      ? await dialog.showMessageBox(current, options)
-      : await dialog.showMessageBox(options);
-    if (result.response !== 1) return false;
-  }
-  createWindow();
-  return true;
 });
 
 ipcMain.handle('ktav:openOtzariaReference', async (_event, reference) => {

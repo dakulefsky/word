@@ -380,11 +380,4 @@ export const KtavHost = {
     return () => {};
   },
 
-  async openNewWindow(): Promise<boolean> {
-    if (window.ktavElectron) {
-      await window.ktavElectron.newWindow();
-      return true;
-    }
-    return false;
-  },
 };

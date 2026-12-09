@@ -31,7 +31,7 @@ test('Windows release workflow builds checksum-verified update assets and protec
   const preload = await fs.readFile(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
   const app = await fs.readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 
-  assert.equal(pkg.version, '2.3.0');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.match(workflow, /contents: write/);
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /Verify release tag matches package version/);
@@ -109,7 +109,7 @@ test('Updater detects a newer published stable release and its required assets',
     }),
   });
   try {
-    const result = await updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.0' });
+    const result = await updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.0' }, 'win32');
     assert.equal(result.supported, true);
     assert.equal(result.available, true);
     assert.equal(result.currentVersion, '2.3.0');
@@ -135,11 +135,22 @@ test('Updater reports no update when the published stable version matches the in
     }),
   });
   try {
-    const result = await updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.0' });
+    const result = await updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.0' }, 'win32');
     assert.equal(result.supported, true);
     assert.equal(result.available, false);
     assert.equal(result.latestVersion, '2.3.0');
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('Updater distinguishes an unpublished release from a network failure', async (t) => {
+  const app = { isPackaged: true, getVersion: () => '2.3.0' };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => ({ status: 404, ok: false }));
+  const missing = await updater.fetchLatestRelease(app, 'win32');
+  assert.equal(missing.releaseStatus, 'not-published');
+  assert.equal(missing.available, false);
+
+  fetch.mock.mockImplementation(async () => { throw new TypeError('fetch failed'); });
+  await assert.rejects(updater.fetchLatestRelease(app, 'win32'), /fetch failed/);
 });

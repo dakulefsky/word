@@ -1,3 +1,5 @@
+import { useUiText, normalizeUiLanguage } from '../services/uiLanguage';
+import { KtavBrand } from './KtavBrand';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Play, Plus, Trash2, X } from 'lucide-react';
 import type {
@@ -9,6 +11,7 @@ import type {
   PageSize,
   QuickClip,
   WorkspaceSettings,
+  UiLanguage,
   OtzariaBridgeInfo,
 } from '../types/ktav';
 import {
@@ -27,6 +30,7 @@ const ModalFrame: React.FC<{
   widthClass?: string;
   children: React.ReactNode;
 }> = ({ title, onClose, widthClass = 'max-w-lg', children }) => {
+  const t = useUiText();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
@@ -50,12 +54,12 @@ const ModalFrame: React.FC<{
       className={`w-full ${widthClass} bg-surface border border-line rounded-lg shadow-xl overflow-hidden flex flex-col max-h-[85vh]`}
     >
       <div className="h-11 px-4 border-b border-line flex items-center justify-between shrink-0">
-        <h3 className="text-[13.5px] font-semibold text-ink">{title}</h3>
+        <h3 className="text-[13.5px] font-semibold text-ink">{t(title)}</h3>
         <button
           type="button"
           onClick={onClose}
           className="w-7 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle"
-          aria-label="Close dialog"
+          aria-label={t("Close dialog")}
         >
           <X className="w-4 h-4" />
         </button>
@@ -66,8 +70,46 @@ const ModalFrame: React.FC<{
   );
 };
 
+export function LanguageSettingsDialog({ language, direction, onChange, onDirectionChange, onClose }: {
+  language: UiLanguage;
+  direction: DocDirection;
+  onDirectionChange: (direction: DocDirection) => void;
+  onChange: (language: UiLanguage) => void;
+  onClose: () => void;
+}) {
+  const t = useUiText();
+  return (
+    <ModalFrame title="Settings" onClose={onClose} widthClass="max-w-sm">
+      <label className="grid gap-1.5">
+        <span className="font-medium text-ink">{t('Interface language')}</span>
+        <select
+          value={language}
+          onChange={(event) => onChange(normalizeUiLanguage(event.currentTarget.value))}
+          className="h-9 px-2 bg-surface-subtle border border-line rounded"
+        >
+          <option value="he" lang="he">עברית</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </label>
+      <label className="grid gap-1.5">
+        <span className="font-medium text-ink">{t('Interface direction')}</span>
+        <select
+          value={direction}
+          onChange={(event) => onDirectionChange(event.currentTarget.value === 'ltr' ? 'ltr' : 'rtl')}
+          className="h-9 px-2 bg-surface-subtle border border-line rounded"
+        >
+          <option value="rtl">{t('Right to left')}</option>
+          <option value="ltr">{t('Left to right')}</option>
+        </select>
+      </label>
+      <p className="text-muted">{t('Document direction is set separately in each document.')}</p>
+    </ModalFrame>
+  );
+}
+
 /* ── Otzaria Local Connection ── */
 export const OtzariaConnectDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const t = useUiText();
   const [info, setInfo] = useState<OtzariaBridgeInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -109,7 +151,7 @@ export const OtzariaConnectDialog: React.FC<{ onClose: () => void }> = ({ onClos
   };
 
   return (
-    <ModalFrame title="Connect to Otzaria" onClose={onClose} widthClass="max-w-md">
+    <ModalFrame title={t("Connect to Otzaria")} onClose={onClose} widthClass="max-w-md">
       <p className="text-muted leading-relaxed">
         Connect Ktav to Otzaria on this computer. Select a passage in an Otzaria book,
         right-click, and choose <b>שלח לכתב</b> to insert the text and its source into
@@ -180,8 +222,10 @@ export const FindReplaceBar: React.FC<{
   onReplaceOne: () => void;
   onReplaceAll: () => void;
   onClose: () => void;
-}> = (p) => (
-  <div className="ktav-no-print fixed top-22 right-6 z-40 w-96 bg-surface border border-line rounded-md shadow-lg p-2.5 space-y-2 text-[12px]">
+}> = (p) => {
+  const t = useUiText();
+  return (
+  <div className="ktav-no-print fixed top-22 end-6 z-40 w-96 bg-surface border border-line rounded-md shadow-lg p-2.5 space-y-2 text-[12px]">
     <div className="flex items-center gap-1.5">
       <input
         type="text"
@@ -196,7 +240,7 @@ export const FindReplaceBar: React.FC<{
             p.onClose();
           }
         }}
-        placeholder="Find in document…"
+        placeholder={t("Find in document…")}
         dir="auto"
         autoFocus
         className="flex-1 min-w-0 h-7 px-2 bg-surface-subtle border border-line rounded text-ink"
@@ -212,7 +256,7 @@ export const FindReplaceBar: React.FC<{
             ? 'border-accent bg-accent-soft text-accent'
             : 'border-transparent text-muted hover:bg-surface-subtle'
         }`}
-        title="Match case"
+        title={t("Match case")}
       >
         Aa
       </button>
@@ -224,7 +268,7 @@ export const FindReplaceBar: React.FC<{
             ? 'border-accent bg-accent-soft text-accent'
             : 'border-transparent text-muted hover:bg-surface-subtle'
         }`}
-        title="Use regular expressions"
+        title={t("Use regular expressions")}
         aria-pressed={p.regexMode}
       >
         .*
@@ -234,7 +278,7 @@ export const FindReplaceBar: React.FC<{
         onClick={p.onPrev}
         disabled={p.matchCount === 0}
         className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-35"
-        title="Previous match (Shift+Enter)"
+        title={t("Previous match (Shift+Enter)")}
       >
         <ChevronUp className="w-3.5 h-3.5" />
       </button>
@@ -243,7 +287,7 @@ export const FindReplaceBar: React.FC<{
         onClick={p.onNext}
         disabled={p.matchCount === 0}
         className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-35"
-        title="Next match (Enter)"
+        title={t("Next match (Enter)")}
       >
         <ChevronDown className="w-3.5 h-3.5" />
       </button>
@@ -251,7 +295,7 @@ export const FindReplaceBar: React.FC<{
         type="button"
         onClick={p.onClose}
         className="w-6 h-7 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface-subtle"
-        title="Close (Esc)"
+        title={t("Close (Esc)")}
       >
         <X className="w-3.5 h-3.5" />
       </button>
@@ -259,7 +303,7 @@ export const FindReplaceBar: React.FC<{
 
     {p.error ? (
       <div role="alert" className="text-[11px] text-danger px-1">
-        Invalid regular expression: {p.error}
+        {t(p.error)}
       </div>
     ) : p.regexMode ? (
       <div className="text-[10.5px] text-muted px-1">
@@ -273,7 +317,7 @@ export const FindReplaceBar: React.FC<{
           type="text"
           value={p.replacement}
           onChange={(e) => p.onReplacementChange(e.target.value)}
-          placeholder="Replace with…"
+          placeholder={t("Replace with…")}
           dir="auto"
           className="flex-1 min-w-0 h-7 px-2 bg-surface-subtle border border-line rounded text-ink"
         />
@@ -283,7 +327,7 @@ export const FindReplaceBar: React.FC<{
           disabled={p.matchCount === 0}
           className="px-2 h-7 rounded border border-line text-ink hover:bg-surface-subtle disabled:opacity-35 whitespace-nowrap"
         >
-          Replace
+          {t("Replace")}
         </button>
         <button
           type="button"
@@ -291,7 +335,7 @@ export const FindReplaceBar: React.FC<{
           disabled={p.matchCount === 0}
           className="px-2 h-7 rounded bg-accent hover:bg-accent-hover text-white disabled:opacity-35 whitespace-nowrap"
         >
-          All
+          {t("All")}
         </button>
       </div>
     ) : (
@@ -300,11 +344,12 @@ export const FindReplaceBar: React.FC<{
         onClick={p.onToggleReplace}
         className="text-[11px] text-accent hover:underline"
       >
-        Show Replace
+        {t("Show Replace")}
       </button>
     )}
   </div>
-);
+  );
+};
 
 /* ── Templates Modal ── */
 export const TemplatesDialog: React.FC<{
@@ -345,6 +390,7 @@ export const TableDialog: React.FC<{
   onInsert: (rows: number, cols: number, headerRow: boolean, dir: DocDirection) => void;
   onClose: () => void;
 }> = ({ defaultDir, onInsert, onClose }) => {
+  const t = useUiText();
   const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
   const [headerRow, setHeaderRow] = useState(true);
@@ -400,7 +446,7 @@ export const TableDialog: React.FC<{
           onClick={onClose}
           className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="button"
@@ -424,13 +470,14 @@ export const LinkDialog: React.FC<{
   onInsertDocRef: (docId: string, label: string) => void;
   onClose: () => void;
 }> = ({ openDocs, onInsertUrl, onInsertDocRef, onClose }) => {
+  const t = useUiText();
   const [mode, setMode] = useState<'url' | 'doc'>('doc');
   const [url, setUrl] = useState('https://');
   const [label, setLabel] = useState('');
   const [targetDocId, setTargetDocId] = useState(openDocs[0]?.id || '');
 
   return (
-    <ModalFrame title="Insert Link or Cross-Reference" onClose={onClose} widthClass="max-w-md">
+    <ModalFrame title={t("Insert Link or Cross-Reference")} onClose={onClose} widthClass="max-w-md">
       <div className="flex gap-1 p-1 bg-surface-subtle rounded border border-line">
         <button
           type="button"
@@ -498,7 +545,7 @@ export const LinkDialog: React.FC<{
           onClick={onClose}
           className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="button"
@@ -530,6 +577,7 @@ export const PageSetupDialog: React.FC<{
   ) => void;
   onClose: () => void;
 }> = ({ doc, settings, onApply, onClose }) => {
+  const t = useUiText();
   const [pageSize, setPageSize] = useState<PageSize>(doc.pageSize);
   const [margins, setMargins] = useState<MarginPreset>(doc.margins);
   const [pageBorder, setPageBorder] = useState(doc.pageBorder);
@@ -543,7 +591,7 @@ export const PageSetupDialog: React.FC<{
     <ModalFrame title="Page Setup & Editor Defaults" onClose={onClose} widthClass="max-w-md">
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1">
-          <span className="text-[11.5px] text-muted block">Page Size</span>
+          <span className="text-[11.5px] text-muted block">{t("Page Size")}</span>
           <select
             value={pageSize}
             onChange={(e) => setPageSize(e.target.value as PageSize)}
@@ -554,30 +602,30 @@ export const PageSetupDialog: React.FC<{
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[11.5px] text-muted block">Margins</span>
+          <span className="text-[11.5px] text-muted block">{t("Margins")}</span>
           <select
             value={margins}
             onChange={(e) => setMargins(e.target.value as MarginPreset)}
             className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
           >
-            <option value="normal">Normal (20 mm)</option>
-            <option value="narrow">Narrow (12.7 mm)</option>
-            <option value="wide">Wide (31.7 mm)</option>
+            <option value="normal">{t("Normal (20 mm)")}</option>
+            <option value="narrow">{t("Narrow (12.7 mm)")}</option>
+            <option value="wide">{t("Wide (31.7 mm)")}</option>
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[11.5px] text-muted block">Document Direction</span>
+          <span className="text-[11.5px] text-muted block">{t("Document Direction")}</span>
           <select
             value={direction}
             onChange={(e) => setDirection(e.target.value as DocDirection)}
             className="w-full h-8 px-2 bg-surface-subtle border border-line rounded"
           >
-            <option value="rtl">Right-to-Left (Hebrew)</option>
-            <option value="ltr">Left-to-Right (English)</option>
+            <option value="rtl">{t("Right-to-Left (Hebrew)")}</option>
+            <option value="ltr">{t("Left-to-Right (English)")}</option>
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[11.5px] text-muted block">Default Line Spacing</span>
+          <span className="text-[11.5px] text-muted block">{t("Default Line Spacing")}</span>
           <select
             value={defaultLineHeight}
             onChange={(e) => setDefaultLineHeight(Number(e.target.value))}
@@ -598,16 +646,16 @@ export const PageSetupDialog: React.FC<{
           checked={pageBorder}
           onChange={(e) => setPageBorder(e.target.checked)}
         />
-        <span>Draw subtle frame border around page</span>
+        <span>{t("Draw subtle frame border around page")}</span>
       </label>
 
       <div className="pt-3 border-t border-line grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <span className="text-[11.5px] text-muted block">Default Font</span>
+          <span className="text-[11.5px] text-muted block">{t("Default Font")}</span>
           <FontPicker value={defaultFont} onChange={setDefaultFont} compact={false} />
         </div>
         <label className="space-y-1">
-          <span className="text-[11.5px] text-muted block">Default Size (pt)</span>
+          <span className="text-[11.5px] text-muted block">{t("Default Size (pt)")}</span>
           <select
             value={defaultFontSizePt}
             onChange={(e) => setDefaultFontSizePt(Number(e.target.value))}
@@ -623,7 +671,7 @@ export const PageSetupDialog: React.FC<{
       </div>
 
       <label className="space-y-1 block">
-        <span className="text-[11.5px] text-muted block">Author Name (for comments)</span>
+        <span className="text-[11.5px] text-muted block">{t("Author Name (for comments)")}</span>
         <input
           type="text"
           value={authorName}
@@ -639,7 +687,7 @@ export const PageSetupDialog: React.FC<{
           onClick={onClose}
           className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="button"
@@ -652,7 +700,7 @@ export const PageSetupDialog: React.FC<{
           }}
           className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium"
         >
-          Apply
+          {t("Apply")}
         </button>
       </div>
     </ModalFrame>
@@ -670,12 +718,13 @@ export const MacrosDialog: React.FC<{
   onAddTextMacro: (name: string, lines: string) => void;
   onClose: () => void;
 }> = (p) => {
+  const t = useUiText();
   const [tab, setTab] = useState<'macros' | 'shortcuts'>('macros');
   const [name, setName] = useState('');
   const [script, setScript] = useState('');
 
   return (
-    <ModalFrame title="Macros & Keyboard Shortcuts" onClose={p.onClose} widthClass="max-w-lg">
+    <ModalFrame title={t("Macros & Keyboard Shortcuts")} onClose={p.onClose} widthClass="max-w-lg">
       <div className="flex gap-1 p-1 bg-surface-subtle rounded border border-line">
         <button
           type="button"
@@ -813,11 +862,12 @@ export const ClipsDialog: React.FC<{
   onDelete: (id: string) => void;
   onClose: () => void;
 }> = ({ clips, onInsert, onAdd, onDelete, onClose }) => {
+  const t = useUiText();
   const [label, setLabel] = useState('');
   const [content, setContent] = useState('');
 
   return (
-    <ModalFrame title="Quick Clips & Torah Phrases" onClose={onClose} widthClass="max-w-md">
+    <ModalFrame title={t("Quick Clips & Torah Phrases")} onClose={onClose} widthClass="max-w-md">
       <div className="divide-y divide-line border border-line rounded max-h-56 overflow-y-auto">
         {clips.map((c) => (
           <div key={c.id} className="px-3 py-2 flex items-center justify-between gap-2">
@@ -890,6 +940,7 @@ export const BookCompilerDialog: React.FC<{
   onCompile: (title: string, html: string) => void;
   onClose: () => void;
 }> = ({ openDocs, archive, onCompile, onClose }) => {
+  const t = useUiText();
   const sources = [
     ...openDocs.map((d) => ({ id: d.id, title: d.title, html: d.contentHtml, kind: 'Open Tab' })),
     ...archive.map((a) => ({ id: a.id, title: a.title, html: a.contentHtml, kind: 'Archive' })),
@@ -902,7 +953,7 @@ export const BookCompilerDialog: React.FC<{
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   return (
-    <ModalFrame title="Book Compiler (Merge Chapters)" onClose={onClose} widthClass="max-w-md">
+    <ModalFrame title={t("Book Compiler (Merge Chapters)")} onClose={onClose} widthClass="max-w-md">
       <p className="text-[12px] text-muted">
         Combine multiple open tabs and archived drafts into a single compiled manuscript ready for DOCX export or printing.
       </p>
@@ -950,7 +1001,7 @@ export const BookCompilerDialog: React.FC<{
           onClick={onClose}
           className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="button"
@@ -978,16 +1029,8 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <ModalFrame title="About Ktav (כתב)" onClose={onClose} widthClass="max-w-md">
       <div className="flex items-center gap-3.5">
-        <img
-          src="/src/assets/images/ktav_app_icon_1796585635824.jpg"
-          alt="Ktav application icon"
-          referrerPolicy="no-referrer"
-          className="w-12 h-12 rounded-lg object-cover border border-line shrink-0"
-        />
-        <div>
-          <div className="text-base font-semibold text-ink">Ktav (כתב)</div>
-          <div className="text-[12px] text-muted">{KtavHost.getRuntimeLabel()}</div>
-        </div>
+        <KtavBrand />
+        <span className="text-[12px] text-muted">{KtavHost.getRuntimeLabel()}</span>
       </div>
       <p className="text-[12px] text-muted leading-relaxed">
         Standalone, offline-first word processor for Hebrew, Rabbinic Aramaic, and English scholarly writing. Your documents stay on this computer; update checks contact GitHub Releases only. No telemetry. Selected AGPLv3 components (Kitvei Hakodesh and Hspell) are included with their license notices and corresponding source archives.

@@ -117,13 +117,12 @@ jobs:
       - name: Publish Kitvei Hakodesh native service
         shell: pwsh
         run: |
-          $serviceOut = "klei-kodesh-src/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/bin/LibPayload/win-x64"
+          $serviceOut = Join-Path $env:GITHUB_WORKSPACE "build/kitvei-service"
           $env:PATH = "$env:PATH;C:\Program Files (x86)\Microsoft Visual Studio\Installer"
           dotnet publish "klei-kodesh-src/KitveiHakodesh/CSharpBackend/KitveiHakodeshService/KitveiHakodeshService.csproj" -c Release -r win-x64 -p:PublishDir="$serviceOut" --nologo -v minimal
           if ($LASTEXITCODE -ne 0) { throw "Kitvei Hakodesh native AOT publish failed (exit $LASTEXITCODE)." }
           if (-not (Test-Path "$serviceOut/KitveiHakodeshService.exe")) { throw "Kitvei Hakodesh native service was not published." }
           New-Item -ItemType Directory -Force -Path build/kitvei-service, build/kitvei-ui | Out-Null
-          Copy-Item "$serviceOut/*" build/kitvei-service -Recurse -Force
           Copy-Item "klei-kodesh-src/KitveiHakodesh/vue-frontend/dist/*" build/kitvei-ui -Recurse -Force
           if (-not (Test-Path "build/kitvei-ui/index.html")) { throw "Kitvei Hakodesh frontend was not built." }
 
@@ -147,18 +146,18 @@ jobs:
 
       # Packaging tools are installed only on the CI runner, not added to the app.
       - name: Install Windows packaging tools
-        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@34.5.8 electron-builder@25.1.8
+        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@45.6.2 electron-builder@26.18.0
 
       - name: Generate Windows application icon
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          $source = [System.Drawing.Image]::FromFile("src/assets/images/ktav_app_icon_1796585635824.jpg")
-          $sizes = @(16, 24, 32, 48, 64, 256)
+          $source = [System.Drawing.Image]::FromFile("public/brand/ktav-icon.png")
+          $sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
           $frames = @()
           foreach ($sz in $sizes) {
-            $bitmap = [System.Drawing.Bitmap]::new($sz, $sz)
+            $bitmap = [System.Drawing.Bitmap]::new($sz, $sz, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
             $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality

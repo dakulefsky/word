@@ -53,8 +53,8 @@ function checksumForAsset(checksumText, assetName) {
   return match[1].toLowerCase();
 }
 
-async function fetchLatestRelease(app) {
-  if (process.platform !== 'win32' || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) {
+async function fetchLatestRelease(app, platform = process.platform) {
+  if (platform !== 'win32' || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) {
     return {
       supported: false,
       available: false,

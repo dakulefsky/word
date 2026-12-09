@@ -1,4 +1,4 @@
-import type { KtavDocument, SpellMode } from '../types/ktav';
+import type { KtavDocument, PersistedWorkspace, RecoveryJournal, SpellMode } from '../types/ktav';
 import { createNewDocument, sanitizeImportedHtml } from '../services/defaults';
 
 const VALID_SPELL_MODES: ReadonlySet<string> = new Set(['auto', 'he', 'arc', 'en', 'off']);
@@ -102,4 +102,53 @@ export function parseKtavDocument(
     updatedAt: safeUpdatedAt,
     dirty: false,
   });
+}
+
+/** Compare the persisted document content and layout covered by a file export. */
+export function sameExportRevision(current: KtavDocument, original: KtavDocument, exportedHtml: string): boolean {
+  return current.contentHtml === exportedHtml &&
+    current.title === original.title &&
+    current.headerHtml === original.headerHtml &&
+    current.direction === original.direction &&
+    current.pageSize === original.pageSize &&
+    current.margins === original.margins &&
+    current.columns === original.columns &&
+    current.pageBorder === original.pageBorder &&
+    current.updatedAt === original.updatedAt;
+}
+
+export function isValidDocumentCollection(value: unknown): value is KtavDocument[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const ids = new Set<string>();
+  return value.every((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const doc = item as Partial<KtavDocument>;
+    if (
+      typeof doc.id !== 'string' ||
+      !doc.id.trim() ||
+      typeof doc.title !== 'string' ||
+      typeof doc.contentHtml !== 'string' ||
+      ids.has(doc.id)
+    ) {
+      return false;
+    }
+    ids.add(doc.id);
+    return true;
+  });
+}
+
+/** Offer recovery only if the journal contains a different, plausibly newer workspace. */
+export function getRecoveryCandidate(
+  saved: PersistedWorkspace | null,
+  recovery: RecoveryJournal | null,
+): RecoveryJournal | null {
+  if (!recovery || recovery.cleanShutdown || !Number.isFinite(recovery.timestamp) ||
+      !isValidDocumentCollection(recovery.documents) ||
+      !recovery.documents.some((doc) => doc.id === recovery.activeDocId)) return null;
+  if (!saved) return recovery;
+  if (saved.savedAt !== undefined && saved.savedAt >= recovery.timestamp) return null;
+  if (saved.documents.some((doc) => doc.updatedAt > recovery.timestamp)) return null;
+  if (saved.activeDocId === recovery.activeDocId &&
+      JSON.stringify(saved.documents) === JSON.stringify(recovery.documents)) return null;
+  return recovery;
 }

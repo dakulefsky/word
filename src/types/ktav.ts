@@ -1,3 +1,5 @@
+export type UiLanguage = 'he' | 'en';
+
 export type DocDirection = 'rtl' | 'ltr';
 export type PageSize = 'A4' | 'Letter';
 export type MarginPreset = 'normal' | 'narrow' | 'wide';
@@ -132,6 +134,8 @@ export interface QuickClip {
 }
 
 export interface WorkspaceSettings {
+  uiLanguage: UiLanguage;
+  uiDirection: DocDirection;
   theme: ThemeMode;
   darkPaper: boolean;
   zoom: number;
@@ -156,6 +160,7 @@ export interface RecoveryJournal {
 
 export interface PersistedWorkspace {
   version: number;
+  savedAt?: number;
   documents: KtavDocument[];
   activeDocId: string;
   archive: ArchiveEntry[];
@@ -283,7 +288,6 @@ declare global {
       printDocument: () => Promise<void>;
       printToPdf: (options: { pageSize: PageSize }) => Promise<Uint8Array>;
       openKitveiHakodesh: () => Promise<string>;
-      newWindow: () => Promise<void>;
       getSystemTheme: () => Promise<'light' | 'dark'>;
       openOtzariaReference: (reference: string) => Promise<boolean>;
       getOtzariaBridgeInfo: () => Promise<OtzariaBridgeInfo>;

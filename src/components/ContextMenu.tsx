@@ -1,3 +1,4 @@
+import { useUiText } from '../services/uiLanguage';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { DocDirection, SpellLanguage } from '../types/ktav';
 import { normalizePersonalWord, SPELL_LANG_SHORT } from '../services/spellService';
@@ -43,6 +44,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onTableAction,
   onSearchKitvei,
 }) => {
+  const t = useUiText();
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: menu.x, top: menu.y });
 
@@ -66,7 +68,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     {menu.spellWord && (
       <>
         <div className="px-3 py-1 flex items-center justify-between gap-2 text-[11px] text-muted">
-          <span>{menu.spellLang ? SPELL_LANG_SHORT[menu.spellLang] : 'Spelling'}</span>
+          <span>{t(menu.spellLang ? SPELL_LANG_SHORT[menu.spellLang] : 'Spelling')}</span>
           <span
             dir={menu.spellLang === 'en' ? 'ltr' : 'rtl'}
             className="truncate max-w-28 text-ink/80"
@@ -92,7 +94,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </button>
           ))
         ) : (
-          <div className="px-3 py-1 text-[11px] text-muted italic">No suggestions</div>
+          <div className="px-3 py-1 text-[11px] text-muted italic">{t("No suggestions")}</div>
         )}
         <div className="my-1 border-t border-line" />
         <button
@@ -101,9 +103,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onAddCustomWord(menu.spellClean || menu.spellWord!);
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+          className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
         >
-          Add to Personal Dictionary
+          {t("Add to Personal Dictionary")}
         </button>
         {menu.spellOccKey && (
           <button
@@ -115,9 +117,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               );
               onClose();
             }}
-            className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+            className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
           >
-            Ignore Once
+            {t("Ignore Once")}
           </button>
         )}
         <button
@@ -126,9 +128,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onIgnoreInDoc(menu.spellClean || menu.spellWord!);
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+          className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
         >
-          Ignore Throughout Document
+          {t("Ignore Throughout Document")}
         </button>
         <div className="my-1 border-t border-line" />
       </>
@@ -139,9 +141,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onExec('cut');
         onClose();
       }}
-      className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
     >
-      Cut
+      {t("Cut")}
     </button>
     <button
       type="button"
@@ -149,9 +151,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onExec('copy');
         onClose();
       }}
-      className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
     >
-      Copy
+      {t("Copy")}
     </button>
     {menu.selectedText.trim().length >= 2 && (
       <button
@@ -160,9 +162,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onSearchKitvei(menu.selectedText);
           onClose();
         }}
-        className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+        className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
       >
-        Search Selection in Kitvei Hakodesh
+        {t("Search Selection in Kitvei Hakodesh")}
       </button>
     )}
     <button
@@ -171,9 +173,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onClose();
         void onPastePlainText();
       }}
-      className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
     >
-      Paste Plain Text
+      {t("Paste Plain Text")}
     </button>
     <div className="my-1 border-t border-line" />
     <button
@@ -182,9 +184,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onSetParagraphDir('rtl');
         onClose();
       }}
-      className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
     >
-      Paragraph RTL (Hebrew)
+      {t("Paragraph RTL (Hebrew)")}
     </button>
     <button
       type="button"
@@ -192,9 +194,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onSetParagraphDir('ltr');
         onClose();
       }}
-      className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
     >
-      Paragraph LTR (English)
+      {t("Paragraph LTR (English)")}
     </button>
     <button
       type="button"
@@ -202,9 +204,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onAddComment();
         onClose();
       }}
-      className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+      className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
     >
-      Add Comment…
+      {t("Add Comment…")}
     </button>
     {menu.inTable && (
       <>
@@ -215,9 +217,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onTableAction('addRow');
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+          className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
         >
-          Insert Row Below
+          {t("Insert Row Below")}
         </button>
         <button
           type="button"
@@ -225,9 +227,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onTableAction('addCol');
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left text-ink hover:bg-surface-subtle"
+          className="w-full px-3 py-1.5 text-start text-ink hover:bg-surface-subtle"
         >
-          Insert Column
+          {t("Insert Column")}
         </button>
         <button
           type="button"
@@ -235,9 +237,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onTableAction('delRow');
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left text-danger hover:bg-danger-soft"
+          className="w-full px-3 py-1.5 text-start text-danger hover:bg-danger-soft"
         >
-          Delete Row
+          {t("Delete Row")}
         </button>
       </>
     )}

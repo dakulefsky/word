@@ -1,5 +1,12 @@
 # Changelog — Ktav (כתב)
 
+## v2.3.1 — Desktop test update
+
+- Default the interface to Hebrew, with an independent interface direction setting and an English option.
+- Fix Format Painter, font selection, undo, regex search, and stale recovery handling.
+- Preserve manual PDF page breaks in one- and two-column documents.
+- Update Ktav branding, the desktop runtime, and installer tooling.
+
 ## v2.3.0 — In-app updates
 
 - Added a Windows desktop update checker under Tools → Check for Updates.

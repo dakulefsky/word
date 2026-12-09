@@ -1,3 +1,5 @@
+import { captureEditorSelection, getEditorSelectionRange, restoreEditorSelection, selectedTextSlices, wrapTextSlice } from '../utils/editorSelection';
+
 /**
  * Ktav-native equivalents of the paragraph-level Torah formatting actions.
  * These operate on the live contentEditable DOM (not Word COM), so they remain
@@ -7,68 +9,9 @@ type ParagraphElement = HTMLElement;
 
 const PARAGRAPH_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, h5, h6';
 
-export interface EditorSelectionBookmark {
-  anchorOffset: number;
-  focusOffset: number;
-}
-
-function textOffset(root: HTMLElement, node: Node, offset: number): number {
-  try {
-    const range = root.ownerDocument.createRange();
-    range.selectNodeContents(root);
-    range.setEnd(node, offset);
-    return range.toString().length;
-  } catch {
-    return 0;
-  }
-}
-
-export function captureEditorSelection(root: HTMLElement): EditorSelectionBookmark | null {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0 || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return null;
-  return {
-    anchorOffset: textOffset(root, selection.anchorNode!, selection.anchorOffset),
-    focusOffset: textOffset(root, selection.focusNode!, selection.focusOffset),
-  };
-}
-
-function nodeAtTextOffset(root: HTMLElement, target: number): [Node, number] {
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let consumed = 0;
-  let last: Text | null = null;
-  let node = walker.nextNode() as Text | null;
-  while (node) {
-    last = node;
-    if (target <= consumed + node.data.length) return [node, Math.max(0, target - consumed)];
-    consumed += node.data.length;
-    node = walker.nextNode() as Text | null;
-  }
-  if (last) return [last, last.data.length];
-  return [root, 0];
-}
-
-export function restoreEditorSelection(root: HTMLElement, bookmark: EditorSelectionBookmark | null): void {
-  if (!bookmark) return;
-  const selection = window.getSelection();
-  if (!selection) return;
-  const [anchorNode, anchorOffset] = nodeAtTextOffset(root, bookmark.anchorOffset);
-  const [focusNode, focusOffset] = nodeAtTextOffset(root, bookmark.focusOffset);
-  selection.removeAllRanges();
-  if (typeof selection.setBaseAndExtent === 'function') {
-    selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
-  } else {
-    const range = root.ownerDocument.createRange();
-    const startBeforeEnd = bookmark.anchorOffset <= bookmark.focusOffset;
-    range.setStart(startBeforeEnd ? anchorNode : focusNode, startBeforeEnd ? anchorOffset : focusOffset);
-    range.setEnd(startBeforeEnd ? focusNode : anchorNode, startBeforeEnd ? focusOffset : anchorOffset);
-    selection.addRange(range);
-  }
-}
-
 function selectedParagraphs(root: HTMLElement): ParagraphElement[] {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return [];
-  const range = selection.getRangeAt(0);
+  const range = getEditorSelectionRange(root);
+  if (!range) return [];
   const anchor = range.startContainer.nodeType === Node.ELEMENT_NODE
     ? range.startContainer as Element
     : range.startContainer.parentElement;
@@ -89,36 +32,49 @@ export function toggleFirstWordBold(root: HTMLElement): number {
   const paragraphs = selectedParagraphs(root);
   let changed = 0;
   for (const paragraph of paragraphs) {
-    const existing = paragraph.querySelector('[data-ktav-first-word="true"]');
-    if (existing) {
-      const parent = existing.parentNode;
-      if (parent) {
-        while (existing.firstChild) parent.insertBefore(existing.firstChild, existing);
-        parent.removeChild(existing);
-      }
+    const existing = Array.from(paragraph.querySelectorAll('[data-ktav-first-word="true"]'))
+      .filter((marker) => marker.closest(PARAGRAPH_SELECTOR) === paragraph);
+    if (existing.length) {
+      for (const marker of existing) marker.replaceWith(...Array.from(marker.childNodes));
       changed++;
       continue;
     }
 
-    const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) => node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+    const document = paragraph.ownerDocument;
+    const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+      acceptNode: (node) => {
+        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        const element = node as HTMLElement;
+        if (element.matches(PARAGRAPH_SELECTOR) || element.contentEditable === 'false') return NodeFilter.FILTER_REJECT;
+        return element.tagName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      },
     });
-    const node = walker.nextNode() as Text | null;
-    if (!node) continue;
-    const match = node.data.match(/^[\s\u00a0]*[\p{L}\p{M}\p{N}״׳'"\u05f3\u05f4-]+/u);
+    const nodes: Text[] = [];
+    let text = '';
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType !== Node.TEXT_NODE) {
+        if (text.trim()) break;
+        continue;
+      }
+      nodes.push(node as Text);
+      text += (node as Text).data;
+    }
+    const match = /^([\s\u00a0]*)([\p{L}\p{M}\p{N}״׳'"-]+)/u.exec(text);
     if (!match) continue;
-    const leading = match[0].search(/[^\s\u00a0]/u);
-    const start = Math.max(0, leading);
-    const end = match[0].length;
-    if (end <= start) continue;
 
-    const wordRange = document.createRange();
-    wordRange.setStart(node, start);
-    wordRange.setEnd(node, end);
-    const strong = document.createElement('strong');
-    strong.dataset.ktavFirstWord = 'true';
-    strong.appendChild(wordRange.extractContents());
-    wordRange.insertNode(strong);
+    const wordStart = match[1].length;
+    const wordEnd = match[0].length;
+    let offset = 0;
+    for (const node of nodes) {
+      const start = Math.max(0, wordStart - offset);
+      const end = Math.min(node.length, wordEnd - offset);
+      offset += node.length;
+      if (end <= start) continue;
+      const strong = document.createElement('strong');
+      strong.dataset.ktavFirstWord = 'true';
+      wrapTextSlice({ node, start, end }, strong);
+      if (offset >= wordEnd) break;
+    }
     changed++;
   }
   return changed;
@@ -163,42 +119,45 @@ export function toggleCenterLastLine(root: HTMLElement): number {
 
 type InlineSpacingProperty = 'wordSpacing' | 'letterSpacing' | 'fontStretch';
 
-function selectedInlineTarget(root: HTMLElement): { range: Range; paragraph: HTMLElement } | null {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
-  const anchor = range.startContainer.nodeType === Node.ELEMENT_NODE
-    ? range.startContainer as Element
-    : range.startContainer.parentElement;
-  if (!anchor || !root.contains(anchor)) return null;
-  const paragraph = anchor.closest(PARAGRAPH_SELECTOR) as HTMLElement | null;
-  return paragraph && root.contains(paragraph) ? { range, paragraph } : null;
-}
-
-function wrapSelectedInline(root: HTMLElement, property: InlineSpacingProperty, value: string): number {
-  const target = selectedInlineTarget(root);
-  if (!target) return 0;
-  const { range, paragraph } = target;
+function updateSelectedInline(
+  root: HTMLElement,
+  property: InlineSpacingProperty,
+  update: (current: string) => string,
+): number {
+  const range = getEditorSelectionRange(root);
+  if (!range) return 0;
   if (range.collapsed) {
-    paragraph.style[property] = value;
+    const [paragraph] = selectedParagraphs(root);
+    if (!paragraph) return 0;
+    const next = update(window.getComputedStyle(paragraph)[property]);
+    if (paragraph.style[property] === next) return 0;
+    paragraph.style[property] = next;
     return 1;
   }
-  const span = document.createElement('span');
-  span.style[property] = value;
-  try {
-    span.appendChild(range.extractContents());
-    range.insertNode(span);
-    const selection = window.getSelection();
-    if (selection) {
-      const next = document.createRange();
-      next.selectNodeContents(span);
-      selection.removeAllRanges();
-      selection.addRange(next);
+
+  const paragraphs = new Set<HTMLElement>();
+  const edits = selectedTextSlices(root, range).flatMap((slice) => {
+    const element = slice.node.parentElement!;
+    const paragraph = element.closest<HTMLElement>(PARAGRAPH_SELECTOR);
+    if (!paragraph || !root.contains(paragraph)) return [];
+    const current = window.getComputedStyle(element)[property];
+    const value = update(current);
+    if (value === current) return [];
+    paragraphs.add(paragraph);
+    return [{ ...slice, value }];
+  });
+
+  for (const { node, start, end, value } of edits) {
+    const parent = node.parentElement!;
+    if (start === 0 && end === node.length && parent.tagName === 'SPAN' && parent.childNodes.length === 1) {
+      parent.style[property] = value;
+      continue;
     }
-    return 1;
-  } catch {
-    return 0;
+    const span = root.ownerDocument.createElement('span');
+    span.style[property] = value;
+    wrapTextSlice({ node, start, end }, span);
   }
+  return paragraphs.size;
 }
 
 function readCssPoints(value: string): number {
@@ -261,36 +220,54 @@ export function resetLineSpacing(root: HTMLElement): number {
   return paragraphs.length;
 }
 
-function inlineCurrentValue(target: { range: Range; paragraph: HTMLElement }, property: InlineSpacingProperty): string {
-  const node = target.range.startContainer;
-  const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
-  const styled = element?.closest('span[style]') as HTMLElement | null;
-  return styled?.style[property] || target.paragraph.style[property] ||
-    (element ? window.getComputedStyle(element)[property] : window.getComputedStyle(target.paragraph)[property]);
-}
-
 export function adjustWordSpacing(root: HTMLElement, delta: number): number {
-  const target = selectedInlineTarget(root);
-  if (!target) return 0;
-  const current = readCssPoints(inlineCurrentValue(target, 'wordSpacing'));
-  return wrapSelectedInline(root, 'wordSpacing', `${Math.max(-12, Math.min(48, current + delta)).toFixed(2)}pt`);
+  return updateSelectedInline(root, 'wordSpacing', (value) =>
+    `${Math.max(-12, Math.min(48, readCssPoints(value) + delta)).toFixed(2)}pt`);
 }
 
 export function adjustCharacterSpacing(root: HTMLElement, delta: number): number {
-  const target = selectedInlineTarget(root);
-  if (!target) return 0;
-  const current = readCssPoints(inlineCurrentValue(target, 'letterSpacing'));
-  return wrapSelectedInline(root, 'letterSpacing', `${Math.max(-3, Math.min(24, current + delta)).toFixed(2)}pt`);
+  return updateSelectedInline(root, 'letterSpacing', (value) =>
+    `${Math.max(-3, Math.min(24, readCssPoints(value) + delta)).toFixed(2)}pt`);
 }
 
 export function adjustCharacterScale(root: HTMLElement, delta: number): number {
-  const target = selectedInlineTarget(root);
-  if (!target) return 0;
-  const current = Number.parseFloat(inlineCurrentValue(target, 'fontStretch')) || 100;
-  const next = Math.max(50, Math.min(200, current + delta));
-  return wrapSelectedInline(root, 'fontStretch', `${next}%`);
+  return updateSelectedInline(root, 'fontStretch', (value) => {
+    const current = Number.parseFloat(value) || 100;
+    return `${Math.max(50, Math.min(200, current + delta))}%`;
+  });
 }
 
 export function resetInlineSpacing(root: HTMLElement, property: InlineSpacingProperty): number {
-  return wrapSelectedInline(root, property, 'normal');
+  return updateSelectedInline(root, property, () => property === 'fontStretch' ? '100%' : 'normal');
+}
+
+export function applyTorahFormatting(editor: HTMLElement, cmd: string): number {
+  const operations: Record<string, () => number> = {
+    'ktav:torah:first-word-bold': () => toggleFirstWordBold(editor),
+    'ktav:torah:hanging-indent': () => toggleHangingIndent(editor),
+    'ktav:torah:double-hanging-indent': () => toggleHangingIndent(editor, true),
+    'ktav:torah:center-last-line': () => toggleCenterLastLine(editor),
+    'ktav:torah:space-before-plus': () => adjustSpaceBefore(editor, 0.5),
+    'ktav:torah:space-before-minus': () => adjustSpaceBefore(editor, -0.5),
+    'ktav:torah:space-before-reset': () => resetSpaceBefore(editor),
+    'ktav:torah:space-after-plus': () => adjustSpaceAfter(editor, 0.5),
+    'ktav:torah:space-after-minus': () => adjustSpaceAfter(editor, -0.5),
+    'ktav:torah:space-after-reset': () => resetSpaceAfter(editor),
+    'ktav:torah:line-spacing-plus': () => adjustLineSpacing(editor, 0.05),
+    'ktav:torah:line-spacing-minus': () => adjustLineSpacing(editor, -0.05),
+    'ktav:torah:line-spacing-reset': () => resetLineSpacing(editor),
+    'ktav:torah:word-spacing-plus': () => adjustWordSpacing(editor, 0.5),
+    'ktav:torah:word-spacing-minus': () => adjustWordSpacing(editor, -0.5),
+    'ktav:torah:character-spacing-plus': () => adjustCharacterSpacing(editor, 0.25),
+    'ktav:torah:character-spacing-minus': () => adjustCharacterSpacing(editor, -0.25),
+    'ktav:torah:character-scale-wider': () => adjustCharacterScale(editor, 5),
+    'ktav:torah:character-scale-reset': () => resetInlineSpacing(editor, 'fontStretch'),
+    'ktav:torah:character-scale-narrower': () => adjustCharacterScale(editor, -5),
+    'ktav:torah:character-spacing-reset': () => resetInlineSpacing(editor, 'letterSpacing'),
+    'ktav:torah:word-spacing-reset': () => resetInlineSpacing(editor, 'wordSpacing'),
+  };
+  const selectionBookmark = captureEditorSelection(editor);
+  const count = operations[cmd]?.() ?? 0;
+  if (count > 0) restoreEditorSelection(editor, selectionBookmark);
+  return count;
 }

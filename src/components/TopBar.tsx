@@ -1,3 +1,5 @@
+import { useUiText } from '../services/uiLanguage';
+import { KtavBrand } from './KtavBrand';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -90,7 +92,6 @@ export interface TopBarProps {
   onUndo: () => void;
   onRedo: () => void;
   onNewDoc: () => void;
-  onNewWindow: () => void;
   onOpenFile: () => void;
   onSaveWorkspace: () => void;
   onExport: (format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog?: boolean) => void;
@@ -103,6 +104,7 @@ export interface TopBarProps {
       | 'templates'
       | 'table'
       | 'link'
+      | 'settings'
       | 'paragraph'
       | 'macros'
       | 'clips'
@@ -164,6 +166,7 @@ const HIGHLIGHT_COLORS = [
 ];
 
 export const TopBar: React.FC<TopBarProps> = (props) => {
+  const t = useUiText();
   const {
     doc,
     format,
@@ -241,7 +244,6 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
     file: [
       { label: 'New Document', shortcut: 'Ctrl+N', onClick: props.onNewDoc },
       { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
-      { label: 'New Window', onClick: props.onNewWindow },
       { divider: true, label: '' },
       { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
       { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },
@@ -255,6 +257,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Export Plain Text (.txt)…', onClick: () => props.onExport('txt', true) },
       { label: 'Export PDF…', onClick: () => props.onExport('pdf', true) },
       { divider: true, label: '' },
+      { label: 'Settings…', onClick: () => props.onOpenDialog('settings') },
       { label: 'Page Setup & Defaults…', onClick: () => props.onOpenDialog('paragraph') },
       { label: 'Otzaria Connection…', onClick: () => props.onOpenDialog('otzaria') },
       { label: 'Print…', shortcut: 'Ctrl+P', onClick: props.onPrint },
@@ -341,6 +344,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Character Spacing: Reset', onClick: () => props.onExec('ktav:torah:character-spacing-reset') },
       { label: 'Character Width: Wider', onClick: () => props.onExec('ktav:torah:character-scale-wider') },
       { label: 'Character Width: Narrower', onClick: () => props.onExec('ktav:torah:character-scale-narrower') },
+      { label: 'Character Width: Reset', onClick: () => props.onExec('ktav:torah:character-scale-reset') },
       ...(format.inTable
         ? [
             { divider: true, label: '' },
@@ -423,7 +427,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           role="tooltip"
           className={`pointer-events-none absolute top-full mt-1.5 ${posClass} z-[220] px-2 py-1 rounded border border-line bg-ink text-surface text-[11px] font-medium leading-tight whitespace-nowrap shadow-md opacity-0 translate-y-0.5 transition-all duration-120 group-hover/tip:opacity-100 group-hover/tip:translate-y-0 group-focus-within/tip:opacity-100 group-focus-within/tip:translate-y-0 flex items-center gap-1.5`}
         >
-          <span>{label}</span>
+          <span>{t(label)}</span>
           {opts?.shortcut && (
             <span className="text-[10px] opacity-70 tabular-nums">{opts.shortcut}</span>
           )}
@@ -442,21 +446,16 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             type="button"
             onClick={() => props.onOpenDialog('about')}
             className="flex items-center gap-2 pe-2.5 me-1 border-e border-line text-ink hover:opacity-85 transition-opacity whitespace-nowrap shrink-0"
-            title="About Ktav (כתב)"
+            title={t("About Ktav (כתב)")}
           >
-            <img
-              src="/src/assets/images/ktav_app_icon_1796585635824.jpg"
-              alt="Ktav icon"
-              referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded object-cover"
-            />
-            <span className="text-sm font-semibold tracking-tight">Ktav</span>
+            <KtavBrand compact />
           </button>
 
           {(['file', 'edit', 'insert', 'format', 'tools', 'view'] as const).map((mId) => (
             <div key={mId} className="relative">
               <button
                 type="button"
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   setOpenPopover(null);
                   setOpenMenu(openMenu === mId ? null : mId);
@@ -470,13 +469,13 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                     : 'text-muted hover:text-ink hover:bg-surface-subtle'
                 }`}
               >
-                {mId}
+                {t(mId)}
               </button>
 
               {openMenu === mId && (
                 <div
                   role="menu"
-                  className="absolute left-0 top-full mt-1 w-64 bg-surface border border-line rounded-md shadow-lg py-1 z-50 max-h-[80vh] overflow-y-auto"
+                  className="absolute start-0 top-full mt-1 w-64 bg-surface border border-line rounded-md shadow-lg py-1 z-50 max-h-[80vh] overflow-y-auto"
                 >
                   {menus[mId].map((item, idx) =>
                     item.divider ? (
@@ -487,11 +486,12 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                         type="button"
                         role="menuitem"
                         disabled={item.disabled}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
                           setOpenMenu(null);
                           item.onClick?.();
                         }}
-                        className={`w-full px-3 py-1.5 text-left text-[12.5px] flex items-center justify-between gap-3 transition-colors ${
+                        className={`w-full px-3 py-1.5 text-start text-[12.5px] flex items-center justify-between gap-3 transition-colors ${
                           item.disabled
                             ? 'opacity-40 cursor-not-allowed'
                             : item.danger
@@ -503,7 +503,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                           <span className="w-3 text-[11px] text-accent font-semibold inline-block text-center">
                             {item.checked ? '✓' : ''}
                           </span>
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">{t(item.label)}</span>
                         </span>
                         {item.shortcut && (
                           <span className="text-[11px] text-muted tabular-nums shrink-0">
@@ -527,7 +527,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onClick={props.onUndo}
               disabled={!canUndo}
               className={iconBtn(false, !canUndo)}
-              title="Undo (Ctrl+Z)"
+              title={t("Undo (Ctrl+Z)")}
             >
               <Undo2 className="w-3.5 h-3.5" />
             </button>
@@ -536,7 +536,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onClick={props.onRedo}
               disabled={!canRedo}
               className={iconBtn(false, !canRedo)}
-              title="Redo (Ctrl+Y)"
+              title={t("Redo (Ctrl+Y)")}
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -544,22 +544,22 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             <span className="w-px h-4 bg-line mx-1 shrink-0" />
 
             <select
-              aria-label="Paragraph style"
+              aria-label={t("Paragraph style")}
               value={format.blockTag}
               onChange={(e) => props.onSetBlock(e.target.value)}
               className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
             >
-              <option value="p">Normal</option>
-              <option value="h1">Heading 1</option>
-              <option value="h2">Heading 2</option>
-              <option value="h3">Heading 3</option>
-              <option value="blockquote">Quote</option>
+              <option value="p">{t('Normal')}</option>
+              <option value="h1">{t('Heading 1')}</option>
+              <option value="h2">{t('Heading 2')}</option>
+              <option value="h3">{t('Heading 3')}</option>
+              <option value="blockquote">{t('Quote')}</option>
             </select>
 
             <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
 
             <select
-              aria-label="Font size"
+              aria-label={t("Font size")}
               value={format.fontSizePt}
               onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
               className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
@@ -578,7 +578,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('bold')}
               className={iconBtn(format.bold)}
-              title="Bold (Ctrl+B)"
+              title={t("Bold (Ctrl+B)")}
             >
               <Bold className="w-3.5 h-3.5" />
             </button>
@@ -587,7 +587,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('italic')}
               className={iconBtn(format.italic)}
-              title="Italic (Ctrl+I)"
+              title={t("Italic (Ctrl+I)")}
             >
               <Italic className="w-3.5 h-3.5" />
             </button>
@@ -596,7 +596,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('underline')}
               className={iconBtn(format.underline)}
-              title="Underline (Ctrl+U)"
+              title={t("Underline (Ctrl+U)")}
             >
               <Underline className="w-3.5 h-3.5" />
             </button>
@@ -608,7 +608,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onSetParagraphDir('rtl')}
               className={iconBtn(format.direction === 'rtl')}
-              title="Right-to-Left Hebrew Paragraph (Ctrl+Shift+R)"
+              title={t("Right-to-Left Hebrew Paragraph (Ctrl+Shift+R)")}
             >
               <PilcrowLeft className="w-3.5 h-3.5" />
             </button>
@@ -617,7 +617,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onSetParagraphDir('ltr')}
               className={iconBtn(format.direction === 'ltr')}
-              title="Left-to-Right English Paragraph (Ctrl+Shift+L)"
+              title={t("Left-to-Right English Paragraph (Ctrl+Shift+L)")}
             >
               <PilcrowRight className="w-3.5 h-3.5" />
             </button>
@@ -629,7 +629,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('justifyRight')}
               className={iconBtn(format.align === 'right')}
-              title="Align Right"
+              title={t("Align Right")}
             >
               <AlignRight className="w-3.5 h-3.5" />
             </button>
@@ -638,7 +638,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('justifyCenter')}
               className={iconBtn(format.align === 'center')}
-              title="Align Center"
+              title={t("Align Center")}
             >
               <AlignCenter className="w-3.5 h-3.5" />
             </button>
@@ -647,7 +647,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('justifyLeft')}
               className={iconBtn(format.align === 'left')}
-              title="Align Left"
+              title={t("Align Left")}
             >
               <AlignLeft className="w-3.5 h-3.5" />
             </button>
@@ -656,7 +656,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('justifyFull')}
               className={iconBtn(format.align === 'justify')}
-              title="Justify"
+              title={t("Justify")}
             >
               <AlignJustify className="w-3.5 h-3.5" />
             </button>
@@ -668,7 +668,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('insertUnorderedList')}
               className={iconBtn(format.unorderedList)}
-              title="Bulleted List"
+              title={t("Bulleted List")}
             >
               <List className="w-3.5 h-3.5" />
             </button>
@@ -677,7 +677,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onExec('insertOrderedList')}
               className={iconBtn(format.orderedList)}
-              title="Numbered List"
+              title={t("Numbered List")}
             >
               <ListOrdered className="w-3.5 h-3.5" />
             </button>
@@ -688,7 +688,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={props.onToggleExtendedBar}
               className={iconBtn(settings.showExtendedBar)}
-              title="Toggle Extended Formatting Strip"
+              title={t("Toggle Extended Formatting Strip")}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
             </button>
@@ -703,7 +703,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               <button
                 type="button"
                 onClick={props.onToggleProtected}
-                aria-label="Document is Read-Only (click to unlock)"
+                aria-label={t("Document is Read-Only (click to unlock)")}
                 className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-warn hover:bg-surface-subtle rounded whitespace-nowrap shrink-0"
               >
                 <Lock className="w-3 h-3" />
@@ -716,7 +716,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               <button
                 type="button"
                 onClick={props.onToggleRecordMacro}
-                aria-label="Stop and save macro"
+                aria-label={t("Stop and save macro")}
                 className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-danger bg-danger-soft rounded whitespace-nowrap shrink-0"
               >
                 <span>Stop Macro</span>
@@ -729,7 +729,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={() => props.onOpenFind(false)}
               className={iconBtn(false)}
-              aria-label="Find in Document (Ctrl+F)"
+              aria-label={t("Find in Document (Ctrl+F)")}
             >
               <Search className="w-3.5 h-3.5" />
             </button>,
@@ -741,7 +741,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={() => props.onToggleDrawer('outline')}
               className={iconBtn(activeDrawer === 'outline')}
-              aria-label="Document Outline"
+              aria-label={t("Document Outline")}
             >
               <ListTree className="w-3.5 h-3.5" />
             </button>
@@ -752,7 +752,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={() => props.onToggleDrawer('notes')}
               className={iconBtn(activeDrawer === 'notes')}
-              aria-label="Sticky Notes"
+              aria-label={t("Sticky Notes")}
             >
               <StickyNoteIcon className="w-3.5 h-3.5" />
             </button>
@@ -763,7 +763,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={() => props.onToggleDrawer('comments')}
               className={iconBtn(activeDrawer === 'comments')}
-              aria-label="Comments"
+              aria-label={t("Comments")}
             >
               <MessageSquare className="w-3.5 h-3.5" />
             </button>
@@ -774,7 +774,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={() => props.onToggleDrawer('spellcheck')}
               className={iconBtn(activeDrawer === 'spellcheck')}
-              aria-label="Spell-Check (English, Hebrew, Aramaic)"
+              aria-label={t("Spell-Check (English, Hebrew, Aramaic)")}
             >
               <SpellCheck className="w-3.5 h-3.5" />
             </button>
@@ -785,7 +785,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={() => props.onToggleDrawer('archive')}
               className={iconBtn(activeDrawer === 'archive')}
-              aria-label="Document Archive"
+              aria-label={t("Document Archive")}
             >
               <Archive className="w-3.5 h-3.5" />
             </button>
@@ -823,7 +823,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             <button
               type="button"
               onClick={() => props.onExport('docx', false)}
-              aria-label="Save / Export Word Document (.docx)"
+              aria-label={t("Save / Export Word Document (.docx)")}
               className="ms-1.5 inline-flex items-center gap-1.5 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
@@ -838,22 +838,22 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       {!isReadMode && (
         <div className="flex lg:hidden h-9 bg-surface border-b border-line px-2.5 items-center gap-0.5 overflow-x-auto">
           <select
-            aria-label="Paragraph style"
+            aria-label={t("Paragraph style")}
             value={format.blockTag}
             onChange={(e) => props.onSetBlock(e.target.value)}
             className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
           >
-            <option value="p">Normal</option>
-            <option value="h1">Heading 1</option>
-            <option value="h2">Heading 2</option>
-            <option value="h3">Heading 3</option>
-            <option value="blockquote">Quote</option>
+            <option value="p">{t('Normal')}</option>
+            <option value="h1">{t('Heading 1')}</option>
+            <option value="h2">{t('Heading 2')}</option>
+            <option value="h3">{t('Heading 3')}</option>
+            <option value="blockquote">{t('Quote')}</option>
           </select>
 
           <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
 
           <select
-            aria-label="Font size"
+            aria-label={t("Font size")}
             value={format.fontSizePt}
             onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
             className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
@@ -872,7 +872,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onExec('bold')}
             className={iconBtn(format.bold)}
-            title="Bold (Ctrl+B)"
+            title={t("Bold (Ctrl+B)")}
           >
             <Bold className="w-3.5 h-3.5" />
           </button>
@@ -881,7 +881,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onExec('italic')}
             className={iconBtn(format.italic)}
-            title="Italic (Ctrl+I)"
+            title={t("Italic (Ctrl+I)")}
           >
             <Italic className="w-3.5 h-3.5" />
           </button>
@@ -890,7 +890,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onExec('underline')}
             className={iconBtn(format.underline)}
-            title="Underline (Ctrl+U)"
+            title={t("Underline (Ctrl+U)")}
           >
             <Underline className="w-3.5 h-3.5" />
           </button>
@@ -901,7 +901,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             type="button"
             onClick={props.onToggleExtendedBar}
             className={iconBtn(settings.showExtendedBar)}
-            title="Toggle Extended Formatting Strip"
+            title={t("Toggle Extended Formatting Strip")}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
@@ -916,7 +916,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onExec('strikeThrough')}
             className={iconBtn(format.strike)}
-            title="Strikethrough"
+            title={t("Strikethrough")}
           >
             <Strikethrough className="w-3.5 h-3.5" />
           </button>
@@ -925,7 +925,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onExec('superscript')}
             className={iconBtn(format.superscript)}
-            title="Superscript"
+            title={t("Superscript")}
           >
             <Superscript className="w-3.5 h-3.5" />
           </button>
@@ -934,7 +934,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onExec('subscript')}
             className={iconBtn(format.subscript)}
-            title="Subscript"
+            title={t("Subscript")}
           >
             <Subscript className="w-3.5 h-3.5" />
           </button>
@@ -948,7 +948,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => togglePopover('color', e.currentTarget, 220)}
               className="inline-flex items-center gap-1 px-1.5 h-7 rounded text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
-              title="Text Color"
+              title={t("Text Color")}
             >
               <span className="font-bold text-[12px]" style={{ color: format.foreColor || '#181a1f' }}>
                 A
@@ -990,7 +990,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => togglePopover('highlight', e.currentTarget, 200)}
               className="inline-flex items-center gap-1 px-1.5 h-7 rounded text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
-              title="Text Highlight"
+              title={t("Text Highlight")}
             >
               <Highlighter className="w-3.5 h-3.5" />
               <ChevronDown className="w-3 h-3" />
@@ -1031,7 +1031,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={(e) => togglePopover('spacing', e.currentTarget, 160)}
               className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
-              title="Line Spacing"
+              title={t("Line Spacing")}
             >
               <span>Spacing</span>
               <ChevronDown className="w-3 h-3" />
@@ -1068,7 +1068,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onIndent('in')}
             className={iconBtn(false)}
-            title="Increase Indent"
+            title={t("Increase Indent")}
           >
             <IndentIncrease className="w-3.5 h-3.5" />
           </button>
@@ -1077,7 +1077,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onIndent('out')}
             className={iconBtn(false)}
-            title="Decrease Indent"
+            title={t("Decrease Indent")}
           >
             <IndentDecrease className="w-3.5 h-3.5" />
           </button>
@@ -1086,9 +1086,10 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={props.onToggleFormatPainter}
             className={iconBtn(isFormatPainter)}
-            title="Format Painter"
+            title={t("Format Painter")}
           >
             <Paintbrush className="w-3.5 h-3.5" />
           </button>
@@ -1097,7 +1098,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={props.onClearFormat}
             className={iconBtn(false)}
-            title="Clear Formatting"
+            title={t("Clear Formatting")}
           >
             <Eraser className="w-3.5 h-3.5" />
           </button>
@@ -1144,7 +1145,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onInsertText('״')}
             className="px-2 h-6 rounded border border-line bg-surface text-ink hover:border-accent text-[13px] leading-none shrink-0"
-            title="Insert Hebrew Gershayim (״)"
+            title={t("Insert Hebrew Gershayim (״)")}
           >
             ״
           </button>
@@ -1153,7 +1154,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onInsertText('׳')}
             className="px-2 h-6 rounded border border-line bg-surface text-ink hover:border-accent text-[13px] leading-none shrink-0"
-            title="Insert Hebrew Geresh (׳)"
+            title={t("Insert Hebrew Geresh (׳)")}
           >
             ׳
           </button>
@@ -1162,7 +1163,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onInsertText('־')}
             className="px-2 h-6 rounded border border-line bg-surface text-ink hover:border-accent text-[13px] leading-none shrink-0"
-            title="Insert Hebrew Maqaf (־)"
+            title={t("Insert Hebrew Maqaf (־)")}
           >
             ־
           </button>

@@ -1,3 +1,4 @@
+import { useUiText } from '../services/uiLanguage';
 import React, { useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { KtavDocument } from '../types/ktav';
@@ -19,6 +20,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   onCloseTab,
   onNewTab,
 }) => {
+  const t = useUiText();
   const [renamingDocId, setRenamingDocId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const cancelRenameRef = useRef(false);
@@ -43,7 +45,7 @@ export const TabBar: React.FC<TabBarProps> = ({
                 onCloseTab(d.id);
               }
             }}
-            title={`${d.title}${d.dirty ? ' (unsaved)' : ''} — double-click to rename`}
+            title={`${d.title}${d.dirty ? ' ' + t('(unsaved)') : ''} — ${t('double-click to rename')}`}
             className={`group h-7 max-w-56 px-2.5 rounded-t border border-b-0 flex items-center gap-1.5 text-[12px] cursor-pointer transition-colors shrink-0 ${
               isActive
                 ? 'bg-surface border-line text-ink font-medium translate-y-px'
@@ -106,7 +108,7 @@ export const TabBar: React.FC<TabBarProps> = ({
         type="button"
         onClick={onNewTab}
         className="w-6 h-6 inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-surface shrink-0 ms-0.5"
-        title="New Document Tab (Ctrl+N)"
+        title={t("New Document Tab (Ctrl+N)")}
       >
         <Plus className="w-3.5 h-3.5" />
       </button>

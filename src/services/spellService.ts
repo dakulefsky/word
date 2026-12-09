@@ -1,4 +1,5 @@
 import nspell from 'nspell';
+import { loadHspellDictionary } from './hspellDictionary';
 import type { AramaicStrictness, SpellIssue, SpellLanguage, SpellMode } from '../types/ktav';
 import {
   ARAMAIC_LEXICON,
@@ -224,7 +225,7 @@ const HEBREW_CHAR_RE = /[א-ת]/;
 
 let _enSpell: ReturnType<typeof nspell> | null = null;
 let _enLoading: Promise<boolean> | null = null;
-let _heSpell: ReturnType<typeof nspell> | null = null;
+let _heSpell: ReturnType<typeof loadHspellDictionary> | null = null;
 let _heLoading: Promise<boolean> | null = null;
 
 /**
@@ -287,7 +288,7 @@ export async function initEnglishDictionary(override?: {
  */
 export async function initHebrewDictionary(override?: { aff: string; dic: string }): Promise<boolean> {
   if (override) {
-    _heSpell = nspell(override.aff, override.dic);
+    _heSpell = loadHspellDictionary(override.aff, override.dic);
     clearSpellCache();
     return true;
   }
@@ -309,7 +310,7 @@ export async function initHebrewDictionary(override?: { aff: string; dic: string
         if (!affRes.ok || !dicRes.ok) throw new Error('Hspell dictionary assets could not be loaded.');
         [aff, dic] = await Promise.all([affRes.text(), dicRes.text()]);
       }
-      _heSpell = nspell(aff, dic);
+      _heSpell = loadHspellDictionary(aff, dic);
       clearSpellCache();
       return true;
     } catch {
@@ -1051,8 +1052,8 @@ export function getSuggestions(
     return _enSpell.suggest(clean).slice(0, limit);
   }
   const base = getHebrewOrAramaicSuggestions(rawWord, language, customDict, limit, baseDict);
-  if (language !== 'he' || !_heSpell) return base;
-  const hspell = _heSpell.suggest(normalizeHebrewWord(rawWord)).map((word) => projectNiqqud(rawWord, word));
+  if (language !== 'he' || !_heSpell || base.length >= limit) return base;
+  const hspell = _heSpell.suggest(normalizeHebrewWord(rawWord), limit).map((word) => projectNiqqud(rawWord, word));
   return Array.from(new Set([...base, ...hspell])).slice(0, limit);
 }
 

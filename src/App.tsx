@@ -1,3 +1,5 @@
+import { prepareColumnPrint } from './utils/printLayout';
+import { normalizeUiLanguage, translateUi, UiLanguageContext } from './services/uiLanguage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2, RotateCcw, Upload } from 'lucide-react';
 import type {
@@ -40,7 +42,11 @@ import {
   SPELL_MODE_LABELS,
 } from './services/spellService';
 import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
-import { captureEditorSelection, restoreEditorSelection, adjustCharacterScale, adjustCharacterSpacing, adjustLineSpacing, adjustSpaceAfter, adjustSpaceBefore, adjustWordSpacing, resetInlineSpacing, resetLineSpacing, resetSpaceAfter, resetSpaceBefore, toggleCenterLastLine, toggleFirstWordBold, toggleHangingIndent } from './services/torahFormatting';
+import { applyPaintedStyle, capturePaintedStyle, type PaintedStyle } from './services/formatPainter';
+import { getEditorSelectionRange, setSelectedTextStyle } from './utils/editorSelection';
+import { applyTorahFormatting } from './services/torahFormatting';
+import { expandReplacement, type FindMatch } from './services/findReplace';
+import FindReplaceWorker from './services/findReplace.worker.ts?worker&inline';
 import {
   countDocumentStats,
   createNewDocument,
@@ -52,8 +58,10 @@ import {
   formatHebrewDate,
   sanitizeImportedHtml,
 } from './services/defaults';
-import {
+import { sameExportRevision,
   clearFindHighlights,
+  getRecoveryCandidate,
+  isValidDocumentCollection,
   escapeRegExp,
   getCleanEditorHtml,
   parseKtavDocument,
@@ -73,6 +81,7 @@ import {
   LinkDialog,
   MacrosDialog,
   PageSetupDialog,
+  LanguageSettingsDialog,
   TableDialog,
   TemplatesDialog,
   OtzariaConnectDialog,
@@ -85,6 +94,7 @@ type ActiveDialog =
   | 'templates'
   | 'table'
   | 'link'
+  | 'settings'
   | 'paragraph'
   | 'macros'
   | 'clips'
@@ -113,26 +123,6 @@ const DEFAULT_FORMAT: ActiveFormatState = {
   inTable: false,
 };
 
-function isValidDocumentCollection(value: unknown): value is KtavDocument[] {
-  if (!Array.isArray(value) || value.length === 0) return false;
-  const ids = new Set<string>();
-  return value.every((item: unknown) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
-    const doc = item as Partial<KtavDocument>;
-    if (
-      typeof doc.id !== 'string' ||
-      !doc.id.trim() ||
-      typeof doc.title !== 'string' ||
-      typeof doc.contentHtml !== 'string' ||
-      ids.has(doc.id)
-    ) {
-      return false;
-    }
-    ids.add(doc.id);
-    return true;
-  });
-}
-
 export default function App() {
   const initialDoc = useMemo(() => createStarterDocument(), []);
   const [ready, setReady] = useState(false);
@@ -159,6 +149,13 @@ export default function App() {
   const [englishDictReady, setEnglishDictReady] = useState(false);
   const [hebrewDictReady, setHebrewDictReady] = useState(false);
   const [settings, setSettings] = useState<WorkspaceSettings>(DEFAULT_SETTINGS);
+  const { uiLanguage, uiDirection } = settings;
+  const t = (label: string) => translateUi(uiLanguage, label);
+  useEffect(() => {
+    document.documentElement.lang = uiLanguage;
+    document.documentElement.dir = uiDirection;
+    document.title = uiLanguage === 'he' ? 'כתב — מעבד תמלילים' : 'Ktav (כתב) — Hebrew-First Word Processor';
+  }, [uiLanguage, uiDirection]);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
@@ -175,14 +172,8 @@ export default function App() {
   const [isSpellMarked, setIsSpellMarked] = useState(false);
   const [spellIssues, setSpellIssues] = useState<SpellIssue[]>([]);
   const [isFormatPainter, setIsFormatPainter] = useState(false);
-  const paintedStyleRef = useRef<{
-    bold: boolean;
-    italic: boolean;
-    underline: boolean;
-    color: string;
-    font: string;
-    size: string;
-  } | null>(null);
+  const paintedStyleRef = useRef<PaintedStyle | null>(null);
+  const paintingRef = useRef(false);
 
   // Macro recording
   const [isRecordingMacro, setIsRecordingMacro] = useState(false);
@@ -205,6 +196,8 @@ export default function App() {
   const [findError, setFindError] = useState<string | null>(null);
   const [findMatches, setFindMatches] = useState<number>(0);
   const [findActiveIdx, setFindActiveIdx] = useState<number>(0);
+  const findMatchDetails = useRef(new WeakMap<Element, { input: string; match: FindMatch }>());
+  const findResumeOffset = useRef<number | null>(null);
 
   // Selected image for resizing
   const [selectedImg, setSelectedImg] = useState<HTMLImageElement | null>(null);
@@ -219,6 +212,25 @@ export default function App() {
   // Refs
   const editorRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let cleanPrint: (() => void) | undefined;
+    const clear = () => {
+      cleanPrint?.();
+      cleanPrint = undefined;
+    };
+    const prepare = () => {
+      clear();
+      if (editorRef.current) cleanPrint = prepareColumnPrint(editorRef.current);
+    };
+    window.addEventListener('beforeprint', prepare);
+    window.addEventListener('afterprint', clear);
+    return () => {
+      window.removeEventListener('beforeprint', prepare);
+      window.removeEventListener('afterprint', clear);
+      clear();
+    };
+  }, []);
+
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadedDocIdRef = useRef<string | null>(null);
@@ -338,22 +350,19 @@ export default function App() {
           if (Array.isArray(saved.clips)) setClips(saved.clips);
           if (Array.isArray(saved.customDictionary)) setCustomDictionary(saved.customDictionary);
           if (saved.settings) {
-            setSettings({ ...DEFAULT_SETTINGS, ...saved.settings });
+            setSettings({
+              ...DEFAULT_SETTINGS,
+              ...saved.settings,
+              uiLanguage: normalizeUiLanguage(saved.settings.uiLanguage),
+              uiDirection: saved.settings.uiDirection === 'ltr' ? 'ltr' : DEFAULT_SETTINGS.uiDirection,
+            });
           }
         }
         // Recovery is helpful but optional: read it after the main workspace is ready
         // so a slow or damaged journal cannot delay opening the editor.
         void KtavHost.readRecovery()
           .then((recovery) => {
-            if (
-              !cancelled &&
-              recovery &&
-              !recovery.cleanShutdown &&
-              isValidDocumentCollection(recovery.documents) &&
-              recovery.documents.some((doc) => doc.id === recovery.activeDocId)
-            ) {
-              setRecoveryBanner(recovery);
-            }
+            if (!cancelled) setRecoveryBanner(getRecoveryCandidate(saved, recovery));
           })
           .catch((error) => {
             console.warn('Ktav could not read its optional recovery journal:', error);
@@ -420,6 +429,8 @@ export default function App() {
     if (headerRef.current) headerRef.current.innerHTML = activeDoc.headerHtml || '';
     setIsHeaderEditing(false);
     loadedDocIdRef.current = activeDoc.id;
+    paintedStyleRef.current = null;
+    setIsFormatPainter(false);
     setSelectedImg(null);
     setIsSpellMarked(false);
     setIgnoredOnceKeys(new Set());
@@ -440,10 +451,11 @@ export default function App() {
     if (!snapshot) return false;
     setSaveStatus('Saving…');
     try {
-      await KtavHost.saveWorkspace(snapshot);
+      const savedAt = Date.now();
+      await KtavHost.saveWorkspace({ ...snapshot, savedAt });
       await KtavHost.writeRecovery({
         cleanShutdown: false,
-        timestamp: Date.now(),
+        timestamp: savedAt,
         activeDocId: snapshot.activeDocId,
         documents: snapshot.documents,
       });
@@ -492,16 +504,17 @@ export default function App() {
   useEffect(() => {
     const onUnload = () => {
       if (workspaceRef.current && ready && !startupError) {
-        void KtavHost.saveWorkspace(workspaceRef.current);
+        const savedAt = Date.now();
+        void KtavHost.saveWorkspace({ ...workspaceRef.current, savedAt });
         void KtavHost.writeRecovery({
           cleanShutdown: true,
-          timestamp: Date.now(),
+          timestamp: savedAt,
           activeDocId: workspaceRef.current.activeDocId,
           documents: workspaceRef.current.documents,
         });
       }
     };
-    window.addEventListener('beforeunload', onUnload);
+    if (!window.ktavElectron) window.addEventListener('beforeunload', onUnload);
 
     let unsubClose: (() => void) | undefined;
     if (window.ktavElectron) {
@@ -529,7 +542,7 @@ export default function App() {
               ? { ...doc, contentHtml: activeHtml, updatedAt: Date.now() }
               : doc
           );
-          const workspace = { ...current, documents };
+          const workspace = { ...current, documents, savedAt: Date.now() };
 
           await KtavHost.saveWorkspace(workspace);
           const savedWorkspace = await KtavHost.loadWorkspace();
@@ -546,7 +559,7 @@ export default function App() {
 
           const recovery = {
             cleanShutdown: true,
-            timestamp: Date.now(),
+            timestamp: workspace.savedAt,
             activeDocId,
             documents,
           };
@@ -564,6 +577,10 @@ export default function App() {
             throw new Error('Ktav could not verify the recovery snapshot.');
           }
 
+          if (workspaceRef.current !== current ||
+              (editorRef.current && getCleanEditorHtml(editorRef.current) !== activeHtml)) {
+            throw new Error('The workspace changed while saving. Try closing again.');
+          }
           workspaceRef.current = workspace;
           setSaveStatus('Saved');
           window.ktavElectron?.confirmCloseReady();
@@ -706,33 +723,37 @@ export default function App() {
     };
   }, [activeDoc.id, undoVersion]);
 
-  const handleUndo = useCallback(() => {
+  const stepEditorHistory = useCallback((delta: -1 | 1) => {
     if (activeDoc.protected || !editorRef.current) return;
     const entry = undoStacksRef.current.get(activeDoc.id);
-    if (!entry || entry.idx <= 0) return;
-    entry.idx--;
-    const html = entry.stack[entry.idx];
+    if (!entry) return;
+    const next = entry.idx + delta;
+    if (next < 0 || next >= entry.stack.length) return;
+    entry.idx = next;
+    const html = entry.stack[next];
     editorRef.current.innerHTML = html;
     setDocuments((prev) =>
-      prev.map((d) => (d.id === activeDoc.id ? { ...d, contentHtml: html, dirty: true } : d))
+      prev.map((doc) => (doc.id === activeDoc.id ? { ...doc, contentHtml: html, dirty: true } : doc))
     );
-    setUndoVersion((v) => v + 1);
+    setUndoVersion((version) => version + 1);
     scheduleAutosave();
   }, [activeDoc.id, activeDoc.protected, scheduleAutosave]);
 
-  const handleRedo = useCallback(() => {
-    if (activeDoc.protected || !editorRef.current) return;
-    const entry = undoStacksRef.current.get(activeDoc.id);
-    if (!entry || entry.idx >= entry.stack.length - 1) return;
-    entry.idx++;
-    const html = entry.stack[entry.idx];
-    editorRef.current.innerHTML = html;
-    setDocuments((prev) =>
-      prev.map((d) => (d.id === activeDoc.id ? { ...d, contentHtml: html, dirty: true } : d))
-    );
-    setUndoVersion((v) => v + 1);
-    scheduleAutosave();
-  }, [activeDoc.id, activeDoc.protected, scheduleAutosave]);
+  const handleUndo = useCallback(() => stepEditorHistory(-1), [stepEditorHistory]);
+  const handleRedo = useCallback(() => stepEditorHistory(1), [stepEditorHistory]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!ready || !editor) return;
+    const onHistory = (event: InputEvent) => {
+      if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return;
+      event.preventDefault();
+      if (event.inputType === 'historyUndo') handleUndo();
+      else handleRedo();
+    };
+    editor.addEventListener('beforeinput', onHistory);
+    return () => editor.removeEventListener('beforeinput', onHistory);
+  }, [ready, handleUndo, handleRedo]);
 
   // Core execCommand helper with macro recording
   const handleExec = useCallback(
@@ -744,32 +765,7 @@ export default function App() {
       editorRef.current?.focus();
       const editor = editorRef.current;
       if (editor && cmd.startsWith('ktav:torah:')) {
-        const operations: Record<string, () => number> = {
-          'ktav:torah:first-word-bold': () => toggleFirstWordBold(editor),
-          'ktav:torah:hanging-indent': () => toggleHangingIndent(editor),
-          'ktav:torah:double-hanging-indent': () => toggleHangingIndent(editor, true),
-          'ktav:torah:center-last-line': () => toggleCenterLastLine(editor),
-          'ktav:torah:space-before-plus': () => adjustSpaceBefore(editor, 0.5),
-          'ktav:torah:space-before-minus': () => adjustSpaceBefore(editor, -0.5),
-          'ktav:torah:space-before-reset': () => resetSpaceBefore(editor),
-          'ktav:torah:space-after-plus': () => adjustSpaceAfter(editor, 0.5),
-          'ktav:torah:space-after-minus': () => adjustSpaceAfter(editor, -0.5),
-          'ktav:torah:space-after-reset': () => resetSpaceAfter(editor),
-          'ktav:torah:line-spacing-plus': () => adjustLineSpacing(editor, 0.05),
-          'ktav:torah:line-spacing-minus': () => adjustLineSpacing(editor, -0.05),
-          'ktav:torah:line-spacing-reset': () => resetLineSpacing(editor),
-          'ktav:torah:word-spacing-plus': () => adjustWordSpacing(editor, 0.5),
-          'ktav:torah:word-spacing-minus': () => adjustWordSpacing(editor, -0.5),
-          'ktav:torah:character-spacing-plus': () => adjustCharacterSpacing(editor, 0.25),
-          'ktav:torah:character-spacing-minus': () => adjustCharacterSpacing(editor, -0.25),
-          'ktav:torah:character-scale-wider': () => adjustCharacterScale(editor, 5),
-          'ktav:torah:character-scale-narrower': () => adjustCharacterScale(editor, -5),
-          'ktav:torah:character-spacing-reset': () => resetInlineSpacing(editor, 'letterSpacing'),
-          'ktav:torah:word-spacing-reset': () => resetInlineSpacing(editor, 'wordSpacing'),
-        };
-        const selectionBookmark = captureEditorSelection(editor);
-        const count = operations[cmd]?.() ?? 0;
-        restoreEditorSelection(editor, selectionBookmark);
+        const count = applyTorahFormatting(editor, cmd);
         if (count === 0) {
           showToast('Select one or more paragraphs inside the document first.');
           return;
@@ -790,20 +786,32 @@ export default function App() {
     [activeDoc.protected, commitEditorChange, isRecordingMacro, refreshFormatState, showToast]
   );
 
+  const paintSelection = () => {
+    const editor = editorRef.current;
+    const style = paintedStyleRef.current;
+    if (!editor || !style || activeDoc.protected) return;
+    const before = getCleanEditorHtml(editor);
+    paintingRef.current = true;
+    try {
+      if (!applyPaintedStyle(editor, style)) return;
+    } finally {
+      paintingRef.current = false;
+    }
+    paintedStyleRef.current = null;
+    setIsFormatPainter(false);
+    pushUndoSnapshot(activeDoc.id, before);
+    commitEditorChange(true);
+    refreshFormatState();
+  };
+
   const handleSetFont = useCallback(
     (font: string) => {
       if (activeDoc.protected || !editorRef.current) return;
       editorRef.current.focus();
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount && !sel.isCollapsed && editorRef.current.contains(sel.anchorNode)) {
-        document.execCommand('fontName', false, 'KTAV_FONT_SENTINEL');
-        editorRef.current.querySelectorAll('font[face="KTAV_FONT_SENTINEL"]').forEach((f) => {
-          const span = document.createElement('span');
-          span.style.fontFamily = font;
-          span.innerHTML = f.innerHTML;
-          f.replaceWith(span);
-        });
-        commitEditorChange(true);
+      const editor = editorRef.current;
+      const range = getEditorSelectionRange(editor);
+      if (range && !range.collapsed) {
+        if (setSelectedTextStyle(editor, range, 'fontFamily', font)) commitEditorChange(true);
       } else {
         setSettings((s) => ({ ...s, defaultFont: font }));
       }
@@ -817,19 +825,13 @@ export default function App() {
     (pt: number) => {
       if (activeDoc.protected || !editorRef.current) return;
       editorRef.current.focus();
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount && !sel.isCollapsed) {
-        document.execCommand('fontSize', false, '7');
-        editorRef.current.querySelectorAll('font[size="7"]').forEach((f) => {
-          const span = document.createElement('span');
-          span.style.fontSize = `${pt}pt`;
-          span.innerHTML = f.innerHTML;
-          f.replaceWith(span);
-        });
+      const editor = editorRef.current;
+      const range = getEditorSelectionRange(editor);
+      if (range && !range.collapsed) {
+        if (setSelectedTextStyle(editor, range, 'fontSize', `${pt}pt`)) commitEditorChange(true);
       } else {
         setSettings((s) => ({ ...s, defaultFontSizePt: pt }));
       }
-      commitEditorChange(true);
       refreshFormatState();
     },
     [activeDoc.protected, commitEditorChange, refreshFormatState]
@@ -876,7 +878,7 @@ export default function App() {
   };
 
   const handleSetParagraphDir = useCallback(
-    (dir: DocDirection) => {
+    (dir: DocDirection, fromMacro = false) => {
       if (activeDoc.protected) return;
       const blocks = getSelectedBlocks();
       if (blocks.length === 0 && editorRef.current) {
@@ -890,6 +892,7 @@ export default function App() {
           }
         });
       }
+      if (fromMacro) return;
       if (isRecordingMacro) {
         recordedActionsRef.current.push({ type: 'direction', value: dir });
       }
@@ -1282,10 +1285,8 @@ export default function App() {
               d.id === activeDoc.id
                 ? {
                     ...d,
-                    contentHtml: html,
-                    dirty: false,
-                    filePath: result.filePath ?? d.filePath,
-                    updatedAt: Date.now(),
+                    dirty: sameExportRevision(d, activeDoc, html) ? false : d.dirty,
+                    filePath: d.filePath === activeDoc.filePath ? result.filePath ?? d.filePath : d.filePath,
                   }
                 : d
             )
@@ -1407,6 +1408,7 @@ export default function App() {
   useEffect(() => {
     if (!ready || !editorRef.current) return;
     if (spellTimerRef.current) window.clearTimeout(spellTimerRef.current);
+    if (findOpen) return;
 
     if (activeSpellMode === 'off') {
       clearSpellMarks(editorRef.current);
@@ -1434,6 +1436,7 @@ export default function App() {
     activeDoc.id,
     activeDoc.contentHtml,
     activeSpellMode,
+    findOpen,
     settings.spellCheckOnType,
     settings.aramaicStrictness,
     customDictSet,
@@ -1611,6 +1614,7 @@ export default function App() {
     if (!el) return;
     clearFindHighlights(el);
     if (!findOpen || !findQuery.trim()) {
+      setFindError(null);
       setFindMatches(0);
       setFindActiveIdx(0);
       return;
@@ -1620,53 +1624,110 @@ export default function App() {
     try {
       re = new RegExp(findRegex ? findQuery : escapeRegExp(findQuery), findCase ? 'gu' : 'giu');
       setFindError(null);
-    } catch (error) {
-      setFindError(error instanceof Error ? error.message : 'Invalid regular expression.');
+    } catch {
+      setFindError('Invalid regular expression. Check the pattern and try again.');
       setFindMatches(0);
       setFindActiveIdx(0);
       return;
     }
+    // Spell marks can split a text run and invalidate worker node snapshots.
+    clearSpellMarks(el);
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];
-    let n: Node | null;
-    while ((n = walker.nextNode())) {
-      if ((n.textContent || '').trim()) nodes.push(n as Text);
-    }
-
-    let count = 0;
-    nodes.forEach((tn) => {
-      const txt = tn.textContent || '';
-      re.lastIndex = 0;
-      if (!re.test(txt)) return;
-      re.lastIndex = 0;
-      const frag = document.createDocumentFragment();
-      let last = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(txt)) !== null) {
-        if (m[0].length === 0) {
-          re.lastIndex += 1;
-          continue;
-        }
-        if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
-        const mk = document.createElement('mark');
-        mk.className = 'ktav-find-hl';
-        mk.textContent = m[0];
-        frag.appendChild(mk);
-        count++;
-        last = m.index + m[0].length;
+    const offsets: number[] = [];
+    let offset = 0;
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (node.data.trim()) {
+        nodes.push(node);
+        offsets.push(offset);
       }
-      if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
-      tn.parentNode?.replaceChild(frag, tn);
-    });
-
-    setFindMatches(count);
-    setFindActiveIdx(0);
-    const first = el.querySelector('mark.ktav-find-hl') as HTMLElement | null;
-    if (first) {
-      first.classList.add('ktav-find-hl-active');
-      first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      offset += node.length;
     }
-  }, [findOpen, findQuery, findCase, findRegex, activeDoc.id]);
+    const resumeOffset = findResumeOffset.current;
+    findResumeOffset.current = null;
+
+    setFindMatches(0);
+    setFindActiveIdx(0);
+    if (!nodes.length) return;
+
+    const texts = nodes.map((node) => node.data);
+    let worker: Worker;
+    try {
+      worker = new FindReplaceWorker();
+    } catch {
+      setFindError('Search could not start.');
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      worker.terminate();
+      setFindError('Search took too long. Try a narrower expression.');
+    }, 1500);
+    const stop = () => {
+      window.clearTimeout(timeout);
+      worker.terminate();
+    };
+    worker.onerror = () => {
+      stop();
+      setFindError('Search could not finish.');
+    };
+    worker.onmessage = (event: MessageEvent<FindMatch[][] | null>) => {
+      stop();
+      if (!event.data) {
+        setFindError('More than 10,000 matches. Narrow the search before replacing.');
+        return;
+      }
+      let count = 0;
+      let first: HTMLElement | undefined;
+      let active: { mark: HTMLElement; index: number } | undefined;
+      for (const [index, matches] of event.data.entries()) {
+        const node = nodes[index];
+        const input = texts[index];
+        if (!matches.length || !el.contains(node) || node.data !== input) continue;
+        const fragment = document.createDocumentFragment();
+        let cursor = 0;
+        for (const match of matches) {
+          if (match.index > cursor) fragment.append(input.slice(cursor, match.index));
+          const mark = document.createElement('mark');
+          mark.className = 'ktav-find-hl';
+          mark.textContent = match.text;
+          findMatchDetails.current.set(mark, { input, match });
+          first ??= mark;
+          if (!active && resumeOffset !== null && offsets[index] + match.index >= resumeOffset) {
+            active = { mark, index: count };
+          }
+          count++;
+          fragment.append(mark);
+          cursor = match.index + match.text.length;
+        }
+        if (cursor < input.length) fragment.append(input.slice(cursor));
+        node.replaceWith(fragment);
+      }
+      const activeMark = active?.mark ?? first;
+      activeMark?.classList.add('ktav-find-hl-active');
+      if (resumeOffset !== null && activeMark) activeMark.scrollIntoView({ block: 'nearest' });
+      setFindActiveIdx(active?.index ?? 0);
+      setFindMatches(count);
+    };
+    worker.postMessage({ texts, source: re.source, flags: re.flags });
+    return stop;
+  }, [findOpen, findQuery, findCase, findRegex, activeDoc.id, activeDoc.contentHtml]);
+
+  const replaceFindMatch = (mark: Element, resumeIn?: HTMLElement): boolean => {
+    const details = findMatchDetails.current.get(mark);
+    if (!details || mark.textContent !== details.match.text) return false;
+    const replacement = findRegex
+      ? expandReplacement(findReplace, details.input, details.match)
+      : findReplace;
+    if (replacement === details.match.text) return false;
+    if (resumeIn) {
+      const before = document.createRange();
+      before.selectNodeContents(resumeIn);
+      before.setEndBefore(mark);
+      findResumeOffset.current = before.toString().length + replacement.length;
+    }
+    mark.replaceWith(document.createTextNode(replacement));
+    return true;
+  };
 
   const jumpToFindMatch = useCallback((nextIdx: number) => {
     const el = editorRef.current;
@@ -1683,11 +1744,13 @@ export default function App() {
   // Run macro
   const runMacro = useCallback(
     (macro: KtavMacro) => {
-      if (activeDoc.protected) return;
-      editorRef.current?.focus();
+      const editor = editorRef.current;
+      if (!editor || activeDoc.protected) return;
+      editor.focus();
       for (const act of macro.actions) {
         if (act.type === 'exec' && act.command) {
-          document.execCommand(act.command, false, act.value);
+          if (act.command.startsWith('ktav:torah:')) applyTorahFormatting(editor, act.command);
+          else document.execCommand(act.command, false, act.value);
         } else if (act.type === 'text' && act.value) {
           document.execCommand('insertHTML', false, `<p dir="${activeDoc.direction}">${act.value.replace(/</g, '&lt;')}</p>`);
         } else if (act.type === 'heading' && act.value) {
@@ -1701,13 +1764,14 @@ export default function App() {
         } else if (act.type === 'date') {
           document.execCommand('insertHTML', false, `<p dir="ltr">${formatGregorianDate()}</p>`);
         } else if (act.type === 'direction' && (act.value === 'rtl' || act.value === 'ltr')) {
-          handleSetParagraphDir(act.value);
+          handleSetParagraphDir(act.value, true);
         }
       }
       commitEditorChange(true);
+      refreshFormatState();
       showToast(`Ran macro: ${macro.name}`);
     },
-    [activeDoc.direction, activeDoc.protected, commitEditorChange, handleSetParagraphDir, showToast]
+    [activeDoc.direction, activeDoc.protected, commitEditorChange, handleSetParagraphDir, refreshFormatState, showToast]
   );
 
   // Global keyboard shortcuts
@@ -1761,12 +1825,14 @@ export default function App() {
         e.preventDefault();
         setFindOpen(true);
         setFindShowReplace(true);
-      } else if (k === 'z' && !e.shiftKey) {
+      } else if (k === 'z' || k === 'y' || e.code === 'KeyZ' || e.code === 'KeyY') {
+        const target = e.target instanceof HTMLElement ? e.target : null;
+        const editable = target?.closest('[contenteditable]');
+        // Text fields and the page header own their native editing history.
+        if (target?.closest('input, textarea') || (editable && editable !== editorRef.current)) return;
         e.preventDefault();
-        handleUndo();
-      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
-        e.preventDefault();
-        handleRedo();
+        if (k === 'y' || e.code === 'KeyY' || e.shiftKey) handleRedo();
+        else handleUndo();
       } else if (k === 'r' && e.shiftKey) {
         e.preventDefault();
         handleSetParagraphDir('rtl');
@@ -1827,8 +1893,9 @@ export default function App() {
   }
 
   return (
+    <UiLanguageContext.Provider value={uiLanguage}>
     <div
-      className={`h-full w-full flex flex-col bg-desk text-ink ${
+      className={`ktav-workspace h-full w-full flex flex-col bg-desk text-ink ${
         settings.darkPaper ? 'ktav-dark-paper' : ''
       }`}
       onDragOver={(e) => {
@@ -1923,14 +1990,12 @@ export default function App() {
             setIsFormatPainter(false);
             paintedStyleRef.current = null;
           } else {
-            paintedStyleRef.current = {
-              bold: format.bold,
-              italic: format.italic,
-              underline: format.underline,
-              color: format.foreColor,
-              font: format.fontName,
-              size: format.fontSizePt,
-            };
+            const style = editorRef.current && capturePaintedStyle(editorRef.current);
+            if (!style || activeDoc.protected) {
+              showToast('Place the cursor in the text whose formatting you want to copy.');
+              return;
+            }
+            paintedStyleRef.current = style;
             setIsFormatPainter(true);
             showToast('Format Painter active — select text to apply.');
           }
@@ -1962,10 +2027,6 @@ export default function App() {
           const doc = createNewDocument({ direction: settings.defaultDirection });
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
-        }}
-        onNewWindow={async () => {
-          const ok = await KtavHost.openNewWindow();
-          if (!ok) showToast('Multiple native windows are supported in the Windows desktop build.');
         }}
         onOpenFile={() => void handleOpenFile()}
         onSaveWorkspace={() =>
@@ -2151,7 +2212,7 @@ export default function App() {
               className="inline-flex items-center gap-1 px-2.5 h-7 rounded bg-accent text-white font-medium"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Restore</span>
+              <span>{t("Restore")}</span>
             </button>
             <button
               type="button"
@@ -2161,14 +2222,14 @@ export default function App() {
               }}
               className="px-2.5 h-7 rounded border border-line text-muted hover:text-ink"
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         </div>
       )}
 
       {/* Main Workspace Area */}
-      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+      <div className="ktav-workspace-main flex-1 flex min-h-0 overflow-hidden relative">
         {activeDrawer && !isReadMode && (
           <SideDrawer
             kind={activeDrawer}
@@ -2420,7 +2481,7 @@ export default function App() {
               width: `${Math.round((pageWidthPx * settings.zoom) / 100)}px`,
               minHeight: `${Math.round((1123 * settings.zoom) / 100)}px`,
             }}
-            className="shrink-0 relative"
+            className="ktav-paper-canvas shrink-0 relative"
           >
             <div
               ref={headerRef}
@@ -2429,8 +2490,8 @@ export default function App() {
               spellCheck={false}
               dir={activeDoc.direction}
               lang={activeDoc.direction === 'rtl' ? 'he' : 'en'}
-              aria-label="Page header"
-              data-placeholder="Double-click to edit page header"
+              aria-label={t("Page header")}
+              data-placeholder={t("Double-click to edit page header")}
               className={`ktav-page-header ${isHeaderEditing ? 'is-editing' : ''} ${activeDoc.headerHtml ? 'has-content' : ''}`}
               style={{
                 top: `${Math.max(12, Math.round(marginPadPx * 0.22)) * settings.zoom / 100}px`,
@@ -2458,7 +2519,7 @@ export default function App() {
               spellCheck={false}
               dir={activeDoc.direction}
               lang={activeDoc.direction === 'rtl' ? 'he' : 'en'}
-              aria-label="Document writing canvas"
+              aria-label={t("Document writing canvas")}
               className={`ktav-editor border border-line rounded-[2px] ${
                 activeDoc.pageBorder ? 'ktav-page-border' : ''
               }`}
@@ -2469,13 +2530,15 @@ export default function App() {
                 fontFamily: settings.defaultFont,
                 fontSize: `${settings.defaultFontSizePt}pt`,
                 lineHeight: settings.defaultLineHeight,
-                columnCount: activeDoc.columns === 2 ? 2 : 1,
+                columnCount: activeDoc.columns === 2 ? 2 : undefined,
                 columnGap: '28px',
                 columnFill: 'balance',
                 transform: settings.zoom === 100 ? undefined : `scale(${settings.zoom / 100})`,
                 transformOrigin: 'top left',
               }}
-              onInput={() => commitEditorChange(true)}
+              onInput={() => {
+                if (!paintingRef.current) commitEditorChange(true);
+              }}
               onDoubleClick={(e) => {
                 if (activeDoc.protected) return;
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -2531,24 +2594,20 @@ export default function App() {
                   selectedImg.classList.remove('ktav-img-selected');
                   setSelectedImg(null);
                 }
-                // Apply Format Painter if active
-                if (isFormatPainter && paintedStyleRef.current) {
-                  const ps = paintedStyleRef.current;
-                  const sel = window.getSelection();
-                  if (sel && !sel.isCollapsed) {
-                    if (ps.bold !== document.queryCommandState('bold')) document.execCommand('bold');
-                    if (ps.italic !== document.queryCommandState('italic'))
-                      document.execCommand('italic');
-                    if (ps.underline !== document.queryCommandState('underline'))
-                      document.execCommand('underline');
-                    document.execCommand('foreColor', false, ps.color);
-                    commitEditorChange(true);
-                  }
-                  setIsFormatPainter(false);
-                  paintedStyleRef.current = null;
+              }}
+              onMouseUp={() => {
+                if (isFormatPainter) paintSelection();
+              }}
+              onKeyUp={(e) => {
+                if (isFormatPainter && e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+                  paintSelection();
                 }
               }}
               onKeyDown={(e) => {
+                if (e.key === 'Escape' && isFormatPainter) {
+                  paintedStyleRef.current = null;
+                  setIsFormatPainter(false);
+                }
                 if (e.key === 'Tab' && !activeDoc.protected) {
                   e.preventDefault();
                   document.execCommand('insertText', false, '\u00a0\u00a0\u00a0\u00a0');
@@ -2697,31 +2756,19 @@ export default function App() {
             if (!el || activeDoc.protected) return;
             const active = el.querySelector('mark.ktav-find-hl-active');
             if (!active) return;
-            const matchText = active.textContent || '';
-            const replacement = findRegex
-              ? matchText.replace(new RegExp(findQuery, findCase ? 'u' : 'iu'), findReplace)
-              : findReplace;
-            active.replaceWith(document.createTextNode(replacement));
+            if (!replaceFindMatch(active, el)) return;
             commitEditorChange(true);
-            const remaining = el.querySelectorAll('mark.ktav-find-hl').length;
-            setFindMatches(remaining);
-            if (remaining > 0) jumpToFindMatch(findActiveIdx);
           }}
           onReplaceAll={() => {
             const el = editorRef.current;
             if (!el || activeDoc.protected) return;
             const marks = Array.from(el.querySelectorAll('mark.ktav-find-hl'));
-            marks.forEach((m) => {
-              const matchText = m.textContent || '';
-              const replacement = findRegex
-                ? matchText.replace(new RegExp(findQuery, findCase ? 'u' : 'iu'), findReplace)
-                : findReplace;
-              m.replaceWith(document.createTextNode(replacement));
-            });
+            const replaced = marks.filter((mark) => replaceFindMatch(mark)).length;
+            if (!replaced) return;
             el.normalize();
             commitEditorChange(true);
             setFindMatches(0);
-            showToast(`Replaced ${marks.length} occurrences.`);
+            showToast(`Replaced ${replaced} occurrences.`);
           }}
           onClose={() => {
             setFindOpen(false);
@@ -2772,6 +2819,16 @@ export default function App() {
             const safeLbl = label.replace(/</g, '&lt;');
             handleInsertHtml(`<a href="#doc-${docId}" data-ktav-doc="${docId}" style="color:#1f4b7a;text-decoration:underline;">${safeLbl}</a>`);
           }}
+          onClose={() => setActiveDialog(null)}
+        />
+      )}
+
+      {activeDialog === 'settings' && (
+        <LanguageSettingsDialog
+          language={uiLanguage}
+          direction={uiDirection}
+          onDirectionChange={(direction) => setSettings((current) => ({ ...current, uiDirection: direction }))}
+          onChange={(language) => setSettings((current) => ({ ...current, uiLanguage: language }))}
           onClose={() => setActiveDialog(null)}
         />
       )}
@@ -2873,7 +2930,7 @@ export default function App() {
                 ? { ...doc, contentHtml: currentHtml, updatedAt: Date.now() }
                 : doc
             );
-            const workspace = { ...current, documents };
+            const workspace = { ...current, documents, savedAt: Date.now() };
             await KtavHost.saveWorkspace(workspace);
             const savedWorkspace = await KtavHost.loadWorkspace();
             const workspaceVerified =
@@ -2888,7 +2945,7 @@ export default function App() {
             }
             const recovery = {
               cleanShutdown: true,
-              timestamp: Date.now(),
+              timestamp: workspace.savedAt,
               activeDocId: workspace.activeDocId,
               documents,
             };
@@ -2930,6 +2987,7 @@ export default function App() {
                 direction: target.direction,
                 pageSize: target.pageSize,
                 margins: target.margins,
+                columns: target.columns ?? 1,
                 pageBorder: target.pageBorder,
                 defaultFont: settings.defaultFont,
               });
@@ -2942,19 +3000,13 @@ export default function App() {
               });
               // A cancelled dialog is not a save. Keep the tab and its edits open.
               if (result.canceled) return;
-              setDocuments((prev) =>
-                prev.map((doc) =>
-                  doc.id === target.id
-                    ? {
-                        ...doc,
-                        contentHtml: html,
-                        dirty: false,
-                        filePath: result.filePath ?? doc.filePath,
-                        updatedAt: Date.now(),
-                      }
-                    : doc
-                )
-              );
+              const current = workspaceRef.current?.documents.find((doc) => doc.id === target.id);
+              if (!current) return;
+              if (!sameExportRevision(current, target, html)) {
+                showToast('Saved a copy. The tab stayed open because it has newer changes.');
+                setClosingDocId(null);
+                return;
+              }
               finalizeCloseTab(target.id);
             } catch (err) {
               showToast(`Could not save before closing: ${(err as Error).message}`);
@@ -2969,9 +3021,10 @@ export default function App() {
           role="status"
           className="ktav-no-print fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-md bg-ink text-surface text-[12px] shadow-md pointer-events-none"
         >
-          {toast}
+          {t(toast)}
         </div>
       )}
     </div>
+    </UiLanguageContext.Provider>
   );
 }
