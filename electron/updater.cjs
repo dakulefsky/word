@@ -104,8 +104,7 @@ async function fetchLatestRelease(app, platform = process.platform) {
   const assets = Array.isArray(release.assets) ? release.assets : [];
   const installer = assets.find((asset) =>
     typeof asset.name === 'string' &&
-    asset.name.startsWith(`Ktav-Setup-${latestVersion}-`) &&
-    asset.name.endsWith('.exe')
+    asset.name === `Ktav-Setup-${latestVersion}-x64.exe`
   );
   const checksums = assets.find((asset) => asset.name === 'SHA256SUMS');
 
@@ -131,7 +130,7 @@ async function downloadVerifiedAsset(url, maxBytes, signal) {
   trustedAssetUrl(url);
   const response = await fetch(url, {
     headers: { 'User-Agent': 'Ktav-Desktop-Updater' },
-    signal: signal || AbortSignal.timeout(10 * 60 * 1000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10 * 60 * 1000)]) : AbortSignal.timeout(10 * 60 * 1000),
   });
   if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
   trustedAssetUrl(response.url || url);
@@ -142,25 +141,43 @@ async function downloadVerifiedAsset(url, maxBytes, signal) {
 
 async function downloadUpdate({ app, sender }) {
   if (activeDownloadController) throw new Error('An update download is already running.');
+  const controller = new AbortController();
+  activeDownloadController = controller;
   // Never leave a previously verified installer eligible after a later
   // download attempt fails or is cancelled.
   const previousInstaller = downloadedInstallerPath;
   downloadedInstallerPath = null;
   downloadedInstallerHash = null;
   if (previousInstaller) await fs.unlink(previousInstaller).catch(() => {});
-  const controller = new AbortController();
-  activeDownloadController = controller;
   let targetPath = null;
   try {
     const release = await fetchLatestRelease(app);
+    controller.signal.throwIfAborted();
     if (!release.supported) throw new Error(release.reason);
     if (release.releaseStatus === 'not-published') throw new Error(release.reason);
     if (!release.available) throw new Error('Ktav is already up to date.');
     if (!release.installerUrl || !release.checksumsUrl) throw new Error('The release is missing required update files.');
 
     const checksumResponse = await downloadVerifiedAsset(release.checksumsUrl, 1024 * 1024, controller.signal);
-    const checksumText = await checksumResponse.text();
-    if (checksumText.length > 1024 * 1024) throw new Error('The release checksum file is unexpectedly large.');
+    if (!checksumResponse.body) throw new Error('The release checksum file is missing.');
+    const checksumReader = checksumResponse.body.getReader();
+    const checksumChunks = [];
+    let checksumBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await checksumReader.read();
+        if (done) break;
+        checksumBytes += value.byteLength;
+        if (checksumBytes > 1024 * 1024) {
+          await checksumReader.cancel().catch(() => {});
+          throw new Error('The release checksum file is unexpectedly large.');
+        }
+        checksumChunks.push(Buffer.from(value));
+      }
+    } finally {
+      checksumReader.releaseLock();
+    }
+    const checksumText = Buffer.concat(checksumChunks).toString('utf8');
     const expectedHash = checksumForAsset(checksumText, release.installerName);
 
     const response = await downloadVerifiedAsset(release.installerUrl, MAX_INSTALLER_BYTES, controller.signal);
@@ -204,6 +221,7 @@ async function downloadUpdate({ app, sender }) {
       throw new Error('Update verification failed: SHA-256 does not match the published checksum.');
     }
 
+    controller.signal.throwIfAborted();
     downloadedInstallerPath = targetPath;
     downloadedInstallerHash = actualHash;
     return {
