@@ -89,6 +89,7 @@ All 17 bundled fonts are loaded locally via `@fontsource/*` packages or `public/
 | **React / React DOM** | MIT | UI rendering layer |
 | **Lucide React** | ISC | Minimalist iconography |
 | **JSZip** (`v3.10.1`) | Dual **MIT** / GPLv3 (used under **MIT**) | Offline OpenXML `.docx` ZIP packaging |
+| **pdf-lib** (1.17.1) | **MIT** | Reads page locations of source references in locally generated PDFs. [Bundled notices](licenses/PdfLib-NOTICES.txt) |
 | **Mammoth.js** | **BSD-2-Clause** | Offline `.docx` import |
 | **Tailwind CSS** | MIT | Utility styling |
 | **Electron** (Windows desktop build) | MIT | Standalone Windows shell |

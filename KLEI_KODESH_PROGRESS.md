@@ -16,14 +16,14 @@ The updater has behavioral checks for current version, available version, unpubl
 
 ## Upstream inventory in progress
 
-Source pin: Danthig/KleiKodeshProject at `a3bafca4b6fd5fdfa521e916f54cc2b2d7e9c342`. The upstream application license is AGPLv3 with its additional attribution term. See LICENSES.md for the existing Ktav distribution inventory. Library corpora, assets and transitive components still require individual provenance and redistribution findings.
+Source pin: KleiKodesh/KleiKodeshProject at `7166025ad3b6bec0ae7192f947009d457768bb00`. The upstream application license is AGPLv3 with its additional attribution term. See LICENSES.md for the existing Ktav distribution inventory. Library corpora, assets and transitive components still require individual provenance and redistribution findings.
 
 | Feature | Upstream implementation | Ktav status |
 | --- | --- | --- |
 | First-word style, hanging layout, centered last line, fine spacing, column balancing | `KleiKodeshVsto/DocDesign/DocDesignTaskPane`; Word ranges, styles and geometry | Native initial commands exist. Configurable styles, glyph scaling, page-aware balance, breaks and section layouts require native work. |
 | Catalog, reading, global/full-text/local search and dictionary | `KitveiHakodesh/vue-frontend/src/features` and `CSharpBackend/KitveiHakodesh.Core`, including `SeforimDbCatalog`, `SeforimDbFullTextSearch`, `LocalFiles` and `Dictionary` | Existing lazy Windows sidecar and embedded frontend. Packaging and normal-user indexing need Windows verification. |
 | HebrewBooks, annotations, personal editions, user-space, PDF tools, calendar, halachic units, learning and reminders | Kitvei frontend features and corresponding Core modules, including `HebrewBooks`, `UserAnnotations`, `UserEditions`, `UserSpace`, `TalmudPdf`, `DailyLearning` and `Reminders` | Feature-by-feature checks through the embedded host pending. Audit catalog and book data separately. |
-| Search selection, search catalog, compare, open source link and switch pane focus | `Ribbon/ContextMenuXmlBuilder.cs`, `AddinCommands.cs`, `VbaCommands.cs` and `Helpers/TrackedCompare.cs` | Global-search bridge exists. Catalog-specific selection workflow, quotation insertion, tracked comparison, source links and pane focus need verification or native commands. |
+| Search selection, search catalog, compare, open source link and switch pane focus | `Ribbon/ContextMenuXmlBuilder.cs`, `AddinCommands.cs`, `VbaCommands.cs` and `Helpers/TrackedCompare.cs` | Editor-to-library search and book quotation preview/insertion are wired. Catalog-specific search, tracked comparison, source links and pane focus are pending. |
 | Advanced find/replace | `RegexInWord/RegexFindTaskPane` | Existing Ktav regex support. Verify and extend capture expressions, formatted replacement and selection scope in the native editor. |
 | Vocalization | `KleiKodeshVsto/nakdan`; Word/OOXML integration with Dicta | Pending opt-in online adapter, alternatives, preview, cancellation and formatting-preserving undo. |
 | Offline ZIM reference library | `KleiKodeshVsto/Kiwix`; customized Kiwix JS and WebView2 | Pending isolated reader and runtime/asset audit. User-selected ZIM content needs independent licensing. |

@@ -125,24 +125,24 @@ export const UpdateDialog: React.FC<{
         </div>
         <div className="p-4 space-y-3 text-[12.5px] text-ink">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-muted">Installed version</span>
-            <strong className="font-mono">v{info?.currentVersion || window.ktavElectron?.appVersion || '—'}</strong>
+            <span className="text-muted">{t("Installed version")}</span>
+            <strong dir="ltr" className="font-mono">v{info?.currentVersion || window.ktavElectron?.appVersion || '—'}</strong>
           </div>
           {info?.available && (
             <div className="rounded-md border border-accent/30 bg-accent-soft p-3 space-y-1">
-              <div className="font-semibold">Ktav {info.latestVersion} is available</div>
-              <div className="text-muted">The installer is downloaded from the official Ktav GitHub release and verified before it can run.</div>
+              <div className="font-semibold">{t('Update available')} <bdi>({info.latestVersion})</bdi></div>
+              <div className="text-muted">{t("The installer is downloaded from the official Ktav GitHub release and verified before it can run.")}</div>
             </div>
           )}
           {info?.releaseNotes && (
             <details className="rounded border border-line p-2">
-              <summary className="cursor-pointer font-medium">Release notes</summary>
-              <pre className="mt-2 whitespace-pre-wrap font-sans text-[11.5px] text-muted max-h-40 overflow-auto">{info.releaseNotes}</pre>
+              <summary className="cursor-pointer font-medium">{t("Release notes")}</summary>
+              <pre dir="auto" className="mt-2 whitespace-pre-wrap font-sans text-[11.5px] text-muted max-h-40 overflow-auto">{info.releaseNotes}</pre>
             </details>
           )}
           {progress && busy && (
             <div className="space-y-1">
-              <div className="flex justify-between text-muted"><span>Downloading</span><span>{progress.percent === null ? formatBytes(progress.transferred) : `${progress.percent}%`}</span></div>
+              <div className="flex justify-between text-muted"><span>{t("Downloading")}</span><span>{progress.percent === null ? formatBytes(progress.transferred) : `${progress.percent}%`}</span></div>
               <div className="h-1.5 rounded bg-surface-subtle overflow-hidden"><div className="h-full bg-accent transition-all" style={{ width: `${progress.percent ?? 0}%` }} /></div>
             </div>
           )}
@@ -157,7 +157,7 @@ export const UpdateDialog: React.FC<{
                   onClick={() => void window.ktavElectron?.cancelUpdateDownload()}
                   className="h-8 px-3 rounded border border-line text-danger hover:bg-danger-soft"
                 >
-                  Cancel download
+                  {t("Cancel download")}
                 </button>
               )}
               <button type="button" onClick={onClose} disabled={busy} className="h-8 px-3 rounded border border-line text-muted hover:text-ink disabled:opacity-50">{t("Close")}</button>
@@ -165,11 +165,11 @@ export const UpdateDialog: React.FC<{
                 <button type="button" onClick={() => void download()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">{t("Download update")}</button>
               )}
               {downloaded && (
-                <button type="button" onClick={() => void install()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">Install & restart</button>
+                <button type="button" onClick={() => void install()} disabled={busy} className="h-8 px-3 rounded bg-accent text-white hover:bg-accent-hover disabled:opacity-50">{t("Install & restart")}</button>
               )}
             </div>
           </div>
-          <p className="text-[11px] text-muted">Ktav remains fully usable offline. Updates are optional and only install when you choose.</p>
+          <p className="text-[11px] text-muted">{t("Ktav remains fully usable offline. Updates are optional and only install when you choose.")}</p>
         </div>
       </div>
     </div>

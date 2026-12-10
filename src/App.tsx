@@ -1,4 +1,5 @@
-import { prepareColumnPrint } from './utils/printLayout';
+import { measureSeferSourcePages, prepareColumnPrint, prepareSeferIndexPrint } from './utils/printLayout';
+import { collectSeferSources, insertSeferNote, NOTE_SECTIONS, printPageStyle, refreshSourceIndex, SOURCE_INDEX } from './services/seferProduction';
 import { normalizeUiLanguage, translateUi, UiLanguageContext } from './services/uiLanguage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2, RotateCcw, Upload } from 'lucide-react';
@@ -64,6 +65,7 @@ import { sameExportRevision,
   isValidDocumentCollection,
   escapeRegExp,
   getCleanEditorHtml,
+  normalizeDocumentLayout,
   parseKtavDocument,
   serializeKtavDocument,
 } from './utils/editorDom';
@@ -84,6 +86,7 @@ import {
   LanguageSettingsDialog,
   TableDialog,
   TemplatesDialog,
+  UserGuideDialog,
   OtzariaConnectDialog,
 } from './components/Dialogs';
 import { UpdateDialog } from './components/UpdateDialog';
@@ -101,6 +104,7 @@ type ActiveDialog =
   | 'book'
   | 'kitvei'
   | 'about'
+  | 'guide'
   | 'otzaria'
   | 'updates';
 
@@ -166,6 +170,7 @@ export default function App() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [kitveiSearchQuery, setKitveiSearchQuery] = useState('');
+  const kitveiInsertTarget = useRef<{ docId: string; range: Range | null } | null>(null);
   const [closingDocId, setClosingDocId] = useState<string | null>(null);
   const [isReadMode, setIsReadMode] = useState(false);
   const [isTrackChanges, setIsTrackChanges] = useState(false);
@@ -212,24 +217,7 @@ export default function App() {
   // Refs
   const editorRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let cleanPrint: (() => void) | undefined;
-    const clear = () => {
-      cleanPrint?.();
-      cleanPrint = undefined;
-    };
-    const prepare = () => {
-      clear();
-      if (editorRef.current) cleanPrint = prepareColumnPrint(editorRef.current);
-    };
-    window.addEventListener('beforeprint', prepare);
-    window.addEventListener('afterprint', clear);
-    return () => {
-      window.removeEventListener('beforeprint', prepare);
-      window.removeEventListener('afterprint', clear);
-      clear();
-    };
-  }, []);
+  const pdfExportInProgress = useRef(false);
 
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -305,6 +293,13 @@ export default function App() {
 
   // Live workspace snapshot ref for shutdown / IPC handlers
   const workspaceRef = useRef<PersistedWorkspace | null>(null);
+  const workspaceWriteQueue = useRef(Promise.resolve());
+
+  const queueWorkspaceWrite = useCallback(<T,>(write: () => Promise<T>): Promise<T> => {
+    const next = workspaceWriteQueue.current.then(write);
+    workspaceWriteQueue.current = next.then(() => {}, () => {});
+    return next;
+  }, []);
   useEffect(() => {
     workspaceRef.current = {
       version: 2,
@@ -408,6 +403,35 @@ export default function App() {
     };
   }, [showToast]);
 
+  const { direction: printDirection, margins: printMargins, pageSize: printPageSize } = activeDoc;
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    const clear = () => {
+      cleanup?.();
+      cleanup = undefined;
+    };
+    const prepare = () => {
+      if (pdfExportInProgress.current || !editorRef.current) return;
+      clear();
+      const editor = editorRef.current;
+      const style = printPageStyle(document, { direction: printDirection, margins: printMargins, pageSize: printPageSize }, headerRef.current);
+      const index = prepareSeferIndexPrint(editor, printDirection);
+      const clearColumns = prepareColumnPrint(index?.copy ?? editor);
+      cleanup = () => {
+        clearColumns?.();
+        index?.cleanup();
+        style.remove();
+      };
+    };
+    window.addEventListener('beforeprint', prepare);
+    window.addEventListener('afterprint', clear);
+    return () => {
+      window.removeEventListener('beforeprint', prepare);
+      window.removeEventListener('afterprint', clear);
+      clear();
+    };
+  }, [printDirection, printMargins, printPageSize]);
+
   // Push HTML snapshot into custom per-document undo stack
   const pushUndoSnapshot = useCallback((docId: string, html: string) => {
     const entry = undoStacksRef.current.get(docId) || { stack: [], idx: -1 };
@@ -446,7 +470,7 @@ export default function App() {
   }, [ready, activeDoc, pushUndoSnapshot]);
 
   // Persist workspace reliably + crash recovery journal
-  const persistNow = useCallback(async (): Promise<boolean> => {
+  const persistNow = useCallback((): Promise<boolean> => queueWorkspaceWrite(async () => {
     const snapshot = workspaceRef.current;
     if (!snapshot) return false;
     setSaveStatus('Saving…');
@@ -459,7 +483,7 @@ export default function App() {
         activeDocId: snapshot.activeDocId,
         documents: snapshot.documents,
       });
-      setSaveStatus('Saved');
+      if (workspaceRef.current === snapshot) setSaveStatus('Saved');
 
       // Backup history is secondary: a backup failure must not mark a successfully
       // saved workspace as unsaved or block the user's next edit.
@@ -472,6 +496,7 @@ export default function App() {
           title: curDoc.title,
           contentHtml: curDoc.contentHtml,
           headerHtml: curDoc.headerHtml || '',
+          ...normalizeDocumentLayout(curDoc),
           savedAt: now,
           reason: 'autosave',
           wordCount: countDocumentStats(curDoc.contentHtml).words,
@@ -490,7 +515,7 @@ export default function App() {
       setSaveStatus('Unsaved');
       return false;
     }
-  }, []);
+  }), [queueWorkspaceWrite]);
 
   const scheduleAutosave = useCallback(() => {
     setSaveStatus('Unsaved');
@@ -518,7 +543,7 @@ export default function App() {
 
     let unsubClose: (() => void) | undefined;
     if (window.ktavElectron) {
-      unsubClose = window.ktavElectron.onAppBeforeClose(async () => {
+      unsubClose = window.ktavElectron.onAppBeforeClose(() => queueWorkspaceWrite(async () => {
         if (startupError || !ready) {
           // The saved workspace could not be read, or startup has not finished. Close without writing the
           // placeholder starter document over the user's existing data.
@@ -582,20 +607,21 @@ export default function App() {
             throw new Error('The workspace changed while saving. Try closing again.');
           }
           workspaceRef.current = workspace;
+          if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
           setSaveStatus('Saved');
           window.ktavElectron?.confirmCloseReady();
         } catch (error) {
           const detail = error instanceof Error ? error.message : 'Please keep Ktav open and try again.';
           showToast(`Could not verify your saved work: ${detail}`);
         }
-      });
+      }));
     }
 
     return () => {
       window.removeEventListener('beforeunload', onUnload);
       unsubClose?.();
     };
-  }, [startupError, ready]);
+  }, [startupError, ready, queueWorkspaceWrite]);
 
   // Auto-save whenever non-editor metadata changes after boot
   useEffect(() => {
@@ -860,7 +886,7 @@ export default function App() {
       editor.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div')
     ) as HTMLElement[];
     const matched = candidates.filter((el) => {
-      if (el.classList.contains('ktav-fn-section') || el.classList.contains('ktav-toc')) return false;
+      if (el.closest(`${NOTE_SECTIONS}, ${SOURCE_INDEX}, .ktav-toc`)) return false;
       try {
         return range.intersectsNode(el);
       } catch {
@@ -933,19 +959,44 @@ export default function App() {
   );
 
   const handleInsertText = useCallback(
-    (text: string) => {
-      if (activeDoc.protected) return;
-      editorRef.current?.focus();
-      if (isTrackChanges) {
-        const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        document.execCommand('insertHTML', false, `<ins class="ktav-ins">${safe}</ins>`);
+    (text: string, sourceReference?: string) => {
+      if (activeDoc.protected || !editorRef.current) return false;
+      editorRef.current.focus();
+      let inserted: boolean;
+      if (isTrackChanges || sourceReference) {
+        const fragment = document.createElement(isTrackChanges ? 'ins' : 'span');
+        if (isTrackChanges) fragment.className = 'ktav-ins';
+        const lines = text.split(/\r?\n/);
+        for (const [index, line] of lines.entries()) {
+          if (index) fragment.append(document.createElement('br'));
+          fragment.append(line);
+        }
+        if (sourceReference) {
+          const reference = document.createElement('span');
+          reference.dataset.ktavSource = sourceReference;
+          reference.textContent = ` (${sourceReference})`;
+          fragment.append(reference);
+        }
+        if (sourceReference) {
+          const selection = window.getSelection();
+          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+          if (!range?.collapsed || !editorRef.current.contains(range.startContainer)) return false;
+          range.insertNode(fragment);
+          range.setStartAfter(fragment);
+          range.collapse(true);
+          inserted = true;
+        } else {
+          inserted = document.execCommand('insertHTML', false, fragment.outerHTML);
+        }
       } else {
-        document.execCommand('insertText', false, text);
+        inserted = document.execCommand('insertText', false, text);
       }
+      if (!inserted) return false;
       if (isRecordingMacro) {
-        recordedActionsRef.current.push({ type: 'text', value: text });
+        recordedActionsRef.current.push({ type: 'text', value: sourceReference ? `${text} (${sourceReference})` : text });
       }
       commitEditorChange(true);
+      return true;
     },
     [activeDoc.protected, commitEditorChange, isRecordingMacro, isTrackChanges]
   );
@@ -959,6 +1010,37 @@ export default function App() {
     },
     [activeDoc.protected, commitEditorChange]
   );
+
+  const captureKitveiInsertTarget = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    kitveiInsertTarget.current = {
+      docId: activeDoc.id,
+      range: editor && range && editor.contains(range.commonAncestorContainer) ? range.cloneRange() : null,
+    };
+  };
+
+  const insertKitveiQuotation = (passage: string, source: string): boolean => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const target = kitveiInsertTarget.current;
+    if (!editor || !selection || target?.docId !== activeDoc.id || activeDoc.protected) return false;
+
+    const range = target.range && editor.contains(target.range.endContainer)
+      ? target.range.cloneRange()
+      : document.createRange();
+    if (!editor.contains(range.endContainer)) range.selectNodeContents(editor);
+    range.collapse(false);
+    editor.focus();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const separator = target.range && !target.range.collapsed ? ' ' : '';
+    if (!handleInsertText(separator + passage, source)) return false;
+    showToast('Quotation inserted.');
+    setActiveDialog(null);
+    return true;
+  };
 
   // Receive selected passages from the official Otzaria companion plugin.
   useEffect(() => {
@@ -977,7 +1059,7 @@ export default function App() {
         .map((line) => escapeHtml(line))
         .join('<br>');
       const citationHtml = source && reference
-        ? `<p class="ktav-source-citation"><a href="#" data-ktav-otzaria-ref="${escapeHtml(reference)}">מקור: ${escapeHtml(source)}</a></p>`
+        ? `<p class="ktav-source-citation"><a href="#" data-ktav-otzaria-ref="${escapeHtml(reference)}" data-ktav-source="${escapeHtml(source)}">מקור: ${escapeHtml(source)}</a></p>`
         : '';
       handleInsertHtml(`<p>${passageHtml}</p>${citationHtml}<p><br></p>`);
       showToast(source ? `Inserted passage from ${source}` : 'Inserted passage from Otzaria');
@@ -1017,45 +1099,99 @@ export default function App() {
   }, [activeDoc.protected, handleInsertHtml, showToast]);
 
   const handleInsertFootnote = useCallback(() => {
-    if (activeDoc.protected || !editorRef.current) return;
-    const nextNum = (activeDoc.footnotesCount || 0) + 1;
-    handleInsertHtml(`<sup class="ktav-fn-ref" data-fn="${nextNum}">[${nextNum}]</sup>`);
-
-    let section = editorRef.current.querySelector('.ktav-fn-section') as HTMLElement | null;
-    if (!section) {
-      section = document.createElement('div');
-      section.className = 'ktav-fn-section';
-      section.setAttribute('dir', activeDoc.direction);
-      editorRef.current.appendChild(section);
-    }
-    const p = document.createElement('p');
-    p.setAttribute('dir', activeDoc.direction);
-    p.innerHTML = `<strong>[${nextNum}]</strong> `;
-    section.appendChild(p);
-
-    setDocuments((prev) =>
-      prev.map((d) => (d.id === activeDoc.id ? { ...d, footnotesCount: nextNum } : d))
-    );
-    commitEditorChange(true);
-    p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [activeDoc, commitEditorChange, handleInsertHtml]);
+    const editor = editorRef.current;
+    if (!editor || activeDoc.protected) return;
+    if (insertSeferNote(editor, 'footnote', activeDoc.direction)) commitEditorChange(true);
+  }, [activeDoc.direction, activeDoc.protected, commitEditorChange]);
 
   const handleInsertEndnote = useCallback(() => {
-    if (activeDoc.protected || !editorRef.current) return;
-    const nextNum = (activeDoc.endnotesCount || 0) + 1;
-    const hebrewLetters = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט', 'י', 'יא', 'יב'];
-    const marker = hebrewLetters[nextNum - 1] || String(nextNum);
-    handleInsertHtml(`<sup class="ktav-fn-ref" data-en="${nextNum}">(${marker})</sup>`);
-    const p = document.createElement('p');
-    p.setAttribute('dir', activeDoc.direction);
-    p.style.fontSize = '0.88em';
-    p.innerHTML = `<strong>(${marker})</strong> `;
-    editorRef.current.appendChild(p);
-    setDocuments((prev) =>
-      prev.map((d) => (d.id === activeDoc.id ? { ...d, endnotesCount: nextNum } : d))
-    );
+    const editor = editorRef.current;
+    if (!editor || activeDoc.protected) return;
+    if (insertSeferNote(editor, 'endnote', activeDoc.direction)) commitEditorChange(true);
+  }, [activeDoc.direction, activeDoc.protected, commitEditorChange]);
+
+  const handleMarkSource = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (!editor || activeDoc.protected || !range || !editor.contains(range.commonAncestorContainer)) return;
+    const text = range.toString().trim();
+    const paragraph = (node: Node) => (node instanceof Element ? node : node.parentElement)
+      ?.closest('p, div, li, blockquote, h1, h2, h3, h4, td, th');
+    const start = paragraph(range.startContainer);
+    const end = paragraph(range.endContainer);
+    if (!text || !start || start !== end || text.length > 240 || start.closest(SOURCE_INDEX)) {
+      showToast('Select a short source reference within one paragraph.');
+      return;
+    }
+    const marker = document.createElement('span');
+    if (Array.from(start.querySelectorAll('[data-ktav-source]')).some((source) => range.intersectsNode(source))) return;
+    marker.dataset.ktavSource = '';
+    marker.append(range.extractContents());
+    range.insertNode(marker);
+    range.setStartAfter(marker);
+    range.collapse(true);
     commitEditorChange(true);
-  }, [activeDoc, commitEditorChange, handleInsertHtml]);
+  };
+
+  const handleRefreshSourceIndex = () => {
+    const editor = editorRef.current;
+    if (!editor || activeDoc.protected) return;
+    const sources = collectSeferSources(editor, activeDoc.direction);
+    if (!sources.length && !editor.querySelector(SOURCE_INDEX)) {
+      showToast('Mark a reference or insert a cited quotation first.');
+      return;
+    }
+    const index = refreshSourceIndex(editor, activeDoc.direction, sources);
+    commitEditorChange(true);
+    index.scrollIntoView({ block: 'nearest' });
+  };
+
+  const handleEditRunningHeader = () => {
+    if (activeDoc.protected) return;
+    setIsHeaderEditing(true);
+    requestAnimationFrame(() => headerRef.current?.focus());
+  };
+
+  const captureCurrentManuscript = () => ({
+    title: activeDoc.title,
+    contentHtml: editorRef.current ? getCleanEditorHtml(editorRef.current) : activeDoc.contentHtml,
+    headerHtml: headerRef.current?.innerHTML ?? activeDoc.headerHtml ?? '',
+    ...normalizeDocumentLayout(activeDoc),
+  });
+
+  const handleCreateBackup = async () => {
+    const draft = captureCurrentManuscript();
+    const snapshot: BackupSnapshot = {
+      ...draft,
+      id: `bak_${crypto.randomUUID()}`,
+      docId: activeDoc.id,
+      savedAt: Date.now(),
+      reason: 'manual',
+      wordCount: countDocumentStats(draft.contentHtml).words,
+    };
+    try {
+      await KtavHost.saveBackup(snapshot);
+      showToast('Backup snapshot created.');
+      setBackups(await KtavHost.loadBackups());
+    } catch {
+      showToast('Could not save or refresh the backup. Please try again.');
+    }
+  };
+
+  const handleArchiveDocument = () => {
+    const draft = captureCurrentManuscript();
+    const entry: ArchiveEntry = {
+      ...draft,
+      direction: activeDoc.direction,
+      id: `arc_${crypto.randomUUID()}`,
+      tags: [...activeDoc.tags],
+      archivedAt: Date.now(),
+      wordCount: countDocumentStats(draft.contentHtml).words,
+    };
+    setArchive((previous) => [entry, ...previous]);
+    showToast(`Archived: ${entry.title}`);
+  };
 
   const handleInsertToc = useCallback(() => {
     if (activeDoc.protected) return;
@@ -1147,8 +1283,7 @@ export default function App() {
             filePath: res.filePath || null,
             contentHtml: safeHtml,
             headerHtml: sanitizeImportedHtml(imported.headerHtml),
-            direction: imported.direction,
-            columns: imported.columns,
+            ...normalizeDocumentLayout(imported),
             footnotesCount: importedFootnoteIds.length ? Math.max(...importedFootnoteIds) : 0,
             dirty: false,
           });
@@ -1238,14 +1373,27 @@ export default function App() {
       try {
         let bytes: Uint8Array;
         if (formatKind === 'pdf') {
-          const marginMm = activeDoc.margins === 'narrow' ? 13 : activeDoc.margins === 'wide' ? 32 : 20;
-          const printStyle = document.createElement('style');
-          printStyle.textContent = `@page { size: ${activeDoc.pageSize}; margin: ${marginMm}mm; }`;
-          document.head.appendChild(printStyle);
+          if (pdfExportInProgress.current) return;
+          pdfExportInProgress.current = true;
+          const printStyle = printPageStyle(document, activeDoc, headerRef.current);
+          const editor = editorRef.current;
+          const index = editor && prepareSeferIndexPrint(editor, activeDoc.direction);
+          const print = () => KtavHost.printToPdf(activeDoc.pageSize);
           try {
-            bytes = await KtavHost.printToPdf(activeDoc.pageSize);
+            if (index && index.sources.length) {
+              index.setPages(await measureSeferSourcePages(index.copy, index.sources, print));
+            }
+            const staging = index ? index.copy : editor;
+            const clearColumns = staging && prepareColumnPrint(staging);
+            try {
+              bytes = await print();
+            } finally {
+              clearColumns?.();
+            }
           } finally {
+            if (index) index.cleanup();
             printStyle.remove();
+            pdfExportInProgress.current = false;
           }
         } else if (formatKind === 'docx') {
           bytes = await exportToDocxBytes({
@@ -2004,6 +2152,9 @@ export default function App() {
         onInsertImage={handleInsertImage}
         onInsertFootnote={handleInsertFootnote}
         onInsertEndnote={handleInsertEndnote}
+        onMarkSource={handleMarkSource}
+        onRefreshSourceIndex={handleRefreshSourceIndex}
+        onEditRunningHeader={handleEditRunningHeader}
         onInsertPageBreak={() =>
           handleInsertHtml(`<hr class="ktav-page-break"/><p dir="${activeDoc.direction}"><br></p>`)
         }
@@ -2035,48 +2186,18 @@ export default function App() {
           )
         }
         onExport={(fmt, force) => void handleExport(fmt, force)}
-        onCreateBackup={async () => {
-          const html = editorRef.current
-            ? getCleanEditorHtml(editorRef.current)
-            : activeDoc.contentHtml;
-          const snap: BackupSnapshot = {
-            id: `bak_${Date.now()}`,
-            docId: activeDoc.id,
-            title: activeDoc.title,
-            contentHtml: html,
-            headerHtml: activeDoc.headerHtml || '',
-            savedAt: Date.now(),
-            reason: 'manual',
-            wordCount: countDocumentStats(html).words,
-          };
-          await KtavHost.saveBackup(snap);
-          setBackups(await KtavHost.loadBackups());
-          showToast('Backup snapshot created.');
-        }}
-        onSaveToArchive={() => {
-          const html = editorRef.current
-            ? getCleanEditorHtml(editorRef.current)
-            : activeDoc.contentHtml;
-          const entry: ArchiveEntry = {
-            id: `arc_${Date.now()}`,
-            title: activeDoc.title,
-            contentHtml: html,
-            headerHtml: activeDoc.headerHtml || '',
-            direction: activeDoc.direction,
-            tags: [...activeDoc.tags],
-            archivedAt: Date.now(),
-            wordCount: countDocumentStats(html).words,
-          };
-          setArchive((prev) => [entry, ...prev].slice(0, 100));
-          showToast(`Archived: ${activeDoc.title}`);
-        }}
+        onCreateBackup={handleCreateBackup}
+        onSaveToArchive={handleArchiveDocument}
         onPrint={() => void KtavHost.printDocument()}
         onOpenFind={(withReplace) => {
           setFindOpen(true);
           setFindShowReplace(Boolean(withReplace));
         }}
         onOpenDialog={(kind) => {
-          if (kind === 'kitvei') setKitveiSearchQuery('');
+          if (kind === 'kitvei') {
+            captureKitveiInsertTarget();
+            setKitveiSearchQuery('');
+          }
           setActiveDialog(kind);
         }}
         onToggleDrawer={(drawer) => {
@@ -2339,30 +2460,13 @@ export default function App() {
               setIgnoredOnceKeys(new Set());
               showToast('Restored ignored words for this document.');
             }}
-            onSaveToArchive={() => {
-              const html = editorRef.current
-                ? getCleanEditorHtml(editorRef.current)
-                : activeDoc.contentHtml;
-              setArchive((prev) => [
-                {
-                  id: `arc_${Date.now()}`,
-                  title: activeDoc.title,
-                  contentHtml: html,
-                  direction: activeDoc.direction,
-                  tags: [...activeDoc.tags],
-                  archivedAt: Date.now(),
-                  wordCount: countDocumentStats(html).words,
-                },
-                ...prev,
-              ]);
-              showToast(`Archived: ${activeDoc.title}`);
-            }}
+            onSaveToArchive={handleArchiveDocument}
             onRestoreArchive={(entry) => {
               const doc = createNewDocument({
                 title: entry.title,
                 contentHtml: entry.contentHtml,
                 headerHtml: entry.headerHtml || '',
-                direction: entry.direction,
+                ...normalizeDocumentLayout(entry),
                 tags: [...entry.tags],
                 dirty: false,
               });
@@ -2371,27 +2475,13 @@ export default function App() {
               showToast(`Opened archived copy: ${entry.title}`);
             }}
             onDeleteArchive={(id) => setArchive((prev) => prev.filter((a) => a.id !== id))}
-            onCreateBackup={async () => {
-              const html = editorRef.current
-                ? getCleanEditorHtml(editorRef.current)
-                : activeDoc.contentHtml;
-              await KtavHost.saveBackup({
-                id: `bak_${Date.now()}`,
-                docId: activeDoc.id,
-                title: activeDoc.title,
-                contentHtml: html,
-                savedAt: Date.now(),
-                reason: 'manual',
-                wordCount: countDocumentStats(html).words,
-              });
-              setBackups(await KtavHost.loadBackups());
-              showToast('Backup snapshot created.');
-            }}
+            onCreateBackup={handleCreateBackup}
             onRestoreBackup={(snap) => {
               const doc = createNewDocument({
                 title: `${snap.title} (Restored)`,
                 contentHtml: snap.contentHtml,
                 headerHtml: snap.headerHtml || '',
+                ...normalizeDocumentLayout(snap),
                 dirty: true,
               });
               setDocuments((prev) => [...prev, doc]);
@@ -2410,7 +2500,7 @@ export default function App() {
         {/* Centered Document Paper Field */}
         <main
           ref={scrollRef}
-          className="ktav-print-area flex-1 overflow-auto py-8 px-6 flex flex-col items-center relative"
+          className="ktav-print-area flex-1 overflow-auto py-8 px-6 flex flex-col ktav-canvas-align relative"
           onClick={(e) => {
             if (e.target === e.currentTarget && selectedImg) {
               selectedImg.classList.remove('ktav-img-selected');
@@ -2423,18 +2513,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsReadMode(false)}
-              title="Exit Focus Mode (F11)"
-              className="ktav-no-print fixed top-3 right-4 z-30 h-7 px-2.5 inline-flex items-center gap-1.5 rounded bg-surface/90 border border-line shadow-xs text-[11.5px] text-muted hover:text-ink hover:bg-surface transition-colors whitespace-nowrap"
+              title={t("Exit Focus Mode (F11)")}
+              className="ktav-no-print fixed top-3 end-4 z-30 h-7 px-2.5 inline-flex items-center gap-1.5 rounded bg-surface/90 border border-line shadow-xs text-[11.5px] text-muted hover:text-ink hover:bg-surface transition-colors whitespace-nowrap"
             >
               <Minimize2 className="w-3.5 h-3.5" />
-              <span>Exit Focus</span>
+              <span>{t("Exit Focus")}</span>
             </button>
           )}
 
           {/* Floating image resize bar when an inline image is selected */}
           {selectedImg && !activeDoc.protected && (
             <div className="ktav-no-print sticky top-2 z-20 mb-3 px-3 py-1.5 bg-surface border border-line rounded-md shadow-md flex items-center gap-3 text-[12px]">
-              <span className="text-muted">Image width</span>
+              <span className="text-muted">{t("Image width")}</span>
               <input
                 type="range"
                 min={15}
@@ -2449,7 +2539,7 @@ export default function App() {
                 }}
                 className="w-28"
               />
-              <span className="tabular-nums w-9 text-right">{selectedImgWidthPct}%</span>
+              <span className="tabular-nums w-9 text-end">{selectedImgWidthPct}%</span>
               <button
                 type="button"
                 onClick={() => {
@@ -2459,7 +2549,7 @@ export default function App() {
                 }}
                 className="text-muted hover:text-ink"
               >
-                Center
+                {t("Center")}
               </button>
               <button
                 type="button"
@@ -2470,7 +2560,7 @@ export default function App() {
                 }}
                 className="text-danger hover:underline"
               >
-                Remove
+                {t("Remove")}
               </button>
             </div>
           )}
@@ -2727,6 +2817,7 @@ export default function App() {
           onAddComment={() => setActiveDrawer('comments')}
           onTableAction={handleTableAction}
           onSearchKitvei={(query) => {
+            captureKitveiInsertTarget();
             setKitveiSearchQuery(query.trim());
             setActiveDialog('kitvei');
           }}
@@ -2901,7 +2992,10 @@ export default function App() {
           openDocs={documents}
           archive={archive}
           onCompile={(title, html) => {
-            const doc = createNewDocument({ title, contentHtml: html, direction: 'rtl', dirty: true });
+            const header = document.createElement('p');
+            header.dir = 'auto';
+            header.textContent = title;
+            const doc = createNewDocument({ title, contentHtml: html, headerHtml: header.outerHTML, direction: 'rtl', dirty: true });
             setDocuments((prev) => [...prev, doc]);
             setActiveDocId(doc.id);
             showToast(`Compiled book: ${title}`);
@@ -2910,7 +3004,15 @@ export default function App() {
         />
       )}
 
-      {activeDialog === 'kitvei' && <KitveiHakodeshDialog onClose={() => setActiveDialog(null)} searchQuery={kitveiSearchQuery} />}
+      {activeDialog === 'kitvei' && (
+        <KitveiHakodeshDialog
+          onClose={() => setActiveDialog(null)}
+          searchQuery={kitveiSearchQuery}
+          onInsertQuotation={insertKitveiQuotation}
+        />
+      )}
+
+      {activeDialog === 'guide' && <UserGuideDialog onClose={() => setActiveDialog(null)} />}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
 
@@ -2919,7 +3021,7 @@ export default function App() {
       {activeDialog === 'updates' && (
         <UpdateDialog
           onClose={() => setActiveDialog(null)}
-          onBeforeInstall={async () => {
+          onBeforeInstall={async () => queueWorkspaceWrite(async () => {
             const current = workspaceRef.current;
             if (!current) throw new Error('The workspace is not ready to save. Please try again.');
             const currentHtml = editorRef.current
@@ -2964,7 +3066,7 @@ export default function App() {
             }
             workspaceRef.current = workspace;
             setSaveStatus('Saved');
-          }}
+          })}
         />
       )}
 

@@ -64,7 +64,9 @@ export interface KtavDocument {
   updatedAt: number;
 }
 
-export interface BackupSnapshot {
+export type DocumentLayout = Pick<KtavDocument, 'direction' | 'pageSize' | 'margins' | 'columns' | 'pageBorder'>;
+
+export interface BackupSnapshot extends Partial<DocumentLayout> {
   id: string;
   docId: string;
   title: string;
@@ -75,7 +77,7 @@ export interface BackupSnapshot {
   wordCount: number;
 }
 
-export interface ArchiveEntry {
+export interface ArchiveEntry extends Partial<DocumentLayout> {
   id: string;
   title: string;
   contentHtml: string;

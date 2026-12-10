@@ -1,3 +1,4 @@
+import { useUiText } from '../services/uiLanguage';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
@@ -20,6 +21,7 @@ export interface FontPickerProps {
  * Designed to sit calmly inside Ktav's minimal top bar without expanding toolbar clutter.
  */
 export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact = true }) => {
+  const t = useUiText();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
@@ -137,7 +139,7 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
             : 'h-8 w-full px-2.5 text-[12.5px] bg-surface-subtle border-line'
         }`}
       >
-        <span className="truncate text-left">{activeFont.label}</span>
+        <span className="truncate text-start">{activeFont.label}</span>
         <ChevronDown className="w-3 h-3 text-muted shrink-0" />
       </button>
 
@@ -148,13 +150,13 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
           <div
             ref={menuRef}
             role="listbox"
-            aria-label="Select font family"
+            aria-label={t("Select font family")}
             style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
             className="fixed bg-surface border border-line rounded-md shadow-xl z-[200] overflow-hidden flex flex-col max-h-96"
           >
           <div className="p-2 border-b border-line bg-surface shrink-0">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="flex items-center gap-1.5 h-7 px-2 bg-surface-subtle border border-line rounded focus-within:border-accent">
+              <Search className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden="true" />
               <input
                 ref={inputRef}
                 type="text"
@@ -179,9 +181,9 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
                     selectFont(filtered[highlightIdx]);
                   }
                 }}
-                placeholder="Search Hebrew or English fonts…"
+                placeholder={t("Search Hebrew or English fonts…")}
                 dir="auto"
-                className="w-full h-7 pl-7 pr-2 text-[12px] bg-surface-subtle border border-line rounded text-ink outline-none focus:border-accent"
+                className="flex-1 min-w-0 h-full text-[12px] text-ink bg-transparent outline-none"
               />
             </div>
           </div>
@@ -209,7 +211,7 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
                         aria-selected={isSelected}
                         onMouseEnter={() => setHighlightIdx(flatIdx)}
                         onClick={() => selectFont(font)}
-                        className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left transition-colors ${
+                        className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-start transition-colors ${
                           isHighlighted
                             ? 'bg-accent-soft text-ink'
                             : isSelected
@@ -227,7 +229,7 @@ export const FontPicker: React.FC<FontPickerProps> = ({ value, onChange, compact
                             </div>
                             {!font.bundled && (
                               <div className="text-[10px] text-muted leading-tight">
-                                System fallback
+                                {t("System fallback")}
                               </div>
                             )}
                           </div>

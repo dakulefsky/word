@@ -1,0 +1,130 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const JSZip = require('jszip');
+const { PDFDocument } = require('pdf-lib');
+const { _electron: electron } = require(process.env.KTAV_PLAYWRIGHT_MODULE || 'playwright');
+const { version } = require('../package.json');
+
+const [binary, unpackagedApp] = process.argv.slice(2);
+assert.ok(binary, 'Pass the path to Ktav.exe or an Electron executable.');
+const manuscript = '<p dir="rtl">תחילת הספר <span data-ktav-source="ברכות ב ע״א">ברכות ב ע״א</span></p>'
+  + '<hr class="ktav-page-break">'
+  + '<p dir="ltr">Second page <span data-ktav-source="ברכות ב ע״א">ברכות ב ע״א</span></p>';
+
+async function withDesktop(profile, work) {
+  const app = await electron.launch({
+    executablePath: path.resolve(binary),
+    args: [...(unpackagedApp ? [path.resolve(unpackagedApp)] : []), `--user-data-dir=${profile}`],
+    timeout: 60_000,
+  });
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(12_000);
+    await page.locator('.ktav-editor').waitFor();
+    await work(page, app);
+  } finally {
+    await app.evaluate(({ app }) => setTimeout(() => app.exit(0), 50)).catch(() => {});
+    await app.close();
+  }
+}
+
+async function run() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ktav-smoke-'));
+  const profile = path.join(root, 'profile');
+  try {
+    await withDesktop(profile, async (page, app) => {
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      assert.equal(await app.evaluate(({ app }) => app.isPackaged), !unpackagedApp);
+      assert.equal(await page.evaluate(() => window.ktavElectron.appVersion), version);
+      assert.equal(await page.locator('html').getAttribute('lang'), 'he');
+      const brand = page.locator('img[src$="/brand/ktav-icon.png"]').first();
+      await brand.waitFor();
+      assert.ok(await brand.evaluate((image) => image.complete && image.naturalWidth > 0));
+      assert.ok(await page.evaluate(async () => {
+        const [english, hebrew] = await Promise.all([
+          window.ktavElectron.loadEnglishDictionary(),
+          window.ktavElectron.loadHebrewDictionary(),
+        ]);
+        return english.dic.length > 10000 && hebrew.dic.length > 1000000;
+      }), 'Packaged offline dictionaries should load.');
+      if (!unpackagedApp) {
+        const library = new URL(await page.evaluate(() => window.ktavElectron.openKitveiHakodesh()));
+        assert.equal(library.hostname, '127.0.0.1');
+        const response = await fetch(library, { signal: AbortSignal.timeout(10_000) });
+        assert.equal(response.status, 200);
+        assert.match(await response.text(), /<html/i);
+      }
+
+      await app.evaluate(({ dialog }, output) => {
+        dialog.showSaveDialog = async (_window, options) => ({
+          canceled: false,
+          filePath: output + '/manuscript.' + options.filters[0].extensions[0],
+        });
+      }, root);
+
+      const editor = page.locator('.ktav-editor');
+      await editor.evaluate((element, html) => {
+        element.innerHTML = html;
+        element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      }, manuscript);
+
+      const selectFileItem = async (name) => {
+        await page.getByRole('button', { name: 'קובץ', exact: true }).click();
+        await page.getByRole('menuitem', { name }).click();
+      };
+      await page.getByRole('button', { name: 'הוספה', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'הפקת ספר', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'הוספה או עדכון של מפתח מראי מקומות', exact: true }).click();
+      assert.equal(await editor.locator('.ktav-source-index p').count(), 1);
+      await page.getByRole('button', { name: 'עיצוב', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'כיוון וטורים', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'שני טורים', exact: true }).click();
+      await selectFileItem('גיבוי וארכיון');
+      await page.getByRole('menuitem', { name: 'יצירת גיבוי', exact: true }).click();
+      await page.getByText('נוצר גיבוי.', { exact: true }).waitFor();
+      const backups = await page.evaluate(() => window.ktavElectron.loadBackups());
+      assert.equal(backups[0].columns, 2);
+      assert.equal(backups[0].direction, 'rtl');
+      assert.match(backups[0].contentHtml, /ktav-source-index/);
+
+      await selectFileItem('שמירת סביבת העבודה');
+      await page.getByText('סביבת העבודה נשמרה במחשב.', { exact:true }).waitFor();
+
+      await selectFileItem('ייצוא');
+      await page.getByRole('menuitem', { name: 'ייצוא ל־PDF…', exact: true }).click();
+      await page.getByText('Exported PDF manuscript.pdf', { exact: true }).waitFor({ timeout: 30_000 });
+      const pdf = await PDFDocument.load(await fs.readFile(path.join(root, 'manuscript.pdf')));
+      assert.equal(pdf.getPageCount(), 3, 'The source index should start after the two body pages.');
+
+      await page.getByRole('button', { name: 'שמירה או ייצוא של מסמך Word (.docx)', exact:false }).click();
+      await page.getByText('Saved manuscript.docx', { exact: true }).waitFor();
+      const docx = await JSZip.loadAsync(await fs.readFile(path.join(root, 'manuscript.docx')));
+      const body = await docx.file('word/document.xml').async('string');
+      assert.match(body, /PAGEREF ktav_src_1/);
+      assert.match(body, /<w:bidi/);
+      assert.match(body, /<w:cols w:num="2"/);
+      assert.deepEqual(errors, []);
+    });
+
+    await withDesktop(profile, async (page) => {
+      const editor = page.locator('.ktav-editor');
+      await editor.getByText('Second page', { exact: false }).waitFor();
+      assert.equal(await editor.getAttribute('dir'), 'rtl');
+      assert.equal(await editor.evaluate((element) => getComputedStyle(element).columnCount), '2');
+      assert.equal(await editor.locator('.ktav-source-index p').innerText(), 'ברכות ב ע״א');
+    });
+    console.log('Ktav desktop smoke test passed.');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

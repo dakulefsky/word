@@ -18,6 +18,8 @@ extraResources:
     to: LICENSES.md
   - from: licenses/KleiKodesh-LICENSE.txt
     to: licenses/KleiKodesh-LICENSE.txt
+  - from: licenses/PdfLib-NOTICES.txt
+    to: licenses/PdfLib-NOTICES.txt
   - from: licenses/Hspell-LICENSE.txt
     to: licenses/Hspell-LICENSE.txt
   - from: licenses/Hspell-COPYING.txt

@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - 'release/v*'
+      - 'candidate/**'
     tags:
       - 'v*'
   pull_request:
@@ -77,8 +79,8 @@ jobs:
       - name: Checkout Klei Kodesh sources and submodules
         uses: actions/checkout@v4
         with:
-          repository: Danthig/KleiKodeshProject
-          ref: a3bafca4b6fd5fdfa521e916f54cc2b2d7e9c342
+          repository: KleiKodesh/KleiKodeshProject
+          ref: 7166025ad3b6bec0ae7192f947009d457768bb00
           path: klei-kodesh-src
           submodules: recursive
 
@@ -91,6 +93,9 @@ jobs:
 
       - name: Adapt Kitvei Hakodesh for Ktav
         run: node scripts/patch-klei-kodesh.mjs klei-kodesh-src
+
+      - name: Apply patched Vue I18n lockfile for Kitvei Hakodesh
+        run: git -C klei-kodesh-src apply ../scripts/klei-vue-i18n.patch
 
       - name: Setup .NET 10 for Kitvei Hakodesh service
         uses: actions/setup-dotnet@v4
@@ -127,14 +132,17 @@ jobs:
           if (-not (Test-Path "build/kitvei-ui/index.html")) { throw "Kitvei Hakodesh frontend was not built." }
 
       - name: Verify release tag matches package version
-        if: startsWith(github.ref, 'refs/tags/v')
+        id: release-version
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v'))
         shell: pwsh
         run: |
-          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          $tag = $env:GITHUB_REF_NAME -replace '^release/', ''
+          $tagVersion = $tag.Substring(1)
           $packageVersion = (Get-Content package.json | ConvertFrom-Json).version
           if ($tagVersion -ne $packageVersion) {
             throw "Release tag v$tagVersion does not match package.json version $packageVersion."
           }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -146,7 +154,7 @@ jobs:
 
       # Packaging tools are installed only on the CI runner, not added to the app.
       - name: Install Windows packaging tools
-        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@45.6.2 electron-builder@26.18.0
+        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@45.6.2 electron-builder@26.18.0 playwright@1.65.2
 
       - name: Generate Windows application icon
         shell: pwsh
@@ -243,15 +251,49 @@ jobs:
           }
 
       - name: Package Windows installer and portable executable
+        env:
+          WIN_CSC_LINK: ${{ steps.release-version.outputs.tag != '' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ steps.release-version.outputs.tag != '' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: npx electron-builder --config electron-builder.yml --win --publish never
 
       - name: Verify both Windows executables exist
+        env:
+          EXPECT_SIGNED: ${{ steps.release-version.outputs.tag != '' && secrets.WIN_CSC_LINK != '' }}
         shell: pwsh
         run: |
           $installer = Get-ChildItem release -Filter "Ktav-Setup-*.exe"
           $portable = Get-ChildItem release -Filter "Ktav-Portable-*.exe"
           if (-not $installer) { throw "NSIS installer was not generated." }
           if (-not $portable) { throw "Portable executable was not generated." }
+          $maxInstallerBytes = [long](node -p "require('./electron/updater.cjs').MAX_INSTALLER_BYTES")
+          if ($LASTEXITCODE -ne 0 -or $maxInstallerBytes -le 0) { throw "Could not read the desktop updater's installer limit." }
+          foreach ($file in $installer) {
+            if ($file.Length -gt $maxInstallerBytes) {
+              throw "$($file.Name) is $($file.Length) bytes and exceeds the updater limit of $maxInstallerBytes bytes."
+            }
+          }
+          if ($env:EXPECT_SIGNED -eq 'true') {
+            foreach ($file in @($installer) + @($portable)) {
+              $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+              if ($signature.Status -ne 'Valid') { throw "$($file.Name) has an invalid Authenticode signature." }
+            }
+          }
+
+      - name: Install and smoke-test the Windows package
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter "Ktav-Setup-*.exe" | Select-Object -First 1
+          $installDir = Join-Path $env:RUNNER_TEMP "Ktav Smoke Install"
+          $installed = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -PassThru
+          if (-not $installed.WaitForExit(120000)) { throw "Ktav setup did not finish within two minutes." }
+          if ($installed.ExitCode -ne 0) { throw "Ktav setup failed (exit $($installed.ExitCode))." }
+          $executable = Join-Path $installDir 'Ktav.exe'
+          if (-not (Test-Path $executable)) { throw "Ktav setup did not install the executable." }
+          Get-Process -Name Ktav -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $executable } | Stop-Process
+          node scripts/smoke-desktop.cjs $executable
+          if ($LASTEXITCODE -ne 0) { throw "Installed Ktav smoke test failed." }
 
       - name: Attach AGPL corresponding source archives
         shell: pwsh
@@ -293,10 +335,14 @@ jobs:
 
 
       - name: Publish GitHub Release for the in-app updater
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.release-version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          name: Ktav ${{ github.ref_name }}
+          tag_name: ${{ steps.release-version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Ktav ${{ steps.release-version.outputs.tag }}
+          body: |
+            If your installed updater still reports a 350 MiB limit, download and run the Windows setup file over your existing installation. This release accepts verified installers up to 1 GiB for future updates.
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true

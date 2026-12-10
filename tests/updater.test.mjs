@@ -60,7 +60,7 @@ test('Updater clears any previous verified installer before a new download attem
   assert.match(source, /const previousInstaller = downloadedInstallerPath/);
   assert.match(source, /downloadedInstallerPath = null/);
   assert.match(source, /downloadedInstallerHash = null/);
-  assert.match(source, /await fs\.unlink\(previousInstaller\)/);
+  assert.match(source, /await fs\.rm\(path\.dirname\(previousInstaller\)/);
 });
 
 test('Missing public release is explained without claiming the repository is private', async () => {
@@ -70,7 +70,7 @@ test('Missing public release is explained without claiming the repository is pri
   assert.match(updaterSource, /releaseStatus: 'not-published'/);
   assert.match(updaterSource, /No update is available yet/);
   assert.doesNotMatch(updaterSource, /source repository is private/);
-  assert.match(docs, /not currently operational/);
+  assert.match(docs, /Until the first stable release/);
   assert.match(docs, /Do not embed a personal access token/);
 });
 
@@ -82,7 +82,7 @@ test('Missing stable release is a normal no-update status, not an updater error'
 
   assert.match(updaterSource, /response\.status === 404/);
   assert.match(updaterSource, /releaseStatus: 'not-published'/);
-  assert.match(updaterSource, /if \(release\.releaseStatus === 'not-published'\) throw new Error\(release\.reason\)/);
+  assert.match(updaterSource, /release\.releaseStatus === 'not-published'\) throw new Error\(release\.reason\)/);
   assert.match(dialogSource, /result\.releaseStatus === 'not-published'/);
   assert.match(dialogSource, /No update is available yet/);
   assert.match(dialogSource, /latest published version of Ktav/);
@@ -153,4 +153,51 @@ test('Updater distinguishes an unpublished release from a network failure', asyn
 
   fetch.mock.mockImplementation(async () => { throw new TypeError('fetch failed'); });
   await assert.rejects(updater.fetchLatestRelease(app, 'win32'), /fetch failed/);
+});
+
+test('Update assets follow GitHub redirects and stop before requesting a foreign destination', async (t) => {
+  const input = 'https://github.com/dakulefsky/word/releases/download/v2/Ktav.exe';
+  const calls = [];
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(url);
+    assert.equal(options.redirect, 'manual');
+    return calls.length === 1
+      ? new Response(null, { status: 302, headers: { Location: 'https://release-assets.githubusercontent.com/file' } })
+      : new Response('data');
+  });
+  assert.equal(await (await updater.downloadVerifiedAsset(input, 4)).text(), 'data');
+  assert.deepEqual(calls, [input, 'https://release-assets.githubusercontent.com/file']);
+
+  fetch.mock.mockImplementation(async (url) => {
+    calls.push(url);
+    return new Response(null, { status: 302, headers: { Location: 'https://downloads.example.org/file' } });
+  });
+  calls.length = 0;
+  await assert.rejects(updater.downloadVerifiedAsset(input, 4), /untrusted download URL/);
+  assert.deepEqual(calls, [input]);
+});
+
+test('Update streams enforce the byte ceiling without relying on Content-Length', async () => {
+  let cancelled = false;
+  const chunks = [];
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Buffer.from('ab'));
+      controller.enqueue(Buffer.from('cd'));
+    },
+    cancel() { cancelled = true; },
+  });
+  await assert.rejects(updater.streamVerifiedAsset(new Response(stream), 3, value => chunks.push(value)),
+    /exceeded the allowed size/);
+  assert.deepEqual(chunks.map(chunk => Buffer.from(chunk).toString()), ['ab']);
+  assert.equal(cancelled, true);
+});
+
+test('Installer download and packaging share a 1 GiB size ceiling', async () => {
+  const fs = await import('node:fs/promises');
+  const workflow = await fs.readFile(new URL('../.github/workflows/build-windows.yml', import.meta.url), 'utf8');
+  assert.equal(updater.MAX_INSTALLER_BYTES, 1024 ** 3);
+  assert.ok(updater.MAX_INSTALLER_BYTES > 544874194);
+  assert.match(workflow, /require\('\.\/electron\/updater\.cjs'\)\.MAX_INSTALLER_BYTES/);
+  assert.match(workflow, /\$file\.Length -gt \$maxInstallerBytes/);
 });

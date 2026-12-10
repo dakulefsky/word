@@ -1,7 +1,7 @@
 {
   "name": "ktav-word-processor",
   "private": true,
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Standalone offline-first Windows and web word processor for Hebrew and Torah writing (Ktav / כתב)",
   "type": "module",
   "main": "electron/main.cjs",
@@ -38,6 +38,7 @@
     "jszip": "^3.10.2",
     "lucide-react": "^0.546.0",
     "nspell": "^2.1.5",
+    "pdf-lib": "1.17.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.4.2"
