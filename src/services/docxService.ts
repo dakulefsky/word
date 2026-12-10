@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
-import type { DocDirection, MarginPreset, PageSize } from '../types/ktav';
+import type { DocDirection, DocumentLayout, MarginPreset, PageSize } from '../types/ktav';
 import { findFontByCss, resolveWordFontPair } from './fonts';
+import { collectSeferSources, noteLabel, NOTE_SECTIONS, SOURCE_INDEX, type NoteSeries } from './seferProduction';
 
 export interface DocxExportOptions {
   title: string;
@@ -251,7 +252,11 @@ function serializeInline(
     if (Number.isSafeInteger(footnoteId) && footnoteId > 0) {
       return `<w:r><w:footnoteReference w:id="${footnoteId}"/></w:r>`;
     }
-    // Endnotes and legacy markers remain visible if they do not identify a footnote.
+    const endnoteId = Number(el.getAttribute('data-ktav-native-endnote'));
+    if (Number.isSafeInteger(endnoteId) && endnoteId > 0) {
+      return `<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/></w:rPr><w:endnoteReference w:id="${endnoteId}"/></w:r>`;
+    }
+    // Preserve legacy markers whose note paragraphs were never linked.
   }
 
   if (tag === 'img') {
@@ -350,6 +355,15 @@ function serializeInline(
   el.childNodes.forEach((child) => {
     inner += serializeInline(child, next, paraRtl, media, nextImgId);
   });
+  const bookmark = el.getAttribute('data-ktav-word-bookmark');
+  if (bookmark && /^ktav_src_\d+$/.test(bookmark)) {
+    const id = bookmark.slice('ktav_src_'.length);
+    const relationshipId = tag === 'a' ? el.getAttribute('data-ktav-hyperlink-id') : null;
+    const contents = relationshipId
+      ? `<w:hyperlink r:id="${relationshipId}" w:history="1">${inner}</w:hyperlink>`
+      : inner;
+    return `<w:bookmarkStart w:id="${id}" w:name="${bookmark}"/>${contents}<w:bookmarkEnd w:id="${id}"/>`;
+  }
   if (tag === 'a') {
     const relationshipId = el.getAttribute('data-ktav-hyperlink-id');
     if (relationshipId) {
@@ -603,6 +617,11 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   const headerRoot = headerDoc.body.firstElementChild as HTMLElement;
   const hasHeader = Boolean(headerRoot?.textContent?.trim() || headerRoot?.querySelector('img,table'));
 
+  root.querySelectorAll('[data-ktav-word-bookmark], [data-ktav-native-endnote]').forEach((node) => {
+    node.removeAttribute('data-ktav-word-bookmark');
+    node.removeAttribute('data-ktav-native-endnote');
+  });
+
   // Preserve safe external hyperlinks as native Word relationships in both
   // the body and the repeating page header.
   const hyperlinkTargets = new Map<string, string>();
@@ -626,30 +645,81 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   let imgCounter = 0;
   const nextImgId = () => ++imgCounter;
 
+  const wantsSourceIndex = Boolean(root.querySelector(SOURCE_INDEX));
+  const sources = wantsSourceIndex ? collectSeferSources(root, opts.direction) : [];
+  root.querySelectorAll(SOURCE_INDEX).forEach((index) => index.remove());
+  let bookmarkCount = 0;
+  const indexRows = sources.map(({ name, targets }) => {
+    const fields = targets.map((target) => {
+      const bookmark = 'ktav_src_' + ++bookmarkCount;
+      target.setAttribute('data-ktav-word-bookmark', bookmark);
+      return `<w:fldSimple w:instr=" PAGEREF ${bookmark} \\h " w:dirty="true"><w:r><w:t>—</w:t></w:r></w:fldSimple>`;
+    }).join('<w:r><w:t xml:space="preserve">, </w:t></w:r>');
+    const bidi = opts.direction === 'rtl' ? '<w:bidi/>' : '';
+    return `<w:p><w:pPr>${bidi}</w:pPr><w:r><w:t xml:space="preserve">${escXml(name)}  ·  </w:t></w:r>${fields}</w:p>`;
+  }).join('');
+  const indexTitle = opts.direction === 'rtl' ? 'מפתח מראי מקומות' : 'Index of Sources';
+  const indexXml = indexRows
+    ? `<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:pageBreakBefore/>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr><w:r><w:t>${indexTitle}</w:t></w:r></w:p>${indexRows}`
+    : '';
+
   // Ktav stores editable footnotes in a dedicated editor section. Move that section
   // into the DOCX footnotes part and remove it from the ordinary document flow.
   const footnoteSection = root.querySelector('.ktav-fn-section');
   const footnoteParagraphs = footnoteSection
-    ? Array.from(footnoteSection.querySelectorAll(':scope > p')) as HTMLElement[]
+    ? Array.from(footnoteSection.querySelectorAll<HTMLElement>(':scope > p'))
     : [];
-  const footnotes = footnoteParagraphs.map((paragraph, index) => {
+  const footnoteRefs = new Map<number, HTMLElement>();
+  root.querySelectorAll<HTMLElement>('sup.ktav-fn-ref[data-fn]').forEach((ref) => {
+    const id = Number(ref.getAttribute('data-fn'));
+    if (Number.isSafeInteger(id) && id > 0 && !footnoteRefs.has(id)) footnoteRefs.set(id, ref);
+    else ref.removeAttribute('data-fn');
+  });
+  const footnotes = footnoteParagraphs.flatMap((paragraph, index) => {
     const clone = paragraph.cloneNode(true) as HTMLElement;
-    const label = clone.querySelector('strong');
-    const labelNumber = Number((label?.textContent || '').replace(/[^0-9]/g, ''));
-    label?.remove();
+    const label = clone.querySelector(':scope > strong:first-child');
+    const labelNumber = Number(clone.getAttribute('data-fn-entry') ?? /^\[(\d+)\]$/.exec(label?.textContent ?? '')?.[1]);
     const id = Number.isSafeInteger(labelNumber) && labelNumber > 0 ? labelNumber : index + 1;
+    if (!footnoteRefs.delete(id)) return [];
+    label?.remove();
     const content = serializeParagraph(clone, opts.direction, media, nextImgId, { styleId: 'FootnoteText' });
     const withMarker = content.replace(
       '</w:pPr>',
       '</w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>'
     );
-    return { id, xml: `<w:footnote w:id="${id}">${withMarker}</w:footnote>` };
+    paragraph.remove();
+    return [{ id, xml: `<w:footnote w:id="${id}">${withMarker}</w:footnote>` }];
   });
-  footnoteSection?.remove();
+  footnoteRefs.forEach((ref) => ref.removeAttribute('data-fn'));
+  if (!footnoteSection?.textContent?.trim() && !footnoteSection?.querySelector('img, table')) footnoteSection?.remove();
 
-  const bodyXml =
-    serializeBlockContainer(root, opts.direction, media, nextImgId) ||
-    `<w:p><w:pPr>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr></w:p>`;
+  const endnotes: string[] = [];
+  const endnoteSection = root.querySelector('.ktav-en-section');
+  const endnoteRefs = new Map<number, HTMLElement>();
+  root.querySelectorAll<HTMLElement>('sup.ktav-fn-ref[data-en]').forEach((ref) => {
+    const id = Number(ref.getAttribute('data-en'));
+    if (Number.isSafeInteger(id) && id > 0 && !endnoteRefs.has(id)) endnoteRefs.set(id, ref);
+  });
+  endnoteSection?.querySelectorAll<HTMLElement>(':scope > p[data-en-entry]').forEach((paragraph) => {
+    const id = Number(paragraph.getAttribute('data-en-entry'));
+    const ref = endnoteRefs.get(id);
+    if (!ref) return;
+    endnoteRefs.delete(id);
+    ref.setAttribute('data-ktav-native-endnote', String(id));
+    const clone = paragraph.cloneNode(true) as HTMLElement;
+    clone.querySelector(':scope > strong:first-child')?.remove();
+    const content = serializeParagraph(clone, opts.direction, media, nextImgId, { styleId: 'EndnoteText' });
+    const withMarker = content.replace(
+      '</w:pPr>',
+      '</w:pPr><w:r><w:rPr><w:rStyle w:val="EndnoteReference"/></w:rPr><w:endnoteRef/></w:r>'
+    );
+    endnotes.push(`<w:endnote w:id="${id}">${withMarker}</w:endnote>`);
+    paragraph.remove();
+  });
+  if (endnoteSection && !endnoteSection.textContent?.trim() && !endnoteSection.querySelector('img, table')) endnoteSection.remove();
+
+  const bodyXml = (serializeBlockContainer(root, opts.direction, media, nextImgId) ||
+    `<w:p><w:pPr>${opts.direction === 'rtl' ? '<w:bidi/>' : ''}</w:pPr></w:p>`) + indexXml;
   const mediaBeforeHeader = media.length;
   const headerBodyXml = hasHeader
     ? serializeBlockContainer(headerRoot, opts.direction, media, nextImgId)
@@ -709,6 +779,8 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
   <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
+  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
+  ${endnotes.length ? '<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>' : ''}
 ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' : ''}
   ${hasHeader ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : ''}
 </Types>`;
@@ -736,6 +808,8 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
+  <Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
+  ${endnotes.length ? '<Relationship Id="rIdEndnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/>' : ''}
   ${footnotes.length ? '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>' : ''}
   ${hasHeader ? '<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' : ''}
   ${imgRels}
@@ -781,6 +855,12 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   <w:style w:type="character" w:styleId="FootnoteReference">
     <w:name w:val="footnote reference"/><w:vertAlign w:val="superscript"/>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="EndnoteText">
+    <w:name w:val="endnote text"/><w:basedOn w:val="FootnoteText"/>
+  </w:style>
+  <w:style w:type="character" w:styleId="EndnoteReference">
+    <w:name w:val="endnote reference"/><w:basedOn w:val="FootnoteReference"/>
+  </w:style>
 </w:styles>`;
 
   const numberingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -807,6 +887,7 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
 <w:settings xmlns:w="${NS_W}">
   <w:defaultTabStop w:val="720"/>
   <w:themeFontLang w:val="en-US" w:bidi="he-IL"/>
+  ${indexRows ? '<w:updateFields w:val="true"/>' : ''}
   <w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>
 </w:settings>`;
 
@@ -816,8 +897,10 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
     ${bodyXml}
     <w:sectPr>
       ${hasHeader ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : ''}
+      <w:footerReference w:type="default" r:id="rIdFooter"/>
+      ${endnotes.length ? `<w:endnotePr><w:numFmt w:val="${isRtlDoc ? 'hebrew1' : 'decimal'}"/></w:endnotePr>` : ''}
       ${pgSz}
-      <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="709" w:footer="709" w:gutter="0"/>
+      <w:pgMar w:top="${marTwips}" w:right="${marTwips}" w:bottom="${marTwips}" w:left="${marTwips}" w:header="${Math.min(709, Math.floor(marTwips / 2))}" w:footer="${Math.min(709, Math.floor(marTwips / 2))}" w:gutter="0"/>
       ${borderXml}
       ${columnsXml}
       ${isRtlDoc ? '<w:bidi/><w:rtlGutter/>' : ''}
@@ -833,6 +916,10 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   zip.file('word/styles.xml', stylesXml);
   zip.file('word/numbering.xml', numberingXml);
   zip.file('word/settings.xml', settingsXml);
+  zip.file('word/footer1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="${NS_W}"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>
+  <w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>
+</w:p></w:ftr>`);
   if (hasHeader) {
     zip.file('word/header1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:hdr xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="${NS_WP}" xmlns:a="${NS_A}" xmlns:pic="${NS_PIC}">
@@ -842,12 +929,26 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   }
   if (footnotes.length) {
     const footnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:footnotes xmlns:w="${NS_W}">
+<w:footnotes xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="${NS_WP}" xmlns:a="${NS_A}" xmlns:pic="${NS_PIC}">
   <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
   <w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
   ${footnotes.map((item) => item.xml).join('\n  ')}
 </w:footnotes>`;
     zip.file('word/footnotes.xml', footnotesXml);
+  }
+  if (endnotes.length) {
+    zip.file('word/endnotes.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:endnotes xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="${NS_WP}" xmlns:a="${NS_A}" xmlns:pic="${NS_PIC}">
+  <w:endnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>
+  <w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>
+  ${endnotes.join('\n  ')}
+</w:endnotes>`);
+  }
+  for (const [name, hasNotes] of [['footnotes', footnotes.length], ['endnotes', endnotes.length]] as const) {
+    if (hasNotes && (imgRels || hyperlinkRels)) {
+      zip.file(`word/_rels/${name}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${imgRels}${hyperlinkRels}</Relationships>`);
+    }
   }
   for (const m of media) {
     zip.file(`word/media/${m.fileName}`, m.bytes);
@@ -1023,6 +1124,11 @@ function parseRunXmlToHtml(runXml: string): string {
     const id = footnoteRef[1];
     return `<sup class="ktav-fn-ref" data-fn="${id}">[${id}]</sup>`;
   }
+  const endnoteRef = /<w:endnoteReference\b[^>]*w:id="(\d+)"/.exec(runXml);
+  if (endnoteRef) {
+    const id = endnoteRef[1];
+    return `<sup class="ktav-fn-ref" data-en="${id}">${noteLabel('endnote', Number(id))}</sup>`;
+  }
   if (/<w:br(?:\s|\/|>)/.test(runXml) && !/<w:t/.test(runXml)) return '<br>';
   const texts = Array.from(runXml.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)).map((m) =>
     unescXml(m[1])
@@ -1070,9 +1176,54 @@ function parseRunXmlToHtml(runXml: string): string {
  * so Hebrew bidi direction, alignment, dual-script fonts, headings, and inline formatting
  * are faithfully preserved on round-trip.
  */
+function xmlAttr(tag: string, name: string): string {
+  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
+  return unescXml(match?.[1] ?? match?.[2] ?? '');
+}
+
+async function readDocxHeader(zip: JSZip, section: string): Promise<string> {
+  if (!section) return (await zip.file('word/header1.xml')?.async('string')) || '';
+  const refs = section.match(/<w:headerReference\b[^>]*>/g) ?? [];
+  const reference = refs.find((tag) => xmlAttr(tag, 'w:type') === 'default') ?? refs[0];
+  if (!reference) return '';
+  const id = xmlAttr(reference, 'r:id');
+  if (!id) return '';
+  const relationships = await zip.file('word/_rels/document.xml.rels')?.async('string');
+  if (!relationships) return (await zip.file('word/header1.xml')?.async('string')) || '';
+  const target = relationships.match(/<Relationship\b[^>]*>/g)?.find((tag) =>
+    xmlAttr(tag, 'Id') === id &&
+    xmlAttr(tag, 'TargetMode') !== 'External' &&
+    xmlAttr(tag, 'Type').endsWith('/header'));
+  const part = target ? xmlAttr(target, 'Target') : '';
+  if (!part) return '';
+  const entry = new URL(part, 'https://package.invalid/word/document.xml');
+  if (entry.origin !== 'https://package.invalid' || !entry.pathname.startsWith('/word/')) return '';
+  return (await zip.file(entry.pathname.slice(1))?.async('string')) || '';
+}
+
+function readDocxPageOptions(section: string): Pick<DocumentLayout, 'pageSize' | 'margins' | 'pageBorder'> {
+  const page = /<w:pgSz\b[^>]*>/.exec(section)?.[0] || '';
+  const width = Number(xmlAttr(page, 'w:w'));
+  const height = Number(xmlAttr(page, 'w:h'));
+  const pageSize = width && height &&
+    Math.abs(Math.min(width, height) - 12240) + Math.abs(Math.max(width, height) - 15840) <
+    Math.abs(Math.min(width, height) - 11906) + Math.abs(Math.max(width, height) - 16838)
+    ? 'Letter' : 'A4';
+  const margin = /<w:pgMar\b[^>]*>/.exec(section)?.[0] || '';
+  const sides = ['top', 'bottom', 'left', 'right', 'start', 'end']
+    .map((side) => Number(xmlAttr(margin, `w:${side}`)))
+    .filter((twips) => Number.isFinite(twips) && twips > 0);
+  const typical = sides.length ? sides.reduce((sum, side) => sum + side, 0) / sides.length : 1134;
+  const margins = typical < (720 + 1134) / 2 ? 'narrow' : typical > (1134 + 1800) / 2 ? 'wide' : 'normal';
+  const border = /<w:pgBorders\b[^>]*>([\s\S]*?)<\/w:pgBorders>/.exec(section)?.[1] ?? '';
+  const pageBorder = (border.match(/<w:(?:top|bottom|left|right|start|end)\b[^>]*>/g) ?? [])
+    .some((tag) => !['nil', 'none'].includes(xmlAttr(tag, 'w:val')));
+  return { pageSize, margins, pageBorder };
+}
+
 export async function importDocxBytes(
   bytes: Uint8Array
-): Promise<{ html: string; headerHtml: string; direction: DocDirection; columns: 1 | 2; warnings: string[] }> {
+): Promise<DocumentLayout & { html: string; headerHtml: string; warnings: string[] }> {
   const warnings: string[] = [];
   let docDirection: DocDirection = 'rtl';
   let columns: 1 | 2 = 1;
@@ -1080,21 +1231,23 @@ export async function importDocxBytes(
   const nonEmptyParagraphs: string[] = [];
   let rawDocXml = '';
   let rawFootnotesXml = '';
+  let rawEndnotesXml = '';
   let rawHeaderXml = '';
+  let finalSection = '';
 
   // Inspect raw word/document.xml for explicit w:bidi, alignment, styles, and fonts
   try {
     const zip = await JSZip.loadAsync(bytes);
     rawDocXml = (await zip.file('word/document.xml')?.async('string')) || '';
     rawFootnotesXml = (await zip.file('word/footnotes.xml')?.async('string')) || '';
-    rawHeaderXml = (await zip.file('word/header1.xml')?.async('string')) || '';
+    rawEndnotesXml = (await zip.file('word/endnotes.xml')?.async('string')) || '';
     if (rawDocXml) {
       // Ktav currently has one document-wide layout. Use the final body section,
       // which can differ from the earlier paragraph-level section breaks.
       const lastSection = Array.from(rawDocXml.matchAll(
         /<w:sectPr\b[^>]*?(?:\/>|>[\s\S]*?<\/w:sectPr>)/g
       )).at(-1);
-      const finalSection = lastSection && /^\s*<\/w:body>/.test(
+      finalSection = lastSection && /^\s*<\/w:body>/.test(
         rawDocXml.slice(lastSection.index + lastSection[0].length)
       ) ? lastSection[0] : '';
 
@@ -1114,6 +1267,7 @@ export async function importDocxBytes(
         }
       }
     }
+    rawHeaderXml = await readDocxHeader(zip, finalSection);
   } catch {
     warnings.push('Could not inspect raw OpenXML bidi flags; falling back to script detection.');
   }
@@ -1166,23 +1320,26 @@ export async function importDocxBytes(
       .join('');
   }
 
-  // Rebuild native Word footnotes as Ktav's editable footnote section.
-  if (rawFootnotesXml) {
-    const noteBlocks = rawFootnotesXml.match(/<w:footnote\b(?=[^>]*w:id="(\d+)")[^>]*>[\s\S]*?<\/w:footnote>/g) || [];
-    const noteHtml = noteBlocks.flatMap((block) => {
-      const id = /<w:footnote\b[^>]*w:id="(\d+)"/.exec(block)?.[1];
-      if (!id || Number(id) <= 0) return [];
+  // Rebuild both Word note series using the original OpenXML IDs.
+  const addNotes = (xml: string, series: NoteSeries) => {
+    if (!xml) return;
+    const sectionClass = series === 'footnote' ? 'ktav-fn-section' : 'ktav-en-section';
+    const notes = new RegExp(`<w:${series}\\b[^>]*w:id="(\\d+)"[^>]*>([\\s\\S]*?)<\\/w:${series}>`, 'g');
+    const noteHtml = Array.from(xml.matchAll(notes)).flatMap(([, id, block]) => {
+      const number = Number(id);
+      if (!Number.isSafeInteger(number) || number <= 0) return [];
       const paragraphs = block.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
       const body = paragraphs.map((paragraph) => {
         const runs = paragraph.match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g) || [];
         return runs.map(parseRunXmlToHtml).join('');
       }).join('<br>');
-      return [`<p dir="${docDirection}"><strong>[${id}]</strong> ${body}</p>`];
+      const entry = series === 'endnote' ? ` data-en-entry="${id}"` : '';
+      return [`<p dir="${docDirection}"${entry}><strong>${noteLabel(series, number)}</strong> ${body}</p>`];
     });
-    if (noteHtml.length) {
-      html += `<div class="ktav-fn-section" dir="${docDirection}">${noteHtml.join('')}</div>`;
-    }
-  }
+    if (noteHtml.length) html += `<div class="${sectionClass}" dir="${docDirection}">${noteHtml.join('')}</div>`;
+  };
+  addNotes(rawFootnotesXml, 'footnote');
+  addNotes(rawEndnotesXml, 'endnote');
 
   // Post-process HTML blocks with aligned per-paragraph RTL/LTR directionality, alignment & font
   if (typeof DOMParser !== 'undefined') {
@@ -1190,24 +1347,26 @@ export async function importDocxBytes(
     const parsed = parser.parseFromString(`<div>${html}</div>`, 'text/html');
     const root = parsed.body.firstElementChild as HTMLElement;
 
-    // Mammoth represents Word footnote references as links. Normalize them to Ktav's
-    // editable markers and remove Mammoth's generated list; the OpenXML part above
-    // is the authoritative source for the note text and original IDs.
+    // Replace Mammoth's note links and generated note lists with Ktav's editable series.
     root.querySelectorAll('a[href]').forEach((anchor) => {
-      const match = /#(?:footnote|footnote-ref)-?(\d+)/i.exec(anchor.getAttribute('href') || '');
-      if (!match || !rawFootnotesXml) return;
+      const match = /^#(footnote|endnote)-(\d+)$/i.exec(anchor.getAttribute('href') || '');
+      if (!match) return;
+      const series = match[1].toLowerCase() as NoteSeries;
+      const isFootnote = series === 'footnote';
+      if (!(isFootnote ? rawFootnotesXml : rawEndnotesXml)) return;
       const marker = parsed.createElement('sup');
       marker.className = 'ktav-fn-ref';
-      marker.setAttribute('data-fn', match[1]);
-      marker.textContent = `[${match[1]}]`;
+      marker.setAttribute(isFootnote ? 'data-fn' : 'data-en', match[2]);
+      marker.textContent = noteLabel(series, Number(match[2]));
       anchor.replaceWith(marker);
     });
     root.querySelectorAll('ol').forEach((list) => {
-      if (list.querySelector('[id^="footnote-"]')) list.remove();
+      if ((rawFootnotesXml && list.querySelector(':scope > [id^="footnote-"]')) ||
+          (rawEndnotesXml && list.querySelector(':scope > [id^="endnote-"]'))) list.remove();
     });
 
     const blocks = (Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, blockquote')) as HTMLElement[])
-      .filter((block) => !block.closest('.ktav-fn-section'));
+      .filter((block) => !block.closest(NOTE_SECTIONS));
     let rtlCount = 0;
     let ltrCount = 0;
     let metaIdx = 0;
@@ -1258,7 +1417,7 @@ export async function importDocxBytes(
       else ltrCount++;
     });
 
-    if (ltrCount > rtlCount * 2 && rtlCount === 0) {
+    if (!finalSection && ltrCount > rtlCount * 2 && rtlCount === 0) {
       docDirection = 'ltr';
     }
     html = root.innerHTML || '<p><br></p>';
@@ -1273,7 +1432,7 @@ export async function importDocxBytes(
     const style = meta.align ? ` style="text-align:${meta.align}"` : '';
     return `<p dir="${dir}"${style}>${inner || '<br>'}</p>`;
   }).join('');
-  return { html, headerHtml, direction: docDirection, columns, warnings };
+  return { html, headerHtml, direction: docDirection, columns, ...readDocxPageOptions(finalSection), warnings };
 }
 
 export function exportToStandaloneHtml(

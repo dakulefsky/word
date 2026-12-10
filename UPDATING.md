@@ -27,8 +27,8 @@ Do not embed a personal access token or other long-lived GitHub credential in th
 - The workspace and recovery journal are saved and read-verified before installation.
 - In-app installation is blocked while multiple Ktav windows are open.
 - Portable and browser builds are not self-updated.
-- Windows code signing is not configured yet, so Windows may show its normal unknown-publisher warning.
+- Release builds use Authenticode when the Windows signing certificate and password are configured in CI. Windows may show an unknown-publisher warning for unsigned builds.
 
 ## Release validation still required
 
-After the first public release is published, verify release detection, download, checksum rejection for a deliberately corrupted test asset, install, restart, version reporting, and document preservation on a real Windows installation. CI packaging success alone does not prove an installed upgrade works.
+The Windows release workflow checks an in-place installation from the previous public release when one exists. It verifies the previous installer’s checksum, saves a test manuscript, and checks that the new installed version reopens it. The live update check and download still need verification on the public feed after publication.

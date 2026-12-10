@@ -60,7 +60,7 @@ test('Updater clears any previous verified installer before a new download attem
   assert.match(source, /const previousInstaller = downloadedInstallerPath/);
   assert.match(source, /downloadedInstallerPath = null/);
   assert.match(source, /downloadedInstallerHash = null/);
-  assert.match(source, /await fs\.unlink\(previousInstaller\)/);
+  assert.match(source, /await fs\.rm\(path\.dirname\(previousInstaller\)/);
 });
 
 test('Missing public release is explained without claiming the repository is private', async () => {
@@ -82,7 +82,7 @@ test('Missing stable release is a normal no-update status, not an updater error'
 
   assert.match(updaterSource, /response\.status === 404/);
   assert.match(updaterSource, /releaseStatus: 'not-published'/);
-  assert.match(updaterSource, /if \(release\.releaseStatus === 'not-published'\) throw new Error\(release\.reason\)/);
+  assert.match(updaterSource, /release\.releaseStatus === 'not-published'\) throw new Error\(release\.reason\)/);
   assert.match(dialogSource, /result\.releaseStatus === 'not-published'/);
   assert.match(dialogSource, /No update is available yet/);
   assert.match(dialogSource, /latest published version of Ktav/);
@@ -153,6 +153,84 @@ test('Updater distinguishes an unpublished release from a network failure', asyn
 
   fetch.mock.mockImplementation(async () => { throw new TypeError('fetch failed'); });
   await assert.rejects(updater.fetchLatestRelease(app, 'win32'), /fetch failed/);
+});
+
+test('Update assets follow GitHub redirects and stop before requesting a foreign destination', async (t) => {
+  const input = 'https://github.com/dakulefsky/word/releases/download/v2/Ktav.exe';
+  const calls = [];
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(url);
+    assert.equal(options.redirect, 'manual');
+    return calls.length === 1
+      ? new Response(null, { status: 302, headers: { Location: 'https://release-assets.githubusercontent.com/file' } })
+      : new Response('data');
+  });
+  assert.equal(await (await updater.downloadVerifiedAsset(input, 4)).text(), 'data');
+  assert.deepEqual(calls, [input, 'https://release-assets.githubusercontent.com/file']);
+
+  fetch.mock.mockImplementation(async (url) => {
+    calls.push(url);
+    return new Response(null, { status: 302, headers: { Location: 'https://downloads.example.org/file' } });
+  });
+  calls.length = 0;
+  await assert.rejects(updater.downloadVerifiedAsset(input, 4), /untrusted download URL/);
+  assert.deepEqual(calls, [input]);
+});
+
+test('Update streams enforce the byte ceiling without relying on Content-Length', async () => {
+  let cancelled = false;
+  const chunks = [];
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Buffer.from('ab'));
+      controller.enqueue(Buffer.from('cd'));
+    },
+    cancel() { cancelled = true; },
+  });
+  await assert.rejects(updater.streamVerifiedAsset(new Response(stream), 3, value => chunks.push(value)),
+    /exceeded the allowed size/);
+  assert.deepEqual(chunks.map(chunk => Buffer.from(chunk).toString()), ['ab']);
+  assert.equal(cancelled, true);
+});
+
+test('A changed installer fails checksum verification and leaves no previous installer eligible', async (t) => {
+  const { createHash } = await import('node:crypto');
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'ktav-update-test-'));
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  t.after(async () => {
+    Object.defineProperty(process, 'platform', platform);
+    await fs.rm(temporary, { recursive: true, force: true });
+  });
+  const installer = 'Ktav-Setup-2.3.3-x64.exe';
+  const goodBytes = Buffer.from('verified installer fixture');
+  const hash = createHash('sha256').update(goodBytes).digest('hex');
+  let download = goodBytes;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/releases/latest')) {
+      return Response.json({
+        tag_name: 'v2.3.3',
+        assets: [installer, 'SHA256SUMS'].map((name) => ({
+          name,
+          browser_download_url: `https://github.com/dakulefsky/word/releases/download/v2.3.3/${name}`,
+        })),
+      });
+    }
+    if (url.endsWith('/SHA256SUMS')) return new Response(`${hash}  ${installer}\n`);
+    assert.ok(url.endsWith('/' + installer));
+    return new Response(download);
+  });
+  const app = { isPackaged: true, getVersion: () => '2.3.2', getPath: () => temporary };
+  assert.equal((await updater.downloadUpdate({ app })).verified, true);
+  assert.equal((await fs.readdir(temporary)).length, 1);
+
+  download = Buffer.from('modified fixture');
+  await assert.rejects(updater.downloadUpdate({ app }), /SHA-256 does not match/);
+  assert.deepEqual(await fs.readdir(temporary), []);
+  await assert.rejects(updater.installDownloadedUpdate({ app }), /Download and verify the update/);
 });
 
 test('Installer download and packaging share a 1 GiB size ceiling', async () => {

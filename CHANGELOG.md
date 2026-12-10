@@ -1,5 +1,23 @@
 # Changelog — Ktav (כתב)
 
+## v2.3.3 — Bilingual editing and sefer production
+
+### English
+
+- Open the searchable Hebrew and English guide from the **?** button or **F1**. Choose the interface language and layout direction separately in Settings.
+- Use **Insert → Sefer Production** to add source footnotes, editorial endnotes, running headers, and an index of sources. PDF export calculates the index page numbers from the printed pages.
+- Preview and insert cited quotations from Kitvei Hakodesh. The library opens in your chosen interface language and direction.
+- Restore backups and archived drafts with their running headers and page layout. Word import preserves supported page sizes, margins, columns, and running headers.
+- Updates can be installed in folders whose names contain spaces. If an older updater reports a 350 MiB limit, run this release’s Windows Setup over your existing installation.
+
+### עברית
+
+- פתחו את המדריך בעברית ובאנגלית באמצעות **?** או **F1**. בהגדרות אפשר לבחור בנפרד את שפת הממשק ואת כיוונו.
+- בתפריט **הוספה ← הפקת ספר** אפשר להוסיף הערות שוליים למקורות, הערות סיום מערכתיות, כותרות רצות ומפתח מראי מקומות. ייצוא ל־PDF מחשב את מספרי העמודים במפתח.
+- צפו בתצוגה מקדימה והוסיפו ציטוטים עם מקור מכתבי הקודש. הספרייה נפתחת בשפה ובכיוון שבחרתם לממשק.
+- שחזור מגיבוי או מהארכיון שומר את הכותרת הרצה ואת פריסת הדף. ייבוא מ־Word שומר גדלי דף, שוליים וטורים נתמכים ואת הכותרת הרצה.
+- עדכונים עובדים גם בתיקיות ששמן כולל רווחים. אם מנגנון עדכון ישן מדווח על מגבלת 350 MiB, הפעילו את קובץ ההתקנה של גרסה זו מעל ההתקנה הקיימת.
+
 ## v2.3.2 — Larger in-app updates
 
 - Allow verified Windows installers up to 1 GiB in the updater.

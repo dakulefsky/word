@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'release/v*'
+      - 'candidate/**'
     tags:
       - 'v*'
   pull_request:
@@ -78,8 +79,8 @@ jobs:
       - name: Checkout Klei Kodesh sources and submodules
         uses: actions/checkout@v4
         with:
-          repository: Danthig/KleiKodeshProject
-          ref: a3bafca4b6fd5fdfa521e916f54cc2b2d7e9c342
+          repository: KleiKodesh/KleiKodeshProject
+          ref: 7166025ad3b6bec0ae7192f947009d457768bb00
           path: klei-kodesh-src
           submodules: recursive
 
@@ -92,6 +93,9 @@ jobs:
 
       - name: Adapt Kitvei Hakodesh for Ktav
         run: node scripts/patch-klei-kodesh.mjs klei-kodesh-src
+
+      - name: Apply patched Vue I18n lockfile for Kitvei Hakodesh
+        run: git -C klei-kodesh-src apply ../scripts/klei-vue-i18n.patch
 
       - name: Setup .NET 10 for Kitvei Hakodesh service
         uses: actions/setup-dotnet@v4
@@ -150,7 +154,7 @@ jobs:
 
       # Packaging tools are installed only on the CI runner, not added to the app.
       - name: Install Windows packaging tools
-        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@45.6.2 electron-builder@26.18.0
+        run: npm install --no-save --no-package-lock --legacy-peer-deps electron@45.6.2 electron-builder@26.18.0 playwright@1.65.2
 
       - name: Generate Windows application icon
         shell: pwsh
@@ -247,9 +251,14 @@ jobs:
           }
 
       - name: Package Windows installer and portable executable
+        env:
+          WIN_CSC_LINK: ${{ steps.release-version.outputs.tag != '' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ steps.release-version.outputs.tag != '' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: npx electron-builder --config electron-builder.yml --win --publish never
 
       - name: Verify both Windows executables exist
+        env:
+          EXPECT_SIGNED: ${{ steps.release-version.outputs.tag != '' && secrets.WIN_CSC_LINK != '' }}
         shell: pwsh
         run: |
           $installer = Get-ChildItem release -Filter "Ktav-Setup-*.exe"
@@ -263,6 +272,62 @@ jobs:
               throw "$($file.Name) is $($file.Length) bytes and exceeds the updater limit of $maxInstallerBytes bytes."
             }
           }
+          if ($env:EXPECT_SIGNED -eq 'true') {
+            foreach ($file in @($installer) + @($portable)) {
+              $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+              if ($signature.Status -ne 'Valid') { throw "$($file.Name) has an invalid Authenticode signature." }
+            }
+          }
+
+      - name: Install and smoke-test the Windows package
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          KTAV_RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $installer = Get-ChildItem release -Filter "Ktav-Setup-*.exe" | Select-Object -First 1
+          $installDir = Join-Path $env:RUNNER_TEMP "Ktav Smoke Install"
+          $executable = Join-Path $installDir 'Ktav.exe'
+
+          function Install-KtavPackage([string]$setup) {
+            node scripts/smoke-desktop.cjs --install-only $setup $installDir
+            if ($LASTEXITCODE -ne 0) { throw "Ktav setup failed (exit $LASTEXITCODE)." }
+            if (-not (Test-Path $executable)) { throw "Ktav setup did not install the executable." }
+            Get-Process -Name Ktav -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -eq $executable } | Stop-Process
+          }
+
+          if ($env:KTAV_RELEASE_TAG) {
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            $endpoint = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/latest"
+            $previous = Invoke-RestMethod -Uri $endpoint -Headers $headers -TimeoutSec 30 -SkipHttpErrorCheck -StatusCodeVariable previousStatus
+            if ($previousStatus -ne 404 -and $previousStatus -ne 200) { throw "Could not check the previous stable release (HTTP $previousStatus)." }
+            if ($previousStatus -eq 200 -and $previous.tag_name -ne $env:KTAV_RELEASE_TAG) {
+              $oldInstaller = $previous.assets | Where-Object { $_.name -like 'Ktav-Setup-*-x64.exe' } | Select-Object -First 1
+              $oldChecksums = $previous.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
+              if (-not $oldInstaller -or -not $oldChecksums) { throw "The previous stable release is missing its installer or checksum." }
+              $oldPath = Join-Path $env:RUNNER_TEMP 'Previous Ktav Setup.exe'
+              $checksumsPath = Join-Path $env:RUNNER_TEMP 'Previous Ktav SHA256SUMS'
+              Invoke-WebRequest -Uri $oldChecksums.browser_download_url -OutFile $checksumsPath -TimeoutSec 60
+              $checksumText = Get-Content $checksumsPath -Raw
+              $checksumPattern = '(?im)^([a-f0-9]{64})[ 	]+\*?' + [regex]::Escape($oldInstaller.name) + '\s*$'
+              $previousHash = [regex]::Match($checksumText, $checksumPattern).Groups[1].Value
+              Invoke-WebRequest -Uri $oldInstaller.browser_download_url -OutFile $oldPath -TimeoutSec 240
+              if (-not $previousHash -or (Get-FileHash $oldPath -Algorithm SHA256).Hash -ine $previousHash) {
+                throw "The previous installer did not match its release checksum."
+              }
+              Install-KtavPackage $oldPath
+              $env:KTAV_UPGRADE_PROFILE = Join-Path $env:RUNNER_TEMP 'Ktav Upgrade Test Profile'
+              node scripts/smoke-desktop.cjs $executable --seed-upgrade
+              if ($LASTEXITCODE -ne 0) { throw "The previous Ktav installation did not save the upgrade test manuscript." }
+            }
+          }
+
+          Install-KtavPackage $installer.FullName
+          node scripts/smoke-desktop.cjs $executable
+          if ($LASTEXITCODE -ne 0) { throw "Installed Ktav smoke test failed." }
 
       - name: Attach AGPL corresponding source archives
         shell: pwsh
@@ -303,6 +368,17 @@ jobs:
           if-no-files-found: error
 
 
+      - name: Prepare release notes from the changelog
+        if: steps.release-version.outputs.tag != ''
+        shell: pwsh
+        env:
+          KTAV_RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
+        run: |
+          $heading = [regex]::Escape("## $env:KTAV_RELEASE_TAG")
+          $section = [regex]::Match((Get-Content CHANGELOG.md -Raw), '(?ms)^' + $heading + '[ \t][^\r\n]*\r?\n(?<notes>.*?)(?=^## |\z)')
+          $notes = if ($section.Success) { $section.Groups['notes'].Value.Trim() } else { 'See the changelog for release details.' }
+          $notes | Set-Content release/RELEASE_NOTES.md -Encoding utf8
+
       - name: Publish GitHub Release for the in-app updater
         if: steps.release-version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
@@ -310,8 +386,7 @@ jobs:
           tag_name: ${{ steps.release-version.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Ktav ${{ steps.release-version.outputs.tag }}
-          body: |
-            If your installed updater still reports a 350 MiB limit, download and run the Windows setup file over your existing installation. This release accepts verified installers up to 1 GiB for future updates.
+          body_path: release/RELEASE_NOTES.md
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true

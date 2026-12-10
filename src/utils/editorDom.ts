@@ -1,4 +1,4 @@
-import type { KtavDocument, PersistedWorkspace, RecoveryJournal, SpellMode } from '../types/ktav';
+import type { DocumentLayout, KtavDocument, PersistedWorkspace, RecoveryJournal, SpellMode } from '../types/ktav';
 import { createNewDocument, sanitizeImportedHtml } from '../services/defaults';
 
 const VALID_SPELL_MODES: ReadonlySet<string> = new Set(['auto', 'he', 'arc', 'en', 'off']);
@@ -29,6 +29,16 @@ export function getCleanEditorHtml(container: HTMLElement): string {
 
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function normalizeDocumentLayout(document: Partial<DocumentLayout>): DocumentLayout {
+  return {
+    direction: document.direction === 'ltr' ? 'ltr' : 'rtl',
+    pageSize: document.pageSize === 'Letter' ? 'Letter' : 'A4',
+    margins: document.margins === 'narrow' || document.margins === 'wide' ? document.margins : 'normal',
+    columns: document.columns === 2 ? 2 : 1,
+    pageBorder: document.pageBorder === true,
+  };
 }
 
 export function serializeKtavDocument(doc: KtavDocument, cleanHtml: string): Uint8Array {
@@ -86,11 +96,7 @@ export function parseKtavDocument(
     headerHtml,
     footnotesCount: footnoteIds.length ? Math.max(...footnoteIds) : 0,
     endnotesCount: endnoteIds.length ? Math.max(...endnoteIds) : 0,
-    direction: parsed.direction === 'ltr' ? 'ltr' : 'rtl',
-    pageSize: parsed.pageSize === 'Letter' ? 'Letter' : 'A4',
-    margins:
-      parsed.margins === 'narrow' || parsed.margins === 'wide' ? parsed.margins : 'normal',
-    pageBorder: parsed.pageBorder === true,
+    ...normalizeDocumentLayout(parsed),
     tags: Array.isArray(parsed.tags)
       ? parsed.tags.filter((t): t is string => typeof t === 'string')
       : [],

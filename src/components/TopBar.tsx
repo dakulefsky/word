@@ -11,6 +11,7 @@ import {
   Bold,
   BookOpen,
   ChevronDown,
+  CircleHelp,
   Eraser,
   Highlighter,
   Image as ImageIcon,
@@ -83,6 +84,9 @@ export interface TopBarProps {
   onInsertImage: () => void;
   onInsertFootnote: () => void;
   onInsertEndnote: () => void;
+  onMarkSource: () => void;
+  onRefreshSourceIndex: () => void;
+  onEditRunningHeader: () => void;
   onInsertPageBreak: () => void;
   onInsertRule: () => void;
   onInsertToc: () => void;
@@ -111,6 +115,7 @@ export interface TopBarProps {
       | 'book'
       | 'kitvei'
       | 'about'
+      | 'guide'
       | 'otzaria'
       | 'updates'
   ) => void;
@@ -135,6 +140,7 @@ export interface TopBarProps {
 type MenuId = 'file' | 'edit' | 'insert' | 'format' | 'tools' | 'view' | null;
 
 interface MenuItemDef {
+  items?: MenuItemDef[];
   label: string;
   shortcut?: string;
   onClick?: () => void;
@@ -184,6 +190,14 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
   } = props;
 
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
+  const focusMenuOnChange = useRef(false);
+  useEffect(() => {
+    if (!focusMenuOnChange.current) return;
+    focusMenuOnChange.current = false;
+    menuPanelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+  }, [openGroup]);
   const [openPopover, setOpenPopover] = useState<'color' | 'highlight' | 'spacing' | 'clips' | null>(null);
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -214,6 +228,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
         !barRef.current.contains(target) &&
         (!popoverRef.current || !popoverRef.current.contains(target))
       ) {
+        setOpenGroup(null);
         setOpenMenu(null);
         setOpenPopover(null);
         setPopoverPos(null);
@@ -221,6 +236,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        setOpenGroup(null);
         setOpenMenu(null);
         setOpenPopover(null);
         setPopoverPos(null);
@@ -246,16 +262,20 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
       { divider: true, label: '' },
       { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
-      { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },
-      { label: 'Create Backup Snapshot', onClick: props.onCreateBackup },
-      { label: 'Save Copy to Archive', onClick: props.onSaveToArchive },
+      { label: 'Save Workspace', onClick: props.onSaveWorkspace },
+      { label: 'Back Up and Archive', items: [
+        { label: 'Create Backup Snapshot', onClick: props.onCreateBackup },
+        { label: 'Save Copy to Archive', onClick: props.onSaveToArchive },
+      ] },
       { divider: true, label: '' },
-      { label: 'Export as Word (.docx)…', onClick: () => props.onExport('docx', false) },
-      { label: 'Save As Word (.docx)…', shortcut: 'Ctrl+Shift+S', onClick: () => props.onExport('docx', true) },
-      { label: 'Export Native (.ktav)…', onClick: () => props.onExport('ktav', true) },
-      { label: 'Export Standalone HTML…', onClick: () => props.onExport('html', true) },
-      { label: 'Export Plain Text (.txt)…', onClick: () => props.onExport('txt', true) },
-      { label: 'Export PDF…', onClick: () => props.onExport('pdf', true) },
+      { label: 'Export', items: [
+        { label: 'Export as Word (.docx)…', onClick: () => props.onExport('docx', false) },
+        { label: 'Save As Word (.docx)…', shortcut: 'Ctrl+Shift+S', onClick: () => props.onExport('docx', true) },
+        { label: 'Export Native (.ktav)…', onClick: () => props.onExport('ktav', true) },
+        { label: 'Export Standalone HTML…', onClick: () => props.onExport('html', true) },
+        { label: 'Export Plain Text (.txt)…', onClick: () => props.onExport('txt', true) },
+        { label: 'Export PDF…', onClick: () => props.onExport('pdf', true) },
+      ] },
       { divider: true, label: '' },
       { label: 'Settings…', onClick: () => props.onOpenDialog('settings') },
       { label: 'Page Setup & Defaults…', onClick: () => props.onOpenDialog('paragraph') },
@@ -280,108 +300,120 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Table…', onClick: () => props.onOpenDialog('table') },
       { label: 'Link / Cross-Reference…', onClick: () => props.onOpenDialog('link') },
       { divider: true, label: '' },
-      { label: 'Footnote', shortcut: 'Ctrl+Alt+F', onClick: props.onInsertFootnote },
-      { label: 'Endnote', onClick: props.onInsertEndnote },
+      { label: 'Sefer Production', items: [
+        { label: 'Source Footnote', shortcut: 'Ctrl+Alt+F', onClick: props.onInsertFootnote },
+        { label: 'Editorial Endnote', onClick: props.onInsertEndnote },
+        { label: 'Edit Running Header', onClick: props.onEditRunningHeader },
+        { label: 'Mark Selected Reference', onClick: props.onMarkSource },
+        { label: 'Insert or Refresh Source Index', onClick: props.onRefreshSourceIndex },
+      ] },
       { label: 'Inline Comment', onClick: props.onAddComment },
       { label: 'Table of Contents', onClick: props.onInsertToc },
       { divider: true, label: '' },
       { label: 'Page Break', onClick: props.onInsertPageBreak },
       { label: 'Horizontal Rule', onClick: props.onInsertRule },
       { divider: true, label: '' },
-      { label: 'Hebrew Gershayim (״)', onClick: () => props.onInsertText('״') },
-      { label: 'Hebrew Geresh (׳)', onClick: () => props.onInsertText('׳') },
-      { label: 'Hebrew Maqaf (־)', onClick: () => props.onInsertText('־') },
-      { label: 'Hebrew Date', onClick: props.onInsertHebrewDate },
-      { label: 'Gregorian Date', onClick: props.onInsertDate },
+      { label: 'Hebrew Marks and Dates', items: [
+        { label: 'Hebrew Gershayim (״)', onClick: () => props.onInsertText('״') },
+        { label: 'Hebrew Geresh (׳)', onClick: () => props.onInsertText('׳') },
+        { label: 'Hebrew Maqaf (־)', onClick: () => props.onInsertText('־') },
+        { label: 'Hebrew Date', onClick: props.onInsertHebrewDate },
+        { label: 'Gregorian Date', onClick: props.onInsertDate },
+      ] },
       { label: 'Quick Clips…', onClick: () => props.onOpenDialog('clips') },
     ],
     format: [
-      { label: 'Bold', shortcut: 'Ctrl+B', checked: format.bold, onClick: () => props.onExec('bold') },
-      { label: 'Italic', shortcut: 'Ctrl+I', checked: format.italic, onClick: () => props.onExec('italic') },
-      { label: 'Underline', shortcut: 'Ctrl+U', checked: format.underline, onClick: () => props.onExec('underline') },
-      { label: 'Strikethrough', checked: format.strike, onClick: () => props.onExec('strikeThrough') },
-      { label: 'Superscript', checked: format.superscript, onClick: () => props.onExec('superscript') },
-      { label: 'Subscript', checked: format.subscript, onClick: () => props.onExec('subscript') },
-      { divider: true, label: '' },
-      { label: 'Paragraph: Right-to-Left (Hebrew)', shortcut: 'Ctrl+Shift+R', checked: format.direction === 'rtl', onClick: () => props.onSetParagraphDir('rtl') },
-      { label: 'Paragraph: Left-to-Right (English)', shortcut: 'Ctrl+Shift+L', checked: format.direction === 'ltr', onClick: () => props.onSetParagraphDir('ltr') },
-      { label: 'Document Default: RTL', checked: doc.direction === 'rtl', onClick: () => props.onSetDocDir('rtl') },
-      { label: 'Document Default: LTR', checked: doc.direction === 'ltr', onClick: () => props.onSetDocDir('ltr') },
-      { divider: true, label: '' },
-      { label: 'One Text Column', checked: (doc.columns ?? 1) === 1, onClick: () => props.onSetColumns(1) },
-      { label: 'Two Text Columns', checked: doc.columns === 2, onClick: () => props.onSetColumns(2) },
-      { divider: true, label: '' },
-      { label: 'Normal Paragraph', checked: format.blockTag === 'p', onClick: () => props.onSetBlock('p') },
-      { label: 'Heading 1', checked: format.blockTag === 'h1', onClick: () => props.onSetBlock('h1') },
-      { label: 'Heading 2', checked: format.blockTag === 'h2', onClick: () => props.onSetBlock('h2') },
-      { label: 'Heading 3', checked: format.blockTag === 'h3', onClick: () => props.onSetBlock('h3') },
-      { label: 'Block Quote', checked: format.blockTag === 'blockquote', onClick: () => props.onSetBlock('blockquote') },
-      { divider: true, label: '' },
+      { label: 'Text Style', items: [
+        { label: 'Bold', shortcut: 'Ctrl+B', checked: format.bold, onClick: () => props.onExec('bold') },
+        { label: 'Italic', shortcut: 'Ctrl+I', checked: format.italic, onClick: () => props.onExec('italic') },
+        { label: 'Underline', shortcut: 'Ctrl+U', checked: format.underline, onClick: () => props.onExec('underline') },
+        { label: 'Strikethrough', checked: format.strike, onClick: () => props.onExec('strikeThrough') },
+        { label: 'Superscript', checked: format.superscript, onClick: () => props.onExec('superscript') },
+        { label: 'Subscript', checked: format.subscript, onClick: () => props.onExec('subscript') },
+      ] },
+      { label: 'Direction and Columns', items: [
+        { label: 'Paragraph: Right-to-Left (Hebrew)', shortcut: 'Ctrl+Shift+R', checked: format.direction === 'rtl', onClick: () => props.onSetParagraphDir('rtl') },
+        { label: 'Paragraph: Left-to-Right (English)', shortcut: 'Ctrl+Shift+L', checked: format.direction === 'ltr', onClick: () => props.onSetParagraphDir('ltr') },
+        { label: 'Document Default: RTL', checked: doc.direction === 'rtl', onClick: () => props.onSetDocDir('rtl') },
+        { label: 'Document Default: LTR', checked: doc.direction === 'ltr', onClick: () => props.onSetDocDir('ltr') },
+        { label: 'One Text Column', checked: (doc.columns ?? 1) === 1, onClick: () => props.onSetColumns(1) },
+        { label: 'Two Text Columns', checked: doc.columns === 2, onClick: () => props.onSetColumns(2) },
+      ] },
+      { label: 'Paragraph Styles', items: [
+        { label: 'Normal Paragraph', checked: format.blockTag === 'p', onClick: () => props.onSetBlock('p') },
+        { label: 'Heading 1', checked: format.blockTag === 'h1', onClick: () => props.onSetBlock('h1') },
+        { label: 'Heading 2', checked: format.blockTag === 'h2', onClick: () => props.onSetBlock('h2') },
+        { label: 'Heading 3', checked: format.blockTag === 'h3', onClick: () => props.onSetBlock('h3') },
+        { label: 'Block Quote', checked: format.blockTag === 'blockquote', onClick: () => props.onSetBlock('blockquote') },
+      ] },
       { label: 'Format Painter', checked: isFormatPainter, onClick: props.onToggleFormatPainter },
       { label: 'Clear Formatting', onClick: props.onClearFormat },
       { label: 'Paragraph & Page Layout…', onClick: () => props.onOpenDialog('paragraph') },
-      { divider: true, label: '' },
-      { label: 'Torah Formatting: Bold First Word', onClick: () => props.onExec('ktav:torah:first-word-bold') },
-      { label: 'Torah Formatting: Hanging Indent', onClick: () => props.onExec('ktav:torah:hanging-indent') },
-      { label: 'Torah Formatting: Double Hanging Indent', onClick: () => props.onExec('ktav:torah:double-hanging-indent') },
-      { label: 'Torah Formatting: Center Last Line', onClick: () => props.onExec('ktav:torah:center-last-line') },
-      { divider: true, label: '' },
-      { label: 'Paragraph Spacing: Increase Before', onClick: () => props.onExec('ktav:torah:space-before-plus') },
-      { label: 'Paragraph Spacing: Decrease Before', onClick: () => props.onExec('ktav:torah:space-before-minus') },
-      { label: 'Paragraph Spacing: Reset Before', onClick: () => props.onExec('ktav:torah:space-before-reset') },
-      { label: 'Paragraph Spacing: Increase After', onClick: () => props.onExec('ktav:torah:space-after-plus') },
-      { label: 'Paragraph Spacing: Decrease After', onClick: () => props.onExec('ktav:torah:space-after-minus') },
-      { label: 'Paragraph Spacing: Reset After', onClick: () => props.onExec('ktav:torah:space-after-reset') },
-      { label: 'Line Spacing: Increase', onClick: () => props.onExec('ktav:torah:line-spacing-plus') },
-      { label: 'Line Spacing: Decrease', onClick: () => props.onExec('ktav:torah:line-spacing-minus') },
-      { label: 'Line Spacing: Reset', onClick: () => props.onExec('ktav:torah:line-spacing-reset') },
-      { divider: true, label: '' },
-      { label: 'Word Spacing: Increase', onClick: () => props.onExec('ktav:torah:word-spacing-plus') },
-      { label: 'Word Spacing: Decrease', onClick: () => props.onExec('ktav:torah:word-spacing-minus') },
-      { label: 'Word Spacing: Reset', onClick: () => props.onExec('ktav:torah:word-spacing-reset') },
-      { label: 'Character Spacing: Increase', onClick: () => props.onExec('ktav:torah:character-spacing-plus') },
-      { label: 'Character Spacing: Decrease', onClick: () => props.onExec('ktav:torah:character-spacing-minus') },
-      { label: 'Character Spacing: Reset', onClick: () => props.onExec('ktav:torah:character-spacing-reset') },
-      { label: 'Character Width: Wider', onClick: () => props.onExec('ktav:torah:character-scale-wider') },
-      { label: 'Character Width: Narrower', onClick: () => props.onExec('ktav:torah:character-scale-narrower') },
-      { label: 'Character Width: Reset', onClick: () => props.onExec('ktav:torah:character-scale-reset') },
-      ...(format.inTable
-        ? [
-            { divider: true, label: '' },
-            { label: 'Table: Insert Row Below', onClick: () => props.onTableAction('addRow') },
-            { label: 'Table: Insert Column', onClick: () => props.onTableAction('addCol') },
-            { label: 'Table: Delete Row', onClick: () => props.onTableAction('delRow') },
-            { label: 'Table: Delete Column', onClick: () => props.onTableAction('delCol') },
-            { label: 'Table: Delete Table', danger: true, onClick: () => props.onTableAction('delTable') },
-          ]
-        : []),
+      { label: 'Torah Formatting', items: [
+        { label: 'Torah Formatting: Bold First Word', onClick: () => props.onExec('ktav:torah:first-word-bold') },
+        { label: 'Torah Formatting: Hanging Indent', onClick: () => props.onExec('ktav:torah:hanging-indent') },
+        { label: 'Torah Formatting: Double Hanging Indent', onClick: () => props.onExec('ktav:torah:double-hanging-indent') },
+        { label: 'Torah Formatting: Center Last Line', onClick: () => props.onExec('ktav:torah:center-last-line') },
+      ] },
+      { label: 'Paragraph and Line Spacing', items: [
+        { label: 'Paragraph Spacing: Increase Before', onClick: () => props.onExec('ktav:torah:space-before-plus') },
+        { label: 'Paragraph Spacing: Decrease Before', onClick: () => props.onExec('ktav:torah:space-before-minus') },
+        { label: 'Paragraph Spacing: Reset Before', onClick: () => props.onExec('ktav:torah:space-before-reset') },
+        { label: 'Paragraph Spacing: Increase After', onClick: () => props.onExec('ktav:torah:space-after-plus') },
+        { label: 'Paragraph Spacing: Decrease After', onClick: () => props.onExec('ktav:torah:space-after-minus') },
+        { label: 'Paragraph Spacing: Reset After', onClick: () => props.onExec('ktav:torah:space-after-reset') },
+        { label: 'Line Spacing: Increase', onClick: () => props.onExec('ktav:torah:line-spacing-plus') },
+        { label: 'Line Spacing: Decrease', onClick: () => props.onExec('ktav:torah:line-spacing-minus') },
+        { label: 'Line Spacing: Reset', onClick: () => props.onExec('ktav:torah:line-spacing-reset') },
+      ] },
+      { label: 'Word and Character Spacing', items: [
+        { label: 'Word Spacing: Increase', onClick: () => props.onExec('ktav:torah:word-spacing-plus') },
+        { label: 'Word Spacing: Decrease', onClick: () => props.onExec('ktav:torah:word-spacing-minus') },
+        { label: 'Word Spacing: Reset', onClick: () => props.onExec('ktav:torah:word-spacing-reset') },
+        { label: 'Character Spacing: Increase', onClick: () => props.onExec('ktav:torah:character-spacing-plus') },
+        { label: 'Character Spacing: Decrease', onClick: () => props.onExec('ktav:torah:character-spacing-minus') },
+        { label: 'Character Spacing: Reset', onClick: () => props.onExec('ktav:torah:character-spacing-reset') },
+        { label: 'Character Width: Wider', onClick: () => props.onExec('ktav:torah:character-scale-wider') },
+        { label: 'Character Width: Narrower', onClick: () => props.onExec('ktav:torah:character-scale-narrower') },
+        { label: 'Character Width: Reset', onClick: () => props.onExec('ktav:torah:character-scale-reset') },
+      ] },
+      ...(format.inTable ? [{ label: 'Table Layout', items: [
+        { label: 'Table: Insert Row Below', onClick: () => props.onTableAction('addRow') },
+        { label: 'Table: Insert Column', onClick: () => props.onTableAction('addCol') },
+        { label: 'Table: Delete Row', onClick: () => props.onTableAction('delRow') },
+        { label: 'Table: Delete Column', onClick: () => props.onTableAction('delCol') },
+        { label: 'Table: Delete Table', danger: true, onClick: () => props.onTableAction('delTable') },
+      ] }] : []),
     ],
     tools: [
       { label: 'Spell-Check Review Panel', onClick: () => props.onToggleDrawer('spellcheck') },
-      { label: 'Auto-Check While Typing', checked: settings.spellCheckOnType, onClick: props.onToggleAutoSpell },
-      { label: 'Show Spelling Underlines', checked: isSpellMarked, onClick: props.onToggleSpellMarks },
-      { divider: true, label: '' },
-      { label: 'Spell Language: Auto (All)', checked: (doc.spellMode || 'auto') === 'auto', onClick: () => props.onSetSpellMode('auto') },
-      { label: 'Spell Language: Hebrew · לשון הקודש', checked: doc.spellMode === 'he', onClick: () => props.onSetSpellMode('he') },
-      { label: 'Spell Language: Aramaic · ארמית', checked: doc.spellMode === 'arc', onClick: () => props.onSetSpellMode('arc') },
-      { label: 'Spell Language: English', checked: doc.spellMode === 'en', onClick: () => props.onSetSpellMode('en') },
-      { label: 'Spell Language: Off for Document', checked: doc.spellMode === 'off', onClick: () => props.onSetSpellMode('off') },
-      { divider: true, label: '' },
-      { label: isRecordingMacro ? 'Stop Recording Macro' : 'Record Macro', checked: isRecordingMacro, onClick: props.onToggleRecordMacro },
-      { label: 'Macros & Keyboard Shortcuts…', onClick: () => props.onOpenDialog('macros') },
-      { label: 'Manage Quick Clips…', onClick: () => props.onOpenDialog('clips') },
-      { divider: true, label: '' },
-      { label: 'Track Changes', checked: isTrackChanges, onClick: props.onToggleTrackChanges },
-      { label: 'Accept All Tracked Changes', onClick: props.onAcceptAllChanges },
-      { label: 'Reject All Tracked Changes', onClick: props.onRejectAllChanges },
-      { divider: true, label: '' },
+      { label: 'Spelling Options', items: [
+        { label: 'Auto-Check While Typing', checked: settings.spellCheckOnType, onClick: props.onToggleAutoSpell },
+        { label: 'Show Spelling Underlines', checked: isSpellMarked, onClick: props.onToggleSpellMarks },
+        { label: 'Spell Language: Auto (All)', checked: (doc.spellMode || 'auto') === 'auto', onClick: () => props.onSetSpellMode('auto') },
+        { label: 'Spell Language: Hebrew · לשון הקודש', checked: doc.spellMode === 'he', onClick: () => props.onSetSpellMode('he') },
+        { label: 'Spell Language: Aramaic · ארמית', checked: doc.spellMode === 'arc', onClick: () => props.onSetSpellMode('arc') },
+        { label: 'Spell Language: English', checked: doc.spellMode === 'en', onClick: () => props.onSetSpellMode('en') },
+        { label: 'Spell Language: Off for Document', checked: doc.spellMode === 'off', onClick: () => props.onSetSpellMode('off') },
+      ] },
+      { label: 'Macros and Clips', items: [
+        { label: isRecordingMacro ? 'Stop Recording Macro' : 'Record Macro', checked: isRecordingMacro, onClick: props.onToggleRecordMacro },
+        { label: 'Macros & Keyboard Shortcuts…', onClick: () => props.onOpenDialog('macros') },
+        { label: 'Manage Quick Clips…', onClick: () => props.onOpenDialog('clips') },
+      ] },
+      { label: 'Review Changes', items: [
+        { label: 'Track Changes', checked: isTrackChanges, onClick: props.onToggleTrackChanges },
+        { label: 'Accept All Tracked Changes', onClick: props.onAcceptAllChanges },
+        { label: 'Reject All Tracked Changes', onClick: props.onRejectAllChanges },
+      ] },
       { label: 'Protect Document (Read-Only)', checked: doc.protected, onClick: props.onToggleProtected },
       { label: 'Book Compiler (Merge Docs)…', onClick: () => props.onOpenDialog('book') },
       { label: 'Kitvei Hakodesh — Sefer Library…', onClick: () => props.onOpenDialog('kitvei') },
-      { divider: true, label: '' },
-      { label: 'Document Archive', onClick: () => props.onToggleDrawer('archive') },
-      { label: 'Backups & Recovery History', onClick: () => props.onToggleDrawer('backups') },
-      { divider: true, label: '' },
+      { label: 'Archive and Backups', items: [
+        { label: 'Document Archive', onClick: () => props.onToggleDrawer('archive') },
+        { label: 'Backups & Recovery History', onClick: () => props.onToggleDrawer('backups') },
+      ] },
+      { label: 'User Guide…', onClick: () => props.onOpenDialog('guide') },
       { label: 'Check for Updates…', onClick: () => props.onOpenDialog('updates') },
       { label: 'About Ktav (כתב)…', onClick: () => props.onOpenDialog('about') },
     ],
@@ -397,12 +429,16 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'Dark Theme', checked: resolvedDark, onClick: props.onToggleTheme },
       { label: 'Dark Paper in Dark Mode', checked: settings.darkPaper, disabled: !resolvedDark, onClick: props.onToggleDarkPaper },
       { divider: true, label: '' },
-      { label: 'Zoom 75%', checked: settings.zoom === 75, onClick: () => props.onZoomChange(75) },
-      { label: 'Zoom 100%', checked: settings.zoom === 100, onClick: () => props.onZoomChange(100) },
-      { label: 'Zoom 125%', checked: settings.zoom === 125, onClick: () => props.onZoomChange(125) },
-      { label: 'Zoom 150%', checked: settings.zoom === 150, onClick: () => props.onZoomChange(150) },
+      { label: 'Zoom', items: [
+        { label: 'Zoom 75%', checked: settings.zoom === 75, onClick: () => props.onZoomChange(75) },
+        { label: 'Zoom 100%', checked: settings.zoom === 100, onClick: () => props.onZoomChange(100) },
+        { label: 'Zoom 125%', checked: settings.zoom === 125, onClick: () => props.onZoomChange(125) },
+        { label: 'Zoom 150%', checked: settings.zoom === 150, onClick: () => props.onZoomChange(150) },
+      ] },
     ],
   };
+
+  const activeGroup = openMenu ? menus[openMenu].find((item) => item.label === openGroup && item.items) : undefined;
 
   const iconBtn = (active = false, disabled = false) =>
     `inline-flex items-center justify-center w-7 h-7 rounded text-xs transition-colors shrink-0 ${
@@ -416,12 +452,12 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
   const renderTip = (
     label: string,
     child: React.ReactNode,
-    opts?: { shortcut?: string; align?: 'center' | 'right' }
+    opts?: { shortcut?: string; align?: 'center' | 'end'; wideOnly?: boolean }
   ) => {
     const posClass =
-      opts?.align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2';
+      opts?.align === 'end' ? 'end-0' : 'left-1/2 -translate-x-1/2';
     return (
-      <span className="relative inline-flex shrink-0 group/tip">
+      <span className={`relative shrink-0 group/tip ${opts?.wideOnly ? 'hidden min-[960px]:inline-flex' : 'inline-flex'}`}>
         {child}
         <span
           role="tooltip"
@@ -429,7 +465,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
         >
           <span>{t(label)}</span>
           {opts?.shortcut && (
-            <span className="text-[10px] opacity-70 tabular-nums">{opts.shortcut}</span>
+            <span dir="ltr" className="text-[10px] opacity-70 tabular-nums">{opts.shortcut}</span>
           )}
         </span>
       </span>
@@ -458,10 +494,14 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   setOpenPopover(null);
+                  setOpenGroup(null);
                   setOpenMenu(openMenu === mId ? null : mId);
                 }}
                 onMouseEnter={() => {
-                  if (openMenu && openMenu !== mId) setOpenMenu(mId);
+                  if (openMenu && openMenu !== mId) {
+                    setOpenGroup(null);
+                    setOpenMenu(mId);
+                  }
                 }}
                 className={`px-2 py-1 text-[12.5px] font-medium rounded capitalize transition-colors whitespace-nowrap shrink-0 ${
                   openMenu === mId
@@ -474,10 +514,27 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 
               {openMenu === mId && (
                 <div
+                  ref={menuPanelRef}
                   role="menu"
                   className="absolute start-0 top-full mt-1 w-64 bg-surface border border-line rounded-md shadow-lg py-1 z-50 max-h-[80vh] overflow-y-auto"
                 >
-                  {menus[mId].map((item, idx) =>
+                  {activeGroup && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-label={t('Back to menu')}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        focusMenuOnChange.current = event.detail === 0;
+                        setOpenGroup(null);
+                      }}
+                      className="w-full px-3 py-2 text-start text-[12.5px] font-semibold flex items-center gap-2 border-b border-line text-ink hover:bg-surface-subtle"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5 rotate-90 rtl:-rotate-90 shrink-0" aria-hidden="true" />
+                      {t(activeGroup.label)}
+                    </button>
+                  )}
+                  {(activeGroup?.items ?? menus[mId]).map((item, idx) =>
                     item.divider ? (
                       <div key={idx} className="my-1 border-t border-line" />
                     ) : (
@@ -487,7 +544,13 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                         role="menuitem"
                         disabled={item.disabled}
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
+                        onClick={(event) => {
+                          if (item.items) {
+                            focusMenuOnChange.current = event.detail === 0;
+                            setOpenGroup(item.label);
+                            return;
+                          }
+                          setOpenGroup(null);
                           setOpenMenu(null);
                           item.onClick?.();
                         }}
@@ -499,14 +562,15 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                               : 'text-ink hover:bg-surface-subtle'
                         }`}
                       >
-                        <span className="flex items-center gap-2 truncate">
+                        <span className="flex items-center gap-2 min-w-0">
                           <span className="w-3 text-[11px] text-accent font-semibold inline-block text-center">
                             {item.checked ? '✓' : ''}
                           </span>
-                          <span className="truncate">{t(item.label)}</span>
+                          <span>{t(item.label)}</span>
                         </span>
+                        {item.items && <ChevronDown className="w-3.5 h-3.5 -rotate-90 rtl:rotate-90 shrink-0" aria-hidden="true" />}
                         {item.shortcut && (
-                          <span className="text-[11px] text-muted tabular-nums shrink-0">
+                          <span dir="ltr" className="text-[11px] text-muted tabular-nums shrink-0">
                             {item.shortcut}
                           </span>
                         )}
@@ -707,7 +771,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                 className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-warn hover:bg-surface-subtle rounded whitespace-nowrap shrink-0"
               >
                 <Lock className="w-3 h-3" />
-                <span>Locked</span>
+                <span>{t("Locked")}</span>
               </button>
             )}
           {isRecordingMacro &&
@@ -719,7 +783,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                 aria-label={t("Stop and save macro")}
                 className="inline-flex items-center gap-1 px-2 h-7 text-[11.5px] text-danger bg-danger-soft rounded whitespace-nowrap shrink-0"
               >
-                <span>Stop Macro</span>
+                <span>{t("Stop Macro")}</span>
               </button>
             )}
 
@@ -733,7 +797,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             >
               <Search className="w-3.5 h-3.5" />
             </button>,
-            { shortcut: 'Ctrl+F' }
+            { shortcut: 'Ctrl+F', wideOnly: true }
           )}
           {renderTip(
             'Document Outline',
@@ -744,7 +808,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Document Outline")}
             >
               <ListTree className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Sticky Notes',
@@ -755,7 +820,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Sticky Notes")}
             >
               <StickyNoteIcon className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Comments',
@@ -766,7 +832,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Comments")}
             >
               <MessageSquare className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Spell-Check (EN · HE · ARC)',
@@ -777,7 +844,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Spell-Check (English, Hebrew, Aramaic)")}
             >
               <SpellCheck className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Document Archive',
@@ -788,10 +856,11 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Document Archive")}
             >
               <Archive className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
 
-          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+          <span className="hidden min-[960px]:block w-px h-4 bg-line mx-1 shrink-0" />
 
           {renderTip(
             isReadMode ? 'Exit Focus Mode' : 'Focus / Read Mode',
@@ -799,11 +868,11 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={props.onToggleReadMode}
               className={iconBtn(isReadMode)}
-              aria-label={isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)'}
+              aria-label={t(isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)')}
             >
               {isReadMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>,
-            { shortcut: 'F11', align: 'right' }
+            { shortcut: 'F11', align: 'end' }
           )}
           {renderTip(
             resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme',
@@ -811,11 +880,25 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={props.onToggleTheme}
               className={iconBtn(false)}
-              aria-label={resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+              aria-label={t(resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme')}
             >
               {resolvedDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>,
-            { align: 'right' }
+            { align: 'end' }
+          )}
+
+          {renderTip(
+            'User Guide',
+            <button
+              type="button"
+              onClick={() => props.onOpenDialog('guide')}
+              className={iconBtn()}
+              aria-label={t('User Guide')}
+              aria-keyshortcuts="F1"
+            >
+              <CircleHelp className="w-4 h-4" />
+            </button>,
+            { shortcut: 'F1', align: 'end' }
           )}
 
           {renderTip(
@@ -827,9 +910,9 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               className="ms-1.5 inline-flex items-center gap-1.5 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Export DOCX</span>
+              <span className="hidden sm:inline">{t("Export DOCX")}</span>
             </button>,
-            { align: 'right' }
+            { align: 'end' }
           )}
         </div>
       </header>
@@ -1033,7 +1116,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap"
               title={t("Line Spacing")}
             >
-              <span>Spacing</span>
+              <span>{t("Spacing")}</span>
               <ChevronDown className="w-3 h-3" />
             </button>
             {openPopover === 'spacing' &&
@@ -1053,7 +1136,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                         props.onSetLineHeight(opt.value);
                         setOpenPopover(null);
                       }}
-                      className="w-full px-3 py-1.5 text-left text-[12px] text-ink hover:bg-surface-subtle"
+                      className="w-full px-3 py-1.5 text-start text-[12px] text-ink hover:bg-surface-subtle"
                     >
                       {opt.label}
                     </button>
@@ -1111,7 +1194,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
           >
             <Table2 className="w-3.5 h-3.5" />
-            <span>Table</span>
+            <span>{t("Table")}</span>
           </button>
           <button
             type="button"
@@ -1119,14 +1202,14 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
           >
             <ImageIcon className="w-3.5 h-3.5" />
-            <span>Image</span>
+            <span>{t("Image")}</span>
           </button>
           <button
             type="button"
             onClick={props.onInsertFootnote}
             className="px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
           >
-            Footnote
+            {t("Footnote")}
           </button>
           <button
             type="button"
@@ -1139,7 +1222,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           <span className="w-px h-4 bg-line mx-1 shrink-0" />
 
           {/* Hebrew punctuation helpers */}
-          <span className="text-[11px] text-muted px-1 whitespace-nowrap shrink-0">Hebrew:</span>
+          <span className="text-[11px] text-muted px-1 whitespace-nowrap shrink-0">{t("Hebrew:")}</span>
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -1176,7 +1259,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               className="inline-flex items-center gap-1 px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Clips</span>
+              <span>{t("Clips")}</span>
               <ChevronDown className="w-3 h-3" />
             </button>
             {openPopover === 'clips' &&
@@ -1197,7 +1280,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                         props.onInsertText(clip.content);
                         setOpenPopover(null);
                       }}
-                      className="w-full px-3 py-1.5 text-right text-[12.5px] text-ink hover:bg-surface-subtle flex items-center justify-between gap-2"
+                      className="w-full px-3 py-1.5 text-start text-[12.5px] text-ink hover:bg-surface-subtle flex items-center justify-between gap-2"
                     >
                       <span className="text-[11px] text-muted truncate">{clip.label}</span>
                       <span dir="rtl" className="font-medium truncate">
@@ -1212,9 +1295,9 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                       setOpenPopover(null);
                       props.onOpenDialog('clips');
                     }}
-                    className="w-full px-3 py-1.5 text-left text-[11.5px] text-accent hover:bg-surface-subtle"
+                    className="w-full px-3 py-1.5 text-start text-[11.5px] text-accent hover:bg-surface-subtle"
                   >
-                    Manage Clips…
+                    {t("Manage Clips…")}
                   </button>
                 </div>,
                 document.body

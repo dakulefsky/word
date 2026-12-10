@@ -74,9 +74,14 @@
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-ui: "Plus Jakarta Sans", "Selawik", "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Plus Jakarta Sans", "Heebo", "Selawik", "Segoe UI", system-ui, sans-serif;
   --font-hebrew-serif: "Frank Ruhl Libre", "David", "David Libre", "Narkisim", "Times New Roman", serif;
   --font-hebrew-sans: "Heebo", "Selawik", "Arial", sans-serif;
+}
+
+.ktav-canvas-align {
+  min-width: 0;
+  align-items: safe center;
 }
 
 html,
@@ -309,12 +314,40 @@ body,
   padding: 0 1px;
 }
 
-.ktav-editor .ktav-fn-section {
+.ktav-editor .ktav-fn-section,
+.ktav-editor .ktav-en-section {
   margin-top: 2em;
   padding-top: 0.65em;
   border-top: 1px solid #94a3b8;
   font-size: 0.86em;
   line-height: 1.5;
+}
+
+.ktav-source-index {
+  margin-block-start: 2em;
+  break-inside: avoid-column;
+}
+
+.ktav-source-index p {
+  margin-block: 0.25em;
+}
+
+.ktav-editor .ktav-source-probe {
+  color: inherit;
+  font: inherit;
+  text-decoration: inherit;
+}
+
+@media screen {
+  .ktav-editor [data-ktav-source]:not(a) {
+    text-decoration: underline dotted var(--muted);
+    text-underline-offset: 0.18em;
+  }
+
+  .ktav-print-staging,
+  .ktav-paginated-print {
+    display: none;
+  }
 }
 
 /* Table of Contents block */
@@ -424,6 +457,10 @@ textarea:focus-visible {
   .ktav-no-print,
   .ktav-editor.ktav-print-source {
     display: none !important;
+  }
+
+  .ktav-index-print-page {
+    break-before: page;
   }
 
   .ktav-paginated-print {

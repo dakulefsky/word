@@ -380,6 +380,27 @@ test('DOCX importer restores native Word footnotes as editable Ktav notes', asyn
   assert.match(result.html, /<strong>\[2\]<\/strong>/);
 });
 
+test('DOCX import keeps editorial endnotes distinct from source footnotes with the same ID', async () => {
+  const zip = new JSZip();
+  const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  zip.file('word/document.xml', `<w:document xmlns:w="${ns}"><w:body><w:p>
+    <w:r><w:t>טקסט</w:t></w:r>
+    <w:r><w:footnoteReference w:id="1"/></w:r>
+    <w:r><w:endnoteReference w:id="1"/></w:r>
+  </w:p></w:body></w:document>`);
+  for (const [series, text] of [['footnote', 'מקור'], ['endnote', 'ביאור']]) {
+    zip.file(`word/${series}s.xml`, `<w:${series}s xmlns:w="${ns}">
+      <w:${series} w:id="1"><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:${series}>
+    </w:${series}s>`);
+  }
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const { html } = await importDocxBytes(await zip.generateAsync({ type: 'uint8array' }));
+  assert.match(html, /data-fn="1">\[1\]<\/sup>/);
+  assert.match(html, /data-en="1">\(א\)<\/sup>/);
+  assert.match(html, /class="ktav-fn-section"[^>]*>.*מקור/);
+  assert.match(html, /class="ktav-en-section"[^>]*>.*data-en-entry="1".*ביאור/);
+});
+
 test('Ctrl+S exports the active document in its existing format instead of only saving workspace state', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
@@ -393,16 +414,18 @@ test('Ctrl+S exports the active document in its existing format instead of only 
   assert.match(mainSrc, /format === 'html' && checked\.ext === 'htm'/);
 });
 
-test('Reopening a Ktav file continues existing footnote and endnote numbering', async () => {
+test('Reopening a Ktav file preserves note numbering and column layout', async () => {
   const { parseKtavDocument } = await loadTsModule('src/utils/editorDom.ts');
   const raw = JSON.stringify({
     title: 'Footnote fixture',
     contentHtml: '<p>Body<sup class="ktav-fn-ref" data-fn="4">[4]</sup><sup class="ktav-fn-ref" data-fn="2">[2]</sup></p><div class="ktav-fn-section"><p><strong>[4]</strong> Note</p></div><p><sup class="ktav-fn-ref" data-en="3">(ג)</sup></p>',
-    direction: 'rtl'
+    direction: 'rtl',
+    columns: 2,
   });
   const doc = parseKtavDocument(raw, 'Fixture');
   assert.equal(doc.footnotesCount, 4);
   assert.equal(doc.endnotesCount, 3);
+  assert.equal(doc.columns, 2);
 });
 
 test('Imported HTML sanitizer removes active content and restricts navigation and resource URLs', () => {
@@ -619,7 +642,7 @@ test('Otzaria selections are inserted with their book and reference attribution'
 test('Document-list changes trigger workspace autosave and manual save reports failures', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
   assert.match(appSrc, /\}, \[ready, startupError, documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings\]\);/);
-  assert.match(appSrc, /const persistNow = useCallback\(async \(\): Promise<boolean> =>/);
+  assert.match(appSrc, /const persistNow = useCallback\(\(\): Promise<boolean> => queueWorkspaceWrite/);
   assert.match(appSrc, /persistNow\(\)\.then\(\(saved\) =>[\s\S]*saved \? 'Workspace saved locally\.'/);
 });
 
@@ -766,13 +789,27 @@ test('Ktav documents preserve sanitized page headers and export them as Word hea
 });
 
 
-test('DOCX import reads a separate OpenXML page header', () => {
-  const docxSrc = fs.readFileSync(path.join(ROOT, 'src/services/docxService.ts'), 'utf-8');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
-  assert.match(docxSrc, /word\/header1\.xml/);
-  assert.match(docxSrc, /const headerHtml = headerParagraphs\.map/);
-  assert.match(docxSrc, /return \{ html, headerHtml, direction: docDirection, columns, warnings \}/);
-  assert.match(appSrc, /headerHtml: sanitizeImportedHtml\(imported\.headerHtml\)/);
+test('DOCX import resolves the default header and restores the supported page layout', async () => {
+  const zip = new JSZip();
+  zip.file('word/document.xml', `<w:document><w:body><w:p><w:r><w:t>Manuscript</w:t></w:r></w:p>
+    <w:sectPr><w:headerReference r:id='first' w:type='first'/><w:headerReference r:id="running" w:type="default"/>
+    <w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/>
+    <w:pgBorders><w:top w:val="single"/></w:pgBorders><w:cols w:num="2"/><w:bidi/>
+    </w:sectPr></w:body></w:document>`);
+  zip.file('word/_rels/document.xml.rels', `<Relationships>
+    <Relationship Id="first" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+    <Relationship Target="header2.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Id="running"/>
+    </Relationships>`);
+  zip.file('word/header1.xml', '<w:hdr><w:p><w:r><w:t>First page only</w:t></w:r></w:p></w:hdr>');
+  zip.file('word/header2.xml', '<w:hdr><w:p><w:r><w:t>Running Header</w:t></w:r></w:p></w:hdr>');
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const result = await importDocxBytes(await zip.generateAsync({ type: 'uint8array' }));
+  assert.match(result.headerHtml, /Running Header/);
+  assert.doesNotMatch(result.headerHtml, /First page only/);
+  assert.deepEqual(
+    [result.direction, result.pageSize, result.margins, result.columns, result.pageBorder],
+    ['rtl', 'Letter', 'narrow', 2, true],
+  );
 });
 
 test('Native Torah formatting commands are wired to the editor and use persistent DOM attributes', () => {
@@ -829,7 +866,7 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(docx, /columns\?: 1/);
   assert.match(docx, /data-ktav-columns/);
   assert.match(docx, /column-count: \${columns}/);
-  assert.ok(appSrc.includes('columns: imported.columns'));
+  assert.ok(appSrc.includes('...normalizeDocumentLayout(imported)'));
   assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
 });
 

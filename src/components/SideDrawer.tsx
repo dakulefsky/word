@@ -369,7 +369,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                   type="submit"
                   className="px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium"
                 >
-                  Add Note
+                  {t("Add Note")}
                 </button>
               </div>
             </form>
@@ -427,7 +427,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                         onClick={() => props.onInsertText(n.body)}
                         className="text-accent hover:underline"
                       >
-                        Insert
+                        {t("Insert")}
                       </button>
                     </div>
                   </div>
@@ -461,13 +461,13 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 type="submit"
                 className="w-full h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium"
               >
-                Add Comment
+                {t("Add Comment")}
               </button>
             </form>
 
             {docComments.length === 0 ? (
               <p className="text-muted text-[12px]">
-                Select text in the manuscript and add a comment to review later.
+                {t("Select text in the manuscript and add a comment to review later.")}
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -528,7 +528,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
             <div className="space-y-2.5 pb-3 border-b border-line">
               <label className="space-y-1 block">
                 <span className="text-[11px] font-medium text-muted block">
-                  Document Language Mode
+                  {t("Document Language Mode")}
                 </span>
                 <select
                   value={docSpellMode}
@@ -537,7 +537,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 >
                   {(['auto', 'he', 'arc', 'en', 'off'] as const).map((m) => (
                     <option key={m} value={m}>
-                      {SPELL_MODE_LABELS[m]}
+                      {t(SPELL_MODE_LABELS[m])}
                     </option>
                   ))}
                 </select>
@@ -547,7 +547,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 <div className="flex items-center justify-between gap-2 text-[11.5px]">
                   <span className="text-muted">{t("Aramaic matching")}</span>
                   <select
-                    aria-label="Aramaic matching strictness"
+                    aria-label={t("Aramaic matching")}
                     value={props.aramaicStrictness}
                     onChange={(e) =>
                       props.onSetAramaicStrictness(e.target.value as AramaicStrictness)
@@ -603,11 +603,11 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
 
             {docSpellMode === 'off' ? (
               <p className="text-muted text-[12px] leading-relaxed">
-                Spell-checking is disabled for this document. Select a language mode above to enable it.
+                {t("Spell-checking is disabled for this document. Select a language mode above to enable it.")}
               </p>
             ) : props.spellIssues.length === 0 ? (
               <p className="text-muted text-[12px] leading-relaxed">
-                No unrecognized words found in this document.
+                {t("No unrecognized words found in this document.")}
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -657,14 +657,14 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                         onClick={() => props.onAddCustomWord(issue.word)}
                         className="text-accent hover:underline"
                       >
-                        Add to Dictionary
+                        {t("Add to Dictionary")}
                       </button>
                       <button
                         type="button"
                         onClick={() => props.onIgnoreSpellWord(issue.clean)}
                         className="text-muted hover:text-ink"
                       >
-                        Ignore in Doc
+                        {t("Ignore in Doc")}
                       </button>
                     </div>
                   </div>
@@ -738,7 +738,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 </div>
               )}
               <p className="text-[10.5px] text-muted leading-relaxed pt-1">
-                Aramaic mode uses an offline lexical and inflectional recognizer with conservative variant matching; right-click any underlined word for Ignore Once.
+                {t("Aramaic mode uses an offline lexical and inflectional recognizer with conservative variant matching; right-click any underlined word for Ignore Once.")}
               </p>
             </div>
           </>
@@ -753,17 +753,17 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 onClick={props.onSaveToArchive}
                 className="w-full h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium"
               >
-                Archive Current Document
+                {t("Archive Current Document")}
               </button>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-muted absolute left-2 top-1/2 -translate-y-1/2" />
+              <div className="flex items-center gap-1.5 h-7 px-2 bg-surface-subtle border border-line rounded focus-within:border-accent">
+                <Search className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden="true" />
                 <input
                   type="text"
                   value={archiveQuery}
                   onChange={(e) => setArchiveQuery(e.target.value)}
                   placeholder={t("Filter archive…")}
                   dir="auto"
-                  className="w-full h-7 pl-7 pr-2 text-[12px] bg-surface-subtle border border-line rounded text-ink"
+                  className="flex-1 min-w-0 h-full text-[12px] text-ink bg-transparent outline-none"
                 />
               </div>
             </div>
@@ -801,7 +801,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                         onClick={() => props.onDeleteArchive(a.id)}
                         className="text-muted hover:text-danger"
                       >
-                        Delete
+                        {t("Delete")}
                       </button>
                     </div>
                   </div>
@@ -816,14 +816,14 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
           <>
             <div className="space-y-2 pb-3 border-b border-line">
               <p className="text-[11.5px] text-muted leading-relaxed">
-                Ktav keeps rolling offline backup snapshots automatically alongside manual checkpoints.
+                {t("Ktav keeps rolling offline backup snapshots automatically alongside manual checkpoints.")}
               </p>
               <button
                 type="button"
                 onClick={props.onCreateBackup}
                 className="w-full h-7 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium"
               >
-                Create Snapshot Now
+                {t("Create Snapshot Now")}
               </button>
             </div>
 
@@ -848,14 +848,14 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                         onClick={() => props.onRestoreBackup(b)}
                         className="text-accent hover:underline"
                       >
-                        Restore as Tab
+                        {t("Restore as Tab")}
                       </button>
                       <button
                         type="button"
                         onClick={() => props.onDeleteBackup(b.id)}
                         className="text-muted hover:text-danger"
                       >
-                        Delete
+                        {t("Delete")}
                       </button>
                     </div>
                   </div>
@@ -869,8 +869,8 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
         {kind === 'search' && (
           <>
             <div className="space-y-1.5 pb-2 border-b border-line">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-muted absolute left-2 top-1/2 -translate-y-1/2" />
+              <div className="flex items-center gap-1.5 h-8 px-2 bg-surface-subtle border border-line rounded focus-within:border-accent">
+                <Search className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden="true" />
                 <input
                   type="text"
                   value={libQuery}
@@ -878,11 +878,11 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                   placeholder={t("Search tabs, archive, notes…")}
                   dir="auto"
                   autoFocus
-                  className="w-full h-8 pl-7 pr-2 text-[12px] bg-surface-subtle border border-line rounded text-ink"
+                  className="flex-1 min-w-0 h-full text-[12px] text-ink bg-transparent outline-none"
                 />
               </div>
               <p className="text-[11px] text-muted">
-                Offline local search across all open manuscripts, archive items, sticky notes, and clips.
+                {t("Offline local search across all open manuscripts, archive items, sticky notes, and clips.")}
               </p>
             </div>
 
@@ -897,7 +897,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                     key={m.id}
                     type="button"
                     onClick={m.onOpen}
-                    className="w-full text-left p-2.5 rounded border border-line bg-surface-subtle hover:border-accent transition-colors space-y-1"
+                    className="w-full text-start p-2.5 rounded border border-line bg-surface-subtle hover:border-accent transition-colors space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span dir="auto" className="font-semibold text-[12px] text-ink truncate">
