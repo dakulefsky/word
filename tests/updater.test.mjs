@@ -163,3 +163,23 @@ test('Installer download and packaging share a 1 GiB size ceiling', async () => 
   assert.match(workflow, /require\('\.\/electron\/updater\.cjs'\)\.MAX_INSTALLER_BYTES/);
   assert.match(workflow, /\$file\.Length -gt \$maxInstallerBytes/);
 });
+
+
+test('Updater ignores installers for unsupported architectures', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true, status: 200,
+    json: async () => ({ tag_name: 'v2.4.0', draft: false, prerelease: false, assets: [
+      { name: 'Ktav-Setup-2.4.0-arm64.exe' }, { name: 'SHA256SUMS' },
+    ] }),
+  }));
+  await assert.rejects(updater.fetchLatestRelease({ isPackaged: true, getVersion: () => '2.3.2' }, 'win32'), /missing its installer/);
+});
+
+test('Updater acquires its download lock before any asynchronous cleanup', async () => {
+  const source = await (await import('node:fs/promises')).readFile(new URL('../electron/updater.cjs', import.meta.url), 'utf8');
+  const start = source.indexOf('async function downloadUpdate');
+  const body = source.slice(start, source.indexOf('function cancelUpdateDownload', start));
+  assert.ok(body.indexOf('activeDownloadController = controller') < body.indexOf('await fs.unlink'));
+  assert.match(source, /AbortSignal\.any\(/);
+  assert.match(body, /checksumBytes > 1024 \* 1024/);
+});
