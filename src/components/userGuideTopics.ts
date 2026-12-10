@@ -18,7 +18,7 @@ export const GUIDE_TOPICS: ReadonlyArray<{
     title: 'First Document',
     instructions: [
       'Create a blank tab from File → New Document, or open a Word or Ktav file from File → Open File.',
-      'Use File → Save Workspace to keep your open tabs on this computer. Export a .ktav file when you want a separate editable copy you can move or back up.',
+      'Use File → Save Workspace to keep your open tabs on this computer. Ctrl+S on Windows or Command+S on Mac saves the current document. Export a .ktav file for a separate editable copy you can move or back up.',
     ],
   },
   {
@@ -63,7 +63,10 @@ export const GUIDE_TOPICS: ReadonlyArray<{
   {
     section: 'editing',
     title: 'Review and Focus',
-    instructions: ['Use Tools → Review Changes to track edits and accept or reject them. F11 hides editing controls for reading. Protect Document makes the draft read-only.'],
+    instructions: [
+      'Use Tools → Review Changes to track edits and accept or reject them. F11 hides editing controls for reading. Protect Document makes the draft read-only.',
+      'Open View for the document outline, sticky notes, and comments. These commands stay in the menu in a narrow window.',
+    ],
   },
   {
     section: 'sefer',

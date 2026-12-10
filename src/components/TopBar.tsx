@@ -262,7 +262,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
       { divider: true, label: '' },
       { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
-      { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },
+      { label: 'Save Workspace', onClick: props.onSaveWorkspace },
       { label: 'Back Up and Archive', items: [
         { label: 'Create Backup Snapshot', onClick: props.onCreateBackup },
         { label: 'Save Copy to Archive', onClick: props.onSaveToArchive },
@@ -452,12 +452,12 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
   const renderTip = (
     label: string,
     child: React.ReactNode,
-    opts?: { shortcut?: string; align?: 'center' | 'right' }
+    opts?: { shortcut?: string; align?: 'center' | 'end'; wideOnly?: boolean }
   ) => {
     const posClass =
-      opts?.align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2';
+      opts?.align === 'end' ? 'end-0' : 'left-1/2 -translate-x-1/2';
     return (
-      <span className="relative inline-flex shrink-0 group/tip">
+      <span className={`relative shrink-0 group/tip ${opts?.wideOnly ? 'hidden min-[960px]:inline-flex' : 'inline-flex'}`}>
         {child}
         <span
           role="tooltip"
@@ -797,7 +797,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             >
               <Search className="w-3.5 h-3.5" />
             </button>,
-            { shortcut: 'Ctrl+F' }
+            { shortcut: 'Ctrl+F', wideOnly: true }
           )}
           {renderTip(
             'Document Outline',
@@ -808,7 +808,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Document Outline")}
             >
               <ListTree className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Sticky Notes',
@@ -819,7 +820,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Sticky Notes")}
             >
               <StickyNoteIcon className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Comments',
@@ -830,7 +832,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Comments")}
             >
               <MessageSquare className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Spell-Check (EN · HE · ARC)',
@@ -841,7 +844,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Spell-Check (English, Hebrew, Aramaic)")}
             >
               <SpellCheck className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
           {renderTip(
             'Document Archive',
@@ -852,10 +856,11 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Document Archive")}
             >
               <Archive className="w-3.5 h-3.5" />
-            </button>
+            </button>,
+            { wideOnly: true }
           )}
 
-          <span className="w-px h-4 bg-line mx-1 shrink-0" />
+          <span className="hidden min-[960px]:block w-px h-4 bg-line mx-1 shrink-0" />
 
           {renderTip(
             isReadMode ? 'Exit Focus Mode' : 'Focus / Read Mode',
@@ -867,7 +872,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             >
               {isReadMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>,
-            { shortcut: 'F11', align: 'right' }
+            { shortcut: 'F11', align: 'end' }
           )}
           {renderTip(
             resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme',
@@ -879,7 +884,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             >
               {resolvedDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>,
-            { align: 'right' }
+            { align: 'end' }
           )}
 
           {renderTip(
@@ -893,7 +898,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             >
               <CircleHelp className="w-4 h-4" />
             </button>,
-            { shortcut: 'F1', align: 'right' }
+            { shortcut: 'F1', align: 'end' }
           )}
 
           {renderTip(
@@ -905,9 +910,9 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               className="ms-1.5 inline-flex items-center gap-1.5 px-2.5 h-7 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{t("Export DOCX")}</span>
+              <span className="hidden sm:inline">{t("Export DOCX")}</span>
             </button>,
-            { align: 'right' }
+            { align: 'end' }
           )}
         </div>
       </header>

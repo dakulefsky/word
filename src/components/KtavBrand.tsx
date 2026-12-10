@@ -8,7 +8,7 @@ export function KtavBrand({ compact = false }: { compact?: boolean }) {
         height={compact ? 24 : 44}
         className="shrink-0"
       />
-      <span className={`inline-flex items-baseline gap-1.5 leading-none text-ink ${compact ? 'text-sm' : 'text-xl'}`}>
+      <span className={`items-baseline gap-1.5 leading-none text-ink ${compact ? 'hidden sm:inline-flex text-sm' : 'inline-flex text-xl'}`}>
         <span className="font-bold tracking-tight">Ktav</span>
         <span dir="rtl" lang="he" className="font-bold" style={{ fontFamily: '"Frank Ruhl Libre", serif' }}>כתב</span>
       </span>

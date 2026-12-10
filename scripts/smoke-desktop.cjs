@@ -42,6 +42,10 @@ async function run() {
       assert.equal(await app.evaluate(({ app }) => app.isPackaged), !unpackagedApp);
       assert.equal(await page.evaluate(() => window.ktavElectron.appVersion), version);
       assert.equal(await page.locator('html').getAttribute('lang'), 'he');
+      await page.setViewportSize({ width: 820, height: 650 });
+      const helpButton = page.getByRole('button', { name: 'מדריך למשתמש', exact: true });
+      const helpBounds = await helpButton.boundingBox();
+      assert.ok(helpBounds && helpBounds.x >= 0 && helpBounds.x + helpBounds.width <= 820);
       await page.keyboard.press('F1');
       const guide = page.getByRole('dialog', { name: 'מדריך למשתמש' });
       const guideSearch = guide.getByRole('searchbox', { name: 'חיפוש במדריך' });
