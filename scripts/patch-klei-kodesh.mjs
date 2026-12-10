@@ -104,3 +104,51 @@ ${menuAnchor}
   },
   'Ktav quotation action for the book selection menu',
 );
+
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/i18n/index.ts',
+  (source) => {
+    if (source.includes('export const ktavEmbedding')) return source;
+    const reader = 'function readUiLanguage(): UiLanguage {';
+    const writer = '  if (lang === uiLanguage) return';
+    if (!source.includes(reader) || !source.includes(writer)) {
+      throw new Error('Could not find the Kitvei Hakodesh language initialization.');
+    }
+    return source
+      .replace(reader, `const embeddedParameters = typeof window !== 'undefined' && window.parent !== window
+  ? new URLSearchParams(window.location.search)
+  : null
+export const ktavEmbedding = embeddedParameters?.has('ktavOrigin') ? embeddedParameters : null
+
+${reader}
+  const embeddedLanguage = ktavEmbedding?.get('ktavLanguage')
+  if (embeddedLanguage === 'he' || embeddedLanguage === 'en') return embeddedLanguage`)
+      .replace(writer, `${writer}
+  if (ktavEmbedding) {
+    const next = new URL(window.location.href)
+    next.searchParams.set('ktavLanguage', lang)
+    window.location.replace(next.href)
+    return
+  }`);
+  },
+  'initial Hebrew or English UI in the embedded library',
+);
+
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/main.ts',
+  (source) => {
+    if (source.includes('const embeddedDirection =')) return source;
+    const i18n = "import { i18n, uiLanguage } from './i18n'";
+    const direction = "document.documentElement.dir = uiLanguage === 'en' ? 'ltr' : 'rtl'";
+    if (!source.includes(i18n) || !source.includes(direction)) {
+      throw new Error('Could not find the Kitvei Hakodesh interface direction setup.');
+    }
+    return source
+      .replace(i18n, "import { i18n, ktavEmbedding, uiLanguage } from './i18n'")
+      .replace(direction, `const embeddedDirection = ktavEmbedding?.get('ktavDirection')
+document.documentElement.dir = embeddedDirection === 'ltr' || embeddedDirection === 'rtl'
+  ? embeddedDirection
+  : uiLanguage === 'en' ? 'ltr' : 'rtl'`);
+  },
+  'independent interface direction inside Ktav',
+);

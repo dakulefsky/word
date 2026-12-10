@@ -86,7 +86,7 @@ export const TabBar: React.FC<TabBarProps> = ({
               </span>
             )}
             {d.dirty && !isRenaming && (
-              <span className="text-[10px] text-accent shrink-0" aria-label="Unsaved">
+              <span className="text-[10px] text-accent shrink-0" aria-label={t("Unsaved")}>
                 *
               </span>
             )}

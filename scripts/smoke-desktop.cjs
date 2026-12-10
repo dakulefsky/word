@@ -81,6 +81,39 @@ async function run() {
         assert.match(await response.text(), /<html/i);
       }
 
+      const editor = page.locator('.ktav-editor');
+      const originalDirection = await editor.getAttribute('dir');
+      await page.getByRole('button', { name: 'קובץ', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'הגדרות…', exact: true }).click();
+      await page.getByRole('combobox', { name: 'שפת הממשק' }).selectOption('en');
+      await page.getByRole('dialog', { name: 'Settings' }).waitFor();
+      assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
+      await page.getByRole('button', { name: 'Close dialog' }).click();
+
+      await page.keyboard.press('F1');
+      const englishGuide = page.getByRole('dialog', { name: 'User Guide' });
+      await englishGuide.getByRole('searchbox', { name: 'Search the guide' }).fill('מראי מקומות');
+      await englishGuide.getByRole('heading', { name: 'Index of Sources' }).waitFor();
+      await page.keyboard.press('Escape');
+
+      if (!unpackagedApp) {
+        await page.getByRole('button', { name: 'tools', exact: true }).click();
+        await page.getByRole('menuitem', { name: /Kitvei Hakodesh — Sefer Library/ }).click();
+        await page.frameLocator('iframe[title="Kitvei Hakodesh Library"]')
+          .locator('html[lang="en"][dir="rtl"]').waitFor({ state: 'attached', timeout: 20_000 });
+        await page.getByRole('button', { name: 'Close Kitvei Hakodesh', exact: true }).click();
+      }
+
+      await page.getByRole('button', { name: 'file', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Settings…', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Interface direction' }).selectOption('ltr');
+      await page.getByRole('combobox', { name: 'Interface language' }).selectOption('he');
+      await page.getByRole('dialog', { name: 'הגדרות' }).waitFor();
+      assert.equal(await page.locator('html').getAttribute('dir'), 'ltr');
+      assert.equal(await editor.getAttribute('dir'), originalDirection);
+      await page.getByRole('combobox', { name: 'כיוון הממשק' }).selectOption('rtl');
+      await page.getByRole('button', { name: 'סגירת החלון' }).click();
+
       await app.evaluate(({ dialog }, output) => {
         dialog.showSaveDialog = async (_window, options) => ({
           canceled: false,
@@ -88,7 +121,6 @@ async function run() {
         });
       }, root);
 
-      const editor = page.locator('.ktav-editor');
       await editor.evaluate((element, html) => {
         element.innerHTML = html;
         element.dispatchEvent(new InputEvent('input', { bubbles: true }));

@@ -95,6 +95,7 @@ export const GUIDE_TOPICS: ReadonlyArray<{
     instructions: [
       'Open Kitvei Hakodesh from Tools in the installed Windows app. Select a passage in a book and choose Review quotation in Ktav. Check the quotation and its source, then choose Insert Quotation.',
       'On first use the library may need time to start or download data. You can close the library and keep editing your manuscript.',
+      'The library opens in your Ktav interface language. The catalog keeps its Hebrew labels, and books keep their original text.',
     ],
   },
   {

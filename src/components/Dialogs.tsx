@@ -894,7 +894,7 @@ export const ClipsDialog: React.FC<{
               type="button"
               onClick={() => onDelete(c.id)}
               className="p-1 text-muted hover:text-danger"
-              title="Delete clip"
+              title={t("Delete clip")}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -930,7 +930,7 @@ export const ClipsDialog: React.FC<{
         <button
           type="submit"
           className="px-2.5 h-8 rounded bg-accent hover:bg-accent-hover text-white"
-          title="Add clip"
+          title={t("Add clip")}
         >
           <Plus className="w-4 h-4" />
         </button>

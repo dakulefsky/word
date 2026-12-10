@@ -25,6 +25,7 @@ export const KitveiHakodeshDialog: React.FC<{
       const embeddedUrl = new URL(nextUrl);
       embeddedUrl.searchParams.set('ktavOrigin', window.location.protocol === 'file:' ? 'null' : window.location.origin);
       embeddedUrl.searchParams.set('ktavLanguage', document.documentElement.lang);
+      embeddedUrl.searchParams.set('ktavDirection', document.documentElement.dir);
       setUrl(embeddedUrl.href);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kitvei Hakodesh could not be started.');

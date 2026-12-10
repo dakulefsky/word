@@ -2782,7 +2782,7 @@ export default function App() {
           <div className="ktav-no-print absolute inset-0 z-40 bg-accent/10 border-2 border-dashed border-accent flex items-center justify-center pointer-events-none">
             <div className="bg-surface border border-line rounded-md px-5 py-3 shadow-lg flex items-center gap-2.5 text-sm font-medium text-ink">
               <Upload className="w-4 h-4 text-accent" />
-              <span>Drop .docx, .ktav, .html, .txt, or image to open</span>
+              <span>{t("Drop a document or image to open it")}</span>
             </div>
           </div>
         )}

@@ -537,7 +537,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 >
                   {(['auto', 'he', 'arc', 'en', 'off'] as const).map((m) => (
                     <option key={m} value={m}>
-                      {SPELL_MODE_LABELS[m]}
+                      {t(SPELL_MODE_LABELS[m])}
                     </option>
                   ))}
                 </select>
@@ -547,7 +547,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
                 <div className="flex items-center justify-between gap-2 text-[11.5px]">
                   <span className="text-muted">{t("Aramaic matching")}</span>
                   <select
-                    aria-label="Aramaic matching strictness"
+                    aria-label={t("Aramaic matching")}
                     value={props.aramaicStrictness}
                     onChange={(e) =>
                       props.onSetAramaicStrictness(e.target.value as AramaicStrictness)
