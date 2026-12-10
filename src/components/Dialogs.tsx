@@ -1,8 +1,9 @@
 import { compileSeferChapters } from '../services/seferProduction';
-import { useUiText, normalizeUiLanguage, UiLanguageContext } from '../services/uiLanguage';
+import { useUiText, normalizeUiLanguage, translateUi, UiLanguageContext } from '../services/uiLanguage';
 import { KtavBrand } from './KtavBrand';
+import { GUIDE_SECTION_LABELS, GUIDE_TOPICS, type GuideSection } from './userGuideTopics';
 import React, { useContext, useEffect, useId, useState } from 'react';
-import { ChevronDown, ChevronUp, Play, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Play, Plus, Search, Trash2, X } from 'lucide-react';
 import type {
   ArchiveEntry,
   DocDirection,
@@ -1026,30 +1027,67 @@ export const BookCompilerDialog: React.FC<{
   );
 };
 
-const GUIDE_TOPICS = [
-  ['Writing direction', 'Set the interface language and layout direction under File → Settings. To change writing direction, use Format → Direction and Columns.'],
-  ['Torah Formatting', 'Use Format → Torah Formatting for first-word bold, hanging indents, and centered last lines. The spacing groups offer finer controls.'],
-  ['Format Painter', 'To copy a style, place the cursor in the source text, choose Format → Format Painter, and select the target text. Ctrl+Z (or Command+Z) undoes the stroke.'],
-  ['Export', 'Save the workspace to keep your open tabs. Use File → Export to create a Word document, PDF, or a separate Ktav file.'],
-  ['Archive and Backups', 'Use Tools → Archive and Backups to restore earlier copies. A restored copy opens separately from the current document.'],
-  ['Sefer Production', 'Use Insert → Sefer Production for source footnotes, editorial endnotes, and the running header. Mark references or insert cited quotations, then add the source index. PDF export calculates the index page numbers.'],
-  ['Kitvei Hakodesh', 'Open the library from Tools. Select a passage in a book, then choose Review quotation in Ktav to preview and insert it with its source.'],
-  ['Spell-Check', 'Open the spell-check panel from Tools to review suggestions or add words to your personal dictionary.'],
-  ['Macros & Keyboard Shortcuts', 'Open Tools → Macros and Clips → Macros & Keyboard Shortcuts to record repeatable edits or see the available shortcuts.'],
-] as const;
-
-export function UserGuideDialog({ onClose }: { onClose: () => void }) {
+export function UserGuideDialog({ onClose, initialSection = 'start' }: {
+  onClose: () => void;
+  initialSection?: GuideSection;
+}) {
   const t = useUiText();
+  const [section, setSection] = useState(initialSection);
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const visible = GUIDE_TOPICS.filter((topic) => {
+    if (!words.length) return topic.section === section;
+    const terms = [topic.title, ...topic.instructions, GUIDE_SECTION_LABELS[topic.section]];
+    const searchable = [...terms, ...terms.map((term) => translateUi('he', term))].join(' ').toLocaleLowerCase();
+    return words.every((word) => searchable.includes(word));
+  });
+
   return (
-    <ModalFrame title="User Guide" onClose={onClose}>
-      <dl className="space-y-3">
-        {GUIDE_TOPICS.map(([heading, description]) => (
-          <div key={heading}>
-            <dt className="font-semibold">{t(heading)}</dt>
-            <dd className="mt-0.5 leading-relaxed text-muted">{t(description)}</dd>
-          </div>
+    <ModalFrame title="User Guide" onClose={onClose} widthClass="max-w-2xl">
+      <label className="flex items-center gap-2 rounded border border-line bg-surface-subtle px-3 focus-within:border-accent">
+        <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+        <input
+          type="search"
+          dir="auto"
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={t('Search the guide')}
+          placeholder={t('Search the guide')}
+          className="h-9 min-w-0 flex-1 bg-transparent outline-none"
+        />
+      </label>
+      <nav aria-label={t('User Guide')} className="flex flex-wrap gap-1.5">
+        {(Object.keys(GUIDE_SECTION_LABELS) as GuideSection[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => { setSection(key); setQuery(''); }}
+            aria-pressed={!words.length && section === key}
+            className={`rounded-md px-3 py-1.5 text-[12px] font-medium ${!words.length && section === key
+              ? 'bg-accent-soft text-accent'
+              : 'bg-surface-subtle text-muted hover:text-ink'}`}
+          >
+            {t(GUIDE_SECTION_LABELS[key])}
+          </button>
         ))}
-      </dl>
+      </nav>
+      {visible.length === 0 && <p role="status" className="text-muted">{t('No topics match. Try a shorter search.')}</p>}
+      <div className="divide-y divide-line border-t border-line">
+        {visible.map((topic) => (
+          <section key={topic.title} className="space-y-1.5 py-3 first:pt-3 last:pb-0">
+            <h4 className="text-[13px] font-semibold">{t(topic.title)}</h4>
+            {topic.instructions.map((instruction) => (
+              <p key={instruction} className="leading-relaxed text-muted">{t(instruction)}</p>
+            ))}
+            {topic.link && (
+              <a className="inline-block text-accent underline" href={topic.link.url} target="_blank" rel="noreferrer">
+                {t(topic.link.label)}
+              </a>
+            )}
+          </section>
+        ))}
+      </div>
     </ModalFrame>
   );
 }

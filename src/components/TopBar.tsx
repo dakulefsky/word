@@ -11,6 +11,7 @@ import {
   Bold,
   BookOpen,
   ChevronDown,
+  CircleHelp,
   Eraser,
   Highlighter,
   Image as ImageIcon,
@@ -862,7 +863,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={props.onToggleReadMode}
               className={iconBtn(isReadMode)}
-              aria-label={isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)'}
+              aria-label={t(isReadMode ? 'Exit Focus Mode (F11)' : 'Focus / Read Mode (F11)')}
             >
               {isReadMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>,
@@ -874,11 +875,25 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               type="button"
               onClick={props.onToggleTheme}
               className={iconBtn(false)}
-              aria-label={resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+              aria-label={t(resolvedDark ? 'Switch to Light Theme' : 'Switch to Dark Theme')}
             >
               {resolvedDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>,
             { align: 'right' }
+          )}
+
+          {renderTip(
+            'User Guide',
+            <button
+              type="button"
+              onClick={() => props.onOpenDialog('guide')}
+              className={iconBtn()}
+              aria-label={t('User Guide')}
+              aria-keyshortcuts="F1"
+            >
+              <CircleHelp className="w-4 h-4" />
+            </button>,
+            { shortcut: 'F1', align: 'right' }
           )}
 
           {renderTip(

@@ -42,6 +42,15 @@ async function run() {
       assert.equal(await app.evaluate(({ app }) => app.isPackaged), !unpackagedApp);
       assert.equal(await page.evaluate(() => window.ktavElectron.appVersion), version);
       assert.equal(await page.locator('html').getAttribute('lang'), 'he');
+      await page.keyboard.press('F1');
+      const guide = page.getByRole('dialog', { name: 'מדריך למשתמש' });
+      const guideSearch = guide.getByRole('searchbox', { name: 'חיפוש במדריך' });
+      await guideSearch.fill('מראי מקומות');
+      await guide.getByRole('heading', { name: 'מפתח מראי מקומות', exact: true }).waitFor();
+      await guideSearch.fill('no such guide topic');
+      await guide.getByRole('status').getByText('לא נמצאו נושאים מתאימים. נסו חיפוש קצר יותר.').waitFor();
+      await page.keyboard.press('Escape');
+      await guide.waitFor({ state: 'hidden' });
       const brand = page.locator('img[src$="/brand/ktav-icon.png"]').first();
       await brand.waitFor();
       assert.ok(await brand.evaluate((image) => image.complete && image.naturalWidth > 0));

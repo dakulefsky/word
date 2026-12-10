@@ -169,6 +169,7 @@ export default function App() {
   // UI state
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
+  const [guideSection, setGuideSection] = useState<'start' | 'files'>('start');
   const [kitveiSearchQuery, setKitveiSearchQuery] = useState('');
   const kitveiInsertTarget = useRef<{ docId: string; range: Range | null } | null>(null);
   const [closingDocId, setClosingDocId] = useState<string | null>(null);
@@ -1102,19 +1103,25 @@ export default function App() {
     const editor = editorRef.current;
     if (!editor || activeDoc.protected) return;
     if (insertSeferNote(editor, 'footnote', activeDoc.direction)) commitEditorChange(true);
-  }, [activeDoc.direction, activeDoc.protected, commitEditorChange]);
+    else showToast('Place the cursor in the manuscript body before adding a note.');
+  }, [activeDoc.direction, activeDoc.protected, commitEditorChange, showToast]);
 
   const handleInsertEndnote = useCallback(() => {
     const editor = editorRef.current;
     if (!editor || activeDoc.protected) return;
     if (insertSeferNote(editor, 'endnote', activeDoc.direction)) commitEditorChange(true);
-  }, [activeDoc.direction, activeDoc.protected, commitEditorChange]);
+    else showToast('Place the cursor in the manuscript body before adding a note.');
+  }, [activeDoc.direction, activeDoc.protected, commitEditorChange, showToast]);
 
   const handleMarkSource = () => {
     const editor = editorRef.current;
     const selection = window.getSelection();
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    if (!editor || activeDoc.protected || !range || !editor.contains(range.commonAncestorContainer)) return;
+    if (!editor || activeDoc.protected) return;
+    if (!range || !editor.contains(range.commonAncestorContainer)) {
+      showToast('Select a short source reference within one paragraph.');
+      return;
+    }
     const text = range.toString().trim();
     const paragraph = (node: Node) => (node instanceof Element ? node : node.parentElement)
       ?.closest('p, div, li, blockquote, h1, h2, h3, h4, td, th');
@@ -1926,13 +1933,29 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
+      if (e.key === 'F1' && !mod && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        if (!activeDialog) {
+          setGuideSection('start');
+          setActiveDialog('guide');
+        }
+        return;
+      }
+      if (activeDialog === 'guide') return;
+      if (e.key === 'Escape' && isFormatPainter && !activeDialog) {
+        e.preventDefault();
+        setIsFormatPainter(false);
+        paintedStyleRef.current = null;
+        return;
+      }
       if (e.key === 'F11') {
         e.preventDefault();
         setIsReadMode((r) => !r);
         return;
       }
       if (!mod) return;
-      const k = e.key.toLowerCase();
+      const key = e.key.toLowerCase();
+      const k = !/^[a-z]$/.test(key) && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : key;
       if (k === 's') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -2001,6 +2024,8 @@ export default function App() {
     activeDoc.filePath,
     settings.defaultDirection,
     showToast,
+    activeDialog,
+    isFormatPainter,
   ]);
 
   // Dismiss context menu on click
@@ -2194,6 +2219,7 @@ export default function App() {
           setFindShowReplace(Boolean(withReplace));
         }}
         onOpenDialog={(kind) => {
+          if (kind === 'guide') setGuideSection('start');
           if (kind === 'kitvei') {
             captureKitveiInsertTarget();
             setKitveiSearchQuery('');
@@ -3012,7 +3038,7 @@ export default function App() {
         />
       )}
 
-      {activeDialog === 'guide' && <UserGuideDialog onClose={() => setActiveDialog(null)} />}
+      {activeDialog === 'guide' && <UserGuideDialog initialSection={guideSection} onClose={() => setActiveDialog(null)} />}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
 
@@ -3021,6 +3047,10 @@ export default function App() {
       {activeDialog === 'updates' && (
         <UpdateDialog
           onClose={() => setActiveDialog(null)}
+          onOpenGuide={() => {
+            setGuideSection('files');
+            setActiveDialog('guide');
+          }}
           onBeforeInstall={async () => queueWorkspaceWrite(async () => {
             const current = workspaceRef.current;
             if (!current) throw new Error('The workspace is not ready to save. Please try again.');

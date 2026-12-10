@@ -17,8 +17,9 @@ type UpdateProgress = { percent: number | null; transferred: number; total: numb
 
 export const UpdateDialog: React.FC<{
   onClose: () => void;
+  onOpenGuide: () => void;
   onBeforeInstall: () => Promise<void>;
-}> = ({ onClose, onBeforeInstall }) => {
+}> = ({ onClose, onOpenGuide, onBeforeInstall }) => {
   const t = useUiText();
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,6 +170,11 @@ export const UpdateDialog: React.FC<{
               )}
             </div>
           </div>
+          <button type="button" onClick={onOpenGuide} disabled={busy}
+            className="text-[11px] text-accent hover:underline disabled:opacity-50"
+          >
+            {t('Help with updates')}
+          </button>
           <p className="text-[11px] text-muted">{t("Ktav remains fully usable offline. Updates are optional and only install when you choose.")}</p>
         </div>
       </div>
