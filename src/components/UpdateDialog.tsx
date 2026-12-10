@@ -18,8 +18,9 @@ type UpdateProgress = { percent: number | null; transferred: number; total: numb
 export const UpdateDialog: React.FC<{
   onClose: () => void;
   onOpenGuide: () => void;
+  isGuideOpen: boolean;
   onBeforeInstall: () => Promise<void>;
-}> = ({ onClose, onOpenGuide, onBeforeInstall }) => {
+}> = ({ onClose, onOpenGuide, isGuideOpen, onBeforeInstall }) => {
   const t = useUiText();
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,7 +119,7 @@ export const UpdateDialog: React.FC<{
   };
 
   return (
-    <div className="ktav-no-print fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+    <div inert={isGuideOpen} className="ktav-no-print fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="ktav-update-title" className="w-full max-w-md bg-surface border border-line rounded-lg shadow-xl overflow-hidden">
         <div className="h-11 px-4 border-b border-line flex items-center justify-between">
           <h3 id="ktav-update-title" className="text-[13.5px] font-semibold text-ink">{t("Ktav Updates")}</h3>

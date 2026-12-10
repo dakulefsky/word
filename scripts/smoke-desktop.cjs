@@ -51,6 +51,14 @@ async function run() {
       await guide.getByRole('status').getByText('לא נמצאו נושאים מתאימים. נסו חיפוש קצר יותר.').waitFor();
       await page.keyboard.press('Escape');
       await guide.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'כלים', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'בדיקת עדכונים…', exact: true }).click();
+      const updates = page.getByRole('dialog', { name: 'עדכוני כתב' });
+      await page.keyboard.press('F1');
+      await guide.getByRole('button', { name: 'קבצים ושחזור', pressed: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await updates.waitFor();
+      await updates.getByRole('button', { name: 'סגירה', exact: true }).first().click({ timeout: 20_000 });
       const brand = page.locator('img[src$="/brand/ktav-icon.png"]').first();
       await brand.waitFor();
       assert.ok(await brand.evaluate((image) => image.complete && image.naturalWidth > 0));

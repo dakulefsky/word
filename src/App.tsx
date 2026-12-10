@@ -169,7 +169,7 @@ export default function App() {
   // UI state
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
-  const [guideSection, setGuideSection] = useState<'start' | 'files'>('start');
+  const [showUpdateGuide, setShowUpdateGuide] = useState(false);
   const [kitveiSearchQuery, setKitveiSearchQuery] = useState('');
   const kitveiInsertTarget = useRef<{ docId: string; range: Range | null } | null>(null);
   const [closingDocId, setClosingDocId] = useState<string | null>(null);
@@ -1935,13 +1935,11 @@ export default function App() {
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === 'F1' && !mod && !e.altKey && !e.shiftKey) {
         e.preventDefault();
-        if (!activeDialog) {
-          setGuideSection('start');
-          setActiveDialog('guide');
-        }
+        if (activeDialog === 'updates') setShowUpdateGuide(true);
+        else if (!activeDialog) setActiveDialog('guide');
         return;
       }
-      if (activeDialog === 'guide') return;
+      if (activeDialog === 'guide' || showUpdateGuide) return;
       if (e.key === 'Escape' && isFormatPainter && !activeDialog) {
         e.preventDefault();
         setIsFormatPainter(false);
@@ -2026,6 +2024,7 @@ export default function App() {
     showToast,
     activeDialog,
     isFormatPainter,
+    showUpdateGuide,
   ]);
 
   // Dismiss context menu on click
@@ -2219,7 +2218,6 @@ export default function App() {
           setFindShowReplace(Boolean(withReplace));
         }}
         onOpenDialog={(kind) => {
-          if (kind === 'guide') setGuideSection('start');
           if (kind === 'kitvei') {
             captureKitveiInsertTarget();
             setKitveiSearchQuery('');
@@ -3038,7 +3036,7 @@ export default function App() {
         />
       )}
 
-      {activeDialog === 'guide' && <UserGuideDialog initialSection={guideSection} onClose={() => setActiveDialog(null)} />}
+      {activeDialog === 'guide' && <UserGuideDialog onClose={() => setActiveDialog(null)} />}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
 
@@ -3047,10 +3045,8 @@ export default function App() {
       {activeDialog === 'updates' && (
         <UpdateDialog
           onClose={() => setActiveDialog(null)}
-          onOpenGuide={() => {
-            setGuideSection('files');
-            setActiveDialog('guide');
-          }}
+          onOpenGuide={() => setShowUpdateGuide(true)}
+          isGuideOpen={showUpdateGuide}
           onBeforeInstall={async () => queueWorkspaceWrite(async () => {
             const current = workspaceRef.current;
             if (!current) throw new Error('The workspace is not ready to save. Please try again.');
@@ -3098,6 +3094,10 @@ export default function App() {
             setSaveStatus('Saved');
           })}
         />
+      )}
+
+      {activeDialog === 'updates' && showUpdateGuide && (
+        <UserGuideDialog initialSection="files" onClose={() => setShowUpdateGuide(false)} />
       )}
 
       {closingDoc && (
