@@ -6,6 +6,9 @@ on:
       - suite-foundation
     paths:
       - 'suite/home/**'
+      - 'src/**'
+      - 'electron/**'
+      - 'package.json'
       - '.github/workflows/suite-home-tests.yml'
   pull_request:
     paths:
