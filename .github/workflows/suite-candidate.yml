@@ -1,5 +1,8 @@
 name: Build and test combined Sefer Suite Windows candidate
 on:
+  push:
+    branches: [suite-foundation]
+    paths: ['suite/installer/**', '.github/workflows/suite-candidate.yml']
   workflow_dispatch:
 permissions:
   contents: write
