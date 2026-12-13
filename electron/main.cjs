@@ -841,6 +841,11 @@ ipcMain.handle('ktav:openOtzariaReference', async (_event, reference) => {
   }
 });
 
+ipcMain.handle('ktav:openSuiteHome', async () => {
+  await shell.openExternal('sefer-suite://home');
+  return true;
+});
+
 ipcMain.handle('ktav:getSystemTheme', () =>
   nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
 );
