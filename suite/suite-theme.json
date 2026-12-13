@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "referenceApplication": "Ktav",
+  "colors": {
+    "desk": "#F2F3F5",
+    "surface": "#FFFFFF",
+    "surfaceSubtle": "#F7F8FA",
+    "ink": "#181A1F",
+    "muted": "#5B6270",
+    "disabled": "#8A92A1",
+    "line": "#E2E5EA",
+    "accent": "#1F4B7A",
+    "accentHover": "#173A60",
+    "accentSoft": "#EAF0F6",
+    "scrollThumb": "#ADB6C3",
+    "danger": "#B42318",
+    "dangerSoft": "#FEF3F2",
+    "success": "#166534",
+    "warning": "#92400E"
+  },
+  "typography": {
+    "interface": [
+      "Plus Jakarta Sans",
+      "Segoe UI",
+      "system-ui",
+      "sans-serif"
+    ],
+    "hebrewInterface": [
+      "Heebo",
+      "Arial",
+      "sans-serif"
+    ],
+    "hebrewReading": "Application-specific; preserve existing choices",
+    "editorBody": "Application-specific; preserve existing choices"
+  },
+  "dimensions": {
+    "radius": 6,
+    "headerHeight": 44,
+    "toolbarHeight": 36,
+    "controlHeight": 28,
+    "scrollbarWidth": 8
+  },
+  "principles": [
+    "Quiet, restrained, high-contrast controls",
+    "Use accent color for primary actions and active navigation only",
+    "Preserve specialist paper/reading surfaces inside Ktav and Otzar Seforim",
+    "Support keyboard focus and Windows display scaling",
+    "No remote font or icon dependencies in installed desktop builds"
+  ]
+}
