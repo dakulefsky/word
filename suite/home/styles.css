@@ -62,6 +62,7 @@ button:focus-visible { outline: 3px solid rgba(80, 139, 195, .55); outline-offse
 .icon-button { width: 31px; height: 31px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #e7edf4; cursor: pointer; }
 .icon-button:hover { background: rgba(255,255,255,.12); }
 .icon-button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.language-button { min-width: 31px; padding: 0 5px; font-size: 10px; font-weight: 800; letter-spacing: .04em; }
 .moon-icon { display: none; }
 :root[data-theme="dark"] .sun-icon { display: none; }
 :root[data-theme="dark"] .moon-icon { display: block; }
@@ -201,3 +202,27 @@ h1 { margin-bottom: 7px; font-size: clamp(25px, 2.4vw, 32px); line-height: 1.15;
   .page-heading { align-items: flex-start; }
   .ready-summary { margin-top: 8px; }
 }
+
+
+/* Hebrew / RTL presentation */
+html[dir="rtl"] .workspace { flex-direction: row-reverse; }
+html[dir="rtl"] .sidebar { border-right: 0; border-left: 1px solid var(--line); }
+html[dir="rtl"] .nav-item { text-align: right; }
+html[dir="rtl"] .nav-count { margin-left: 0; margin-right: auto; }
+html[dir="rtl"] .page-heading,
+html[dir="rtl"] .section-heading,
+html[dir="rtl"] .app-name-row,
+html[dir="rtl"] .app-row-heading,
+html[dir="rtl"] .app-row,
+html[dir="rtl"] .app-actions,
+html[dir="rtl"] .app-row-actions,
+html[dir="rtl"] .setting-row,
+html[dir="rtl"] .feature-panel,
+html[dir="rtl"] .bottom-note { direction: rtl; }
+html[dir="rtl"] .welcome-banner { direction: rtl; }
+html[dir="rtl"] .banner-art { left: 8%; right: auto; }
+html[dir="rtl"] .app-row-path,
+html[dir="rtl"] .config-path { direction: ltr; text-align: left; }
+html[dir="rtl"] .segmented { direction: ltr; }
+html[dir="rtl"] .titlebar { direction: ltr; }
+html[dir="rtl"] .statusbar { direction: ltr; }
