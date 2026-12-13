@@ -21,6 +21,11 @@ if (process.platform !== 'win32') {
 app.setName('Sefer Suite');
 app.setAppUserModelId('com.dakulefsky.sefersuite');
 
+const smokeTest = process.argv.includes('--smoke-test');
+if (smokeTest) {
+  app.setPath('userData', path.join(app.getPath('temp'), 'SeferSuite-SmokeTests'));
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -109,7 +114,7 @@ function createWindow() {
     height: 840,
     minWidth: 980,
     minHeight: 680,
-    show: false,
+    show: !smokeTest,
     title: 'Sefer Suite',
     backgroundColor: config.theme === 'dark' ? '#141820' : '#F2F3F5',
     autoHideMenuBar: true,
@@ -135,13 +140,52 @@ function createWindow() {
     if (url !== trustedPageUrl) event.preventDefault();
   });
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    mainWindow.focus();
+    if (!smokeTest) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  if (smokeTest) {
+    const timeout = setTimeout(() => {
+      console.error('Suite Home smoke test timed out while loading the renderer.');
+      app.exit(1);
+    }, 30_000);
+    mainWindow.webContents.once('did-finish-load', async () => {
+      try {
+        const result = await mainWindow.webContents.executeJavaScript(`(async () => {
+          const state = await window.suiteAPI.getState();
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          return {
+            title: document.title,
+            hasBridge: Boolean(window.suiteAPI),
+            appCount: state.apps.length,
+            viewsPresent: ['home', 'apps', 'updates', 'license', 'settings'].every((id) => Boolean(document.getElementById('view-' + id))),
+            appCards: document.querySelectorAll('#home-app-grid .app-card').length
+          };
+        })()`);
+        if (result.title !== 'Sefer Suite' || !result.hasBridge || result.appCount !== 3 || !result.viewsPresent || result.appCards !== 3) {
+          throw new Error('Unexpected launcher state: ' + JSON.stringify(result));
+        }
+        console.log('Sefer Suite packaged smoke test passed: ' + JSON.stringify(result));
+        clearTimeout(timeout);
+        app.exit(0);
+      } catch (error) {
+        console.error('Sefer Suite packaged smoke test failed:', error && error.stack ? error.stack : String(error));
+        clearTimeout(timeout);
+        app.exit(1);
+      }
+    });
+    mainWindow.webContents.once('render-process-gone', (_event, details) => {
+      console.error('Suite Home renderer exited during smoke test:', details.reason);
+      clearTimeout(timeout);
+      app.exit(1);
+    });
+  }
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
 }
 
 ipcMain.handle('suite:get-state', (event) => {
@@ -255,7 +299,7 @@ app.on('window-all-closed', () => {
 
 if (gotLock) {
   app.whenReady().then(async () => {
-    if (process.platform === 'win32' && app.isPackaged) {
+    if (!smokeTest && process.platform === 'win32' && app.isPackaged) {
       app.setAsDefaultProtocolClient('sefer-suite');
     }
     await loadConfig();
