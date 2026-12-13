@@ -38,6 +38,24 @@ try {
  Assert-Preserved
  # Actual packaged Home verifies all three detected applications, language/RTL and bridge.
  Run-Checked $home '--smoke-test --smoke-test-all-apps'
+ # Exercise the registered protocol through Home and wait for each real app window.
+ foreach($id in @('ktav','otzar-seforim','shiur-player')) {
+   Start-Process ('sefer-suite://launch?app='+$id)
+   $root=(Split-Path $apps[$id]).TrimEnd('\')+'\'
+   $deadline=(Get-Date).AddSeconds(90)
+   do {
+     $windows=@(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -and $_.Path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase) })
+     if($windows.Count){break}
+     if((Get-Date) -gt $deadline){throw "Protocol launch did not open an installed $id window."}
+     Start-Sleep -Milliseconds 250
+   }while($true)
+   foreach($window in $windows){if(!$window.CloseMainWindow()){throw "Could not close the test $id window."};if(!$window.WaitForExit(30000)){throw "$id did not close normally."}}
+   # Launchers may finish just after the native child closes. Do not repair a running app.
+   Start-Sleep -Seconds 2
+ }
+ foreach($window in @(Get-Process -Name 'Sefer Suite' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0})){
+   if(!$window.CloseMainWindow() -or !$window.WaitForExit(30000)){throw 'Could not close Suite Home after switching.'}
+ }
  # Repeat installation repairs the same components, preserving profiles and documents.
  Run-Checked $Installer '/S /currentuser /COMPONENTS=shiur-player,ktav,otzar-seforim'
  Assert-Preserved
@@ -47,7 +65,7 @@ try {
  Run-Checked $apps.ktav ('--suite-smoke-test "'+(Join-Path $work 'כתב & notes.txt')+'"')
  Run-Checked $apps['otzar-seforim'] ('--smoke-test-file-open "'+(Join-Path $work 'ספר & notes.pdf')+'"')
  Assert-Preserved
- $result=@{status='passed'; checks=@('home-only selection','Ktav-only selection','all three components','same-version repair','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+ $result=@{status='passed'; checks=@('home-only selection','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
 }finally{Remove-NetFirewallRule -Name $rule.Name}

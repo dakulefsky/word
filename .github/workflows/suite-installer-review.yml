@@ -8,7 +8,7 @@ on:
         required: true
   push:
     branches: [suite-foundation]
-    paths: ['.github/workflows/suite-installer-review.yml']
+    paths: ['.github/workflows/suite-installer-review.yml', 'suite/installer/**']
 permissions:
   contents: read
   actions: read
