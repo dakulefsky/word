@@ -1,0 +1,55 @@
+name: Inspect Suite candidate files and installer diagnostics
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Suite installer workflow run to inspect
+        type: string
+        required: true
+  push:
+    branches: [suite-foundation]
+    paths: ['.github/workflows/suite-inspect-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sefer-suite-complete-review-candidate
+          run-id: ${{ inputs.source_run_id || '49177111492' }}
+          repository: dakulefsky/word
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Read actual binary metadata and diagnostics without executing the installer
+        run: |
+          python - <<'PY'
+          import hashlib,json,struct
+          from pathlib import Path
+          result={"diagnostics":{},"binaries":[]}
+          for file in Path('candidate').rglob('*.json'):
+              if file.name in ('last-install-error.json','result.json','candidate-inventory.json'):
+                  data=json.loads(file.read_text(encoding='utf-8-sig'))
+                  result['diagnostics'][file.name]=data
+                  print(file.name,json.dumps(data,ensure_ascii=False))
+          for file in Path('candidate').rglob('*.exe'):
+              with file.open('rb') as stream:
+                  header=stream.read(64)
+                  if header[:2]!=b'MZ': raise ValueError('Not a Windows executable')
+                  pe=struct.unpack_from('<I',header,60)[0];stream.seek(pe)
+                  coff=stream.read(24)
+                  if coff[:4]!=b'PE\0\0':raise ValueError('Invalid Windows PE signature')
+                  optional=stream.read(240);magic=struct.unpack_from('<H',optional)[0]
+                  security=struct.unpack_from('<II',optional,(96 if magic==0x10b else 112)+32)
+              digest=hashlib.file_digest(file.open('rb'),'sha256').hexdigest()
+              row={'name':file.name,'bytes':file.stat().st_size,'sha256':digest,'peMachine':hex(struct.unpack_from('<H',coff,4)[0]),'authenticodeCertificateBytes':security[1]}
+              result['binaries'].append(row);print(json.dumps(row))
+          Path('inspection.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suite-candidate-inspection
+          path: inspection.json
+          retention-days: 30
