@@ -22,7 +22,8 @@ app.setName('Sefer Suite');
 app.setAppUserModelId('com.dakulefsky.sefersuite');
 
 const smokeTest = process.argv.includes('--smoke-test');
-if (smokeTest) {
+const protocolSmokeTest = process.argv.includes('--protocol-smoke-test');
+if (smokeTest || protocolSmokeTest) {
   app.setPath('userData', path.join(app.getPath('temp'), 'SeferSuite-SmokeTests'));
 }
 
@@ -299,8 +300,19 @@ app.on('window-all-closed', () => {
 
 if (gotLock) {
   app.whenReady().then(async () => {
-    if (!smokeTest && process.platform === 'win32' && app.isPackaged) {
+    if (process.platform === 'win32' && app.isPackaged) {
       app.setAsDefaultProtocolClient('sefer-suite');
+    }
+    if (protocolSmokeTest) {
+      const registered = app.isDefaultProtocolClient('sefer-suite');
+      if (!registered) {
+        console.error('The sefer-suite protocol was not registered for this Windows user.');
+        app.exit(1);
+        return;
+      }
+      console.log('The sefer-suite protocol is registered for this Windows user.');
+      app.exit(0);
+      return;
     }
     await loadConfig();
     createWindow();
