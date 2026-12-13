@@ -7,6 +7,8 @@ const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'main.cjs'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'preload.cjs'), 'utf8');
 
 test('Suite Home contains all five navigation views and application surfaces', () => {
   for (const id of ['home', 'apps', 'updates', 'license', 'settings']) {
@@ -39,4 +41,13 @@ test('every translated static label has English and Hebrew copy', () => {
   assert.ok(html.includes('id="language-toggle"'));
   assert.match(renderer, /setLanguage\(nextLanguage\)/);
   assert.match(renderer, /document\.documentElement\.dir = lang === 'he' \? 'rtl' : 'ltr'/);
+});
+
+test('Suite Home validates and routes supported Ktav and PDF file handoff', () => {
+  assert.match(renderer, /data-open-file/);
+  assert.match(renderer, /openFileInApp/);
+  assert.match(preload, /openFile: \(appId\) => ipcRenderer\.invoke\('suite:open-file', appId\)/);
+  assert.match(main, /ipcMain\.handle\('suite:open-file'/);
+  assert.match(main, /extensions: \['ktav', 'docx', 'html', 'htm', 'txt'\]/);
+  assert.match(main, /extensions: \['pdf'\]/);
 });
