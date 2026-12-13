@@ -51,6 +51,10 @@ jobs:
       - name: Install launcher dependencies
         working-directory: suite/home
         run: npm install --no-audit --no-fund
+      - name: Generate Suite Home application icon
+        working-directory: suite/home
+        shell: pwsh
+        run: ./scripts/create-icon.ps1
       - name: Build Windows installer
         working-directory: suite/home
         run: npm run dist:win
