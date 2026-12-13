@@ -103,15 +103,6 @@ function focusWindow() {
   mainWindow.focus();
 }
 
-function isSuiteHomeUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'sefer-suite:' && url.hostname === 'home' && !url.pathname.replace(/^\\/+/, '');
-  } catch {
-    return false;
-  }
-}
-
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1260,
@@ -253,11 +244,7 @@ ipcMain.handle('suite:launch-app', async (event, appId) => {
   return { launched: true, appId };
 });
 
-app.on('second-instance', (_event, commandLine) => {
-  const requestedHome = Array.isArray(commandLine) && commandLine.some(isSuiteHomeUrl);
-  if (requestedHome) focusWindow();
-  else focusWindow();
-});
+app.on('second-instance', () => focusWindow());
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
   else focusWindow();
