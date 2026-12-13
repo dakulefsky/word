@@ -90,8 +90,10 @@ The packaged Suite Home registers the Windows protocol `sefer-suite://home`. App
 The first integration contract should support only:
 1. detect installed app;
 2. launch or focus app;
-3. open a validated local file/folder where the target app already supports it;
+3. open a validated Ktav document or PDF through the target app's existing command-line file-open behavior;
 4. report version and update availability.
+
+The initial Suite Home prototype implements Ktav document and PDF handoff. ShiurPlayer folder handoff is deferred until the player can reliably forward a folder request to an already-running instance.
 
 Do not introduce a background service unless a concrete feature requires one. Prefer a short-lived launcher/IPC request over a permanently running process.
 
