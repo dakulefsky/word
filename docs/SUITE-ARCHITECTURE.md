@@ -64,7 +64,7 @@ Suite Home is a small, fast Windows launcher, not a replacement desktop shell.
 
 ## Visual system
 
-Ktav remains the visual reference, as previously selected. Use the common design tokens in `suite/suite-theme.json`.
+Ktav remains the visual reference, as previously selected. `suite/suite-theme.json` is the canonical design contract; the three apps mirror these values in their native CSS/Python theme implementations because they use different UI frameworks. It is not yet a runtime-shared package.
 
 - Cool light workspace background, white panels, dark ink, quiet borders, and restrained navy accent.
 - Plus Jakarta Sans / Segoe UI for interface text.
