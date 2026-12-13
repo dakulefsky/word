@@ -1,0 +1,30 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+if (process.platform !== 'win32') {
+  throw new Error('The packaged Suite Home smoke test must run on Windows.');
+}
+
+const root = path.resolve(__dirname, '..');
+const executable = path.join(root, 'release', 'win-unpacked', 'Sefer Suite.exe');
+if (!fs.existsSync(executable)) {
+  throw new Error('Packaged Suite Home executable not found: ' + executable);
+}
+
+const result = spawnSync(executable, ['--smoke-test'], {
+  cwd: path.dirname(executable),
+  encoding: 'utf8',
+  timeout: 60_000,
+  windowsHide: true,
+});
+
+if (result.stdout) process.stdout.write(result.stdout);
+if (result.stderr) process.stderr.write(result.stderr);
+if (result.error) throw result.error;
+if (result.signal || result.status !== 0) {
+  throw new Error('Packaged Suite Home smoke test failed (status ' + (result.status ?? 'unknown') + ', signal ' + (result.signal ?? 'none') + ').');
+}
+process.stdout.write('Packaged Suite Home smoke test passed.\\n');
