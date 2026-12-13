@@ -130,10 +130,9 @@ function createWindow() {
 
   mainWindow.removeMenu();
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const trustedPageUrl = pathToFileURL(path.join(__dirname, 'index.html')).href;
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (url !== 'file://' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/')) {
-      event.preventDefault();
-    }
+    if (url !== trustedPageUrl) event.preventDefault();
   });
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
