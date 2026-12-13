@@ -105,6 +105,29 @@ function assertTrustedSender(event) {
   }
 }
 
+function startDetachedApplication(executable, args, appName) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const child = spawn(executable, args, {
+      cwd: path.win32.dirname(executable),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.once('error', (error) => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`Windows could not start ${appName}: ${error.message}`));
+    });
+    child.once('spawn', () => {
+      if (settled) return;
+      settled = true;
+      child.unref();
+      resolve();
+    });
+  });
+}
+
 function focusWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -268,6 +291,50 @@ ipcMain.handle('suite:set-language', async (event, language) => {
   return getState();
 });
 
+ipcMain.handle('suite:open-file', async (event, appId) => {
+  assertTrustedSender(event);
+  const supported = {
+    ktav: {
+      name: 'Ktav documents',
+      extensions: ['ktav', 'docx', 'html', 'htm', 'txt'],
+    },
+    'otzar-seforim': {
+      name: 'PDF seforim',
+      extensions: ['pdf'],
+    },
+  };
+  const filter = supported[appId];
+  if (!filter) throw new Error('This application does not support Suite file handoff yet.');
+
+  const appState = getState().apps.find((item) => item.id === appId);
+  if (!appState || !appState.executablePath || !isExecutableFile(appState.executablePath)) {
+    throw new Error(`${appState?.name || 'This application'} is not connected yet. Use Locate to select its installed application.`);
+  }
+
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: appId === 'ktav' ? 'Open a document in Ktav' : 'Open a sefer PDF',
+    buttonLabel: 'Open',
+    properties: ['openFile'],
+    filters: [{ name: filter.name, extensions: filter.extensions }],
+  });
+  if (result.canceled || !result.filePaths[0]) return { cancelled: true };
+
+  const filePath = result.filePaths[0];
+  const extension = path.win32.extname(filePath).slice(1).toLowerCase();
+  let fileIsValid = false;
+  try {
+    fileIsValid = fs.statSync(filePath).isFile();
+  } catch {
+    fileIsValid = false;
+  }
+  if (!fileIsValid || !filter.extensions.includes(extension)) {
+    throw new Error('Please choose a supported document file.');
+  }
+
+  await startDetachedApplication(appState.executablePath, [filePath], appState.name);
+  return { opened: true, appId };
+});
+
 ipcMain.handle('suite:launch-app', async (event, appId) => {
   assertTrustedSender(event);
   if (!isKnownAppId(appId)) throw new Error('Unknown application.');
@@ -275,29 +342,7 @@ ipcMain.handle('suite:launch-app', async (event, appId) => {
   if (!appState || !appState.executablePath || !isExecutableFile(appState.executablePath)) {
     throw new Error(`${appState?.name || 'This application'} is not connected yet. Use Locate to select its installed application.`);
   }
-
-  const executable = appState.executablePath;
-  await new Promise((resolve, reject) => {
-    let settled = false;
-    const child = spawn(executable, [], {
-      cwd: path.win32.dirname(executable),
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.once('error', (error) => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(`Windows could not start ${appState.name}: ${error.message}`));
-    });
-    child.once('spawn', () => {
-      if (settled) return;
-      settled = true;
-      child.unref();
-      resolve();
-    });
-  });
-
+  await startDetachedApplication(appState.executablePath, [], appState.name);
   return { launched: true, appId };
 });
 
