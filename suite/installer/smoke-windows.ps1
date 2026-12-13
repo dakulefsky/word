@@ -9,6 +9,7 @@ $suiteHome=Join-Path $env:LOCALAPPDATA 'Programs\Sefer Suite\Sefer Suite.exe'
 $record=Join-Path (Split-Path $suiteHome) 'suite-installation.json'
 $apps=@{ktav=(Join-Path $env:LOCALAPPDATA 'Programs\Ktav\Ktav.exe'); 'otzar-seforim'=(Join-Path $env:LOCALAPPDATA 'Programs\Otzar Seforim\Otzar Seforim.exe'); 'shiur-player'=(Join-Path $env:LOCALAPPDATA 'Programs\ShiurPlayer\Shiur Player.exe')}
 $markers=@(
+ (Join-Path $env:APPDATA 'Sefer Suite\suite-preservation-test'),
  (Join-Path $env:APPDATA 'Ktav\ktav-data\suite-preservation-test'),
  (Join-Path $env:APPDATA 'ktav-word-processor\ktav-data\suite-preservation-test'),
  (Join-Path $env:APPDATA 'OtzarSeforim\suite-preservation-test'),

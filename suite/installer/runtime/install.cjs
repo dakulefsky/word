@@ -6,14 +6,14 @@ const {promisify}=require('node:util');
 const execFile=promisify(require('node:child_process').execFile);
 const {parseComponents,verifyManifest,installComponents,atomicJson}=require('./engine.cjs');
 const {APP_DEFINITIONS,isExecutableFile}=require('./registry.cjs');
-const {registryCandidates,registryVersion}=require('./discovery.cjs');
+const {registryCandidates,registryVersion,REGISTRY_QUERY}=require('./discovery.cjs');
 async function powershell(script) {
  const prefix="[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; ";
  const {stdout}=await execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',prefix+script],{encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:256*1024});
  return JSON.parse(stdout.replace(/^\uFEFF/,''));
 }
 async function detect() {
- const rows=await powershell("$r=@();foreach($h in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')) {Get-ChildItem -LiteralPath $h -ErrorAction SilentlyContinue | ForEach-Object {$v=Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue;if($v.DisplayName -in @('Ktav','Ktav (כתב)','Otzar Seforim','ShiurPlayer','Shiur Player')) {$r+=@{name=$v.DisplayName;location=$v.InstallLocation;icon=$v.DisplayIcon;version=$v.DisplayVersion}}}};ConvertTo-Json -InputObject @($r) -Compress");
+ const rows=await powershell(REGISTRY_QUERY);
  const candidates=registryCandidates(rows);const result={};
  for(const app of APP_DEFINITIONS) {
   const executablePath=[...(candidates[app.id]||[]),...app.candidates(process.env)].find(p=>isExecutableFile(p));

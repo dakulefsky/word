@@ -100,7 +100,9 @@ jobs:
           $errorFile=Join-Path $env:LOCALAPPDATA 'SeferSuite/last-install-error.json'
           $target=Join-Path $env:RUNNER_TEMP 'SeferSuite-Integration'
           New-Item -ItemType Directory -Force $target | Out-Null
-          if(Test-Path $errorFile){Copy-Item $errorFile $target -Force}
+          if(Test-Path $errorFile){Copy-Item $errorFile $target -Force;Get-Content $errorFile -Raw|Write-Host}
+          $record=Join-Path $env:LOCALAPPDATA 'Programs/Sefer Suite/suite-installation.json'
+          if(Test-Path $record){Copy-Item $record $target -Force;Get-Content $record -Raw|Write-Host}
       - name: Inventory actual installer output
         shell: pwsh
         run: |
@@ -110,6 +112,16 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: sefer-suite-installer-diagnostics
+          path: |
+            suite/installer/staged/candidate-inventory.json
+            suite/home/release-complete/builder-debug.yml
+            ${{ runner.temp }}/SeferSuite-Integration/*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: sefer-suite-complete-review-candidate
           path: |

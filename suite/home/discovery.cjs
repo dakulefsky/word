@@ -3,11 +3,13 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const execFile = require('node:util').promisify(require('node:child_process').execFile);
 const { APP_DEFINITIONS, isKnownAppId, isAbsoluteWindowsPath } = require('./registry.cjs');
+const REGISTRY_QUERY = "$r=@(); foreach($h in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')) { Get-ChildItem -LiteralPath $h -ErrorAction SilentlyContinue | ForEach-Object { $v=Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue; if($v.DisplayName -match '^(Ktav( \\(כתב\\))?|Otzar Seforim|ShiurPlayer|Shiur Player)( [0-9]+\\.[0-9]+\\.[0-9]+)?$') {$r+=@{name=$v.DisplayName;location=$v.InstallLocation;icon=$v.DisplayIcon;version=$v.DisplayVersion}} } }; ConvertTo-Json -InputObject @($r) -Compress";
 function registryCandidates(rows) {
   const result = {};
   for (const row of (Array.isArray(rows) ? rows : [rows])) {
     if (!row || typeof row !== 'object') continue;
-    const app = APP_DEFINITIONS.find(a => (a.id === 'ktav' ? ['Ktav', 'Ktav (כתב)'] : a.id === 'shiur-player' ? ['ShiurPlayer', 'Shiur Player'] : [a.name]).includes(row.name));
+    const displayName = typeof row.name === 'string' ? row.name.replace(/ \d+\.\d+\.\d+$/, '') : '';
+    const app = APP_DEFINITIONS.find(a => (a.id === 'ktav' ? ['Ktav', 'Ktav (כתב)'] : a.id === 'shiur-player' ? ['ShiurPlayer', 'Shiur Player'] : [a.name]).includes(displayName));
     if (!app) continue;
     const candidates = [];
     if (isAbsoluteWindowsPath(row.location)) candidates.push(path.win32.join(row.location, app.executable));
@@ -38,7 +40,7 @@ async function discoverInstallations(manifestFile, options = {}) {
     }
   } catch { /* Missing record must not prevent standalone discovery. */ }
   if ((options.platform || process.platform) === 'win32') {
-    const script = "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; $r=@(); foreach($h in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')) { Get-ChildItem -LiteralPath $h -ErrorAction SilentlyContinue | ForEach-Object { $v=Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue; if($v.DisplayName -in @('Ktav','Ktav (כתב)','Otzar Seforim','ShiurPlayer','Shiur Player')) {$r+=@{name=$v.DisplayName;location=$v.InstallLocation;icon=$v.DisplayIcon}} } }; ConvertTo-Json -InputObject @($r) -Compress";
+    const script = "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; " + REGISTRY_QUERY;
     try {
       const { stdout } = await (options.execFile || execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 8000, windowsHide: true, maxBuffer: 128 * 1024, encoding: 'utf8' });
       for (const [id, paths] of Object.entries(registryCandidates(JSON.parse(stdout.replace(/^\uFEFF/, ''))))) found[id] = [...(found[id] || []), ...paths];
@@ -46,4 +48,4 @@ async function discoverInstallations(manifestFile, options = {}) {
   }
   return found;
 }
-module.exports = { discoverInstallations, registryCandidates, registryVersion };
+module.exports = { discoverInstallations, registryCandidates, registryVersion, REGISTRY_QUERY };

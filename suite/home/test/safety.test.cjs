@@ -61,8 +61,16 @@ test('damaged install record and denied registry access retain safe fallback',as
 
 test('installed version belongs to the selected executable, not a stale or conflicting registry row',()=>{
  const {registryVersion}=require('../discovery.cjs');
- const rows=[{name:'Ktav',location:'C:\\Old',version:'9.0.0'},{name:'Ktav',location:'D:\\Current',version:'2.3.4'}];
+ const rows=[{name:'Ktav',location:'C:\\Old',version:'9.0.0'},{name:'Ktav 2.3.4',location:'D:\\Current',version:'2.3.4'}];
  assert.equal(registryVersion(rows,'ktav','d:\\current\\KTAV.exe'),'2.3.4');
  assert.equal(registryVersion(rows,'ktav','E:\\Unknown\\Ktav.exe'),null);
  assert.equal(registryVersion([...rows,{name:'Ktav',location:'D:\\Current',version:'8.0.0'}],'ktav','D:\\Current\\Ktav.exe'),null);
+});
+
+test('NSIS versioned display names support custom installation paths without accepting appended commands',()=>{
+ const {registryVersion,REGISTRY_QUERY}=require('../discovery.cjs');
+ const rows=[{name:'Otzar Seforim 1.3.7',icon:'"D:\\ספרים\\Otzar Seforim.exe",0',version:'1.3.7'},{name:'Ktav 2.3.4 --inspect',location:'C:\\Rejected',version:'2.3.4'}];
+ assert.deepEqual(registryCandidates(rows)['otzar-seforim'],['D:\\ספרים\\Otzar Seforim.exe']);
+ assert.equal(registryVersion(rows,'otzar-seforim','D:\\ספרים\\Otzar Seforim.exe'),'1.3.7');assert.equal(registryCandidates(rows).ktav,undefined);
+ assert.ok(REGISTRY_QUERY.includes("DisplayName -match '^(Ktav"));
 });
