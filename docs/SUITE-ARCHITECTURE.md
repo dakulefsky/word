@@ -84,6 +84,8 @@ Create a small, versioned Suite installation manifest written by the Suite insta
 
 Each application may optionally register its location/version during install or update. Suite Home must also support a safe discovery fallback for older standalone installations. Never assume a hard-coded install path is the only valid location.
 
+The packaged Suite Home registers the Windows protocol `sefer-suite://home`. App menu/header shortcuts use this operating-system protocol to focus the launcher; they do not depend on a local HTTP server.
+
 The first integration contract should support only:
 1. detect installed app;
 2. launch or focus app;
@@ -126,8 +128,9 @@ Do not redirect, merge, or silently replace those channels as part of the first 
 - No changes to document formats, OCR engines, audio engine, or app databases.
 
 ### Phase 2 — app switcher and file handoff
-- Add the Suite entry to each app's existing menu/header.
-- Add validated open/focus commands.
+- The first Suite Home entry points are implemented in the Ktav branch and drafted for Otzar Seforim and ShiurPlayer; they use `sefer-suite://home`.
+- Finish review and Windows validation of the three app-switcher entries.
+- Add validated file-open handoff commands.
 - Test duplicate launches, missing apps, paths with Hebrew characters/spaces, and large files.
 
 ### Phase 3 — combined installer
