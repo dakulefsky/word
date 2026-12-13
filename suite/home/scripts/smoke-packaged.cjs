@@ -14,17 +14,22 @@ if (!fs.existsSync(executable)) {
   throw new Error('Packaged Suite Home executable not found: ' + executable);
 }
 
-const result = spawnSync(executable, ['--smoke-test'], {
-  cwd: path.dirname(executable),
-  encoding: 'utf8',
-  timeout: 60_000,
-  windowsHide: true,
-});
+for (const [label, args] of [
+  ['protocol registration', ['--protocol-smoke-test']],
+  ['packaged renderer', ['--smoke-test']],
+]) {
+  const result = spawnSync(executable, args, {
+    cwd: path.dirname(executable),
+    encoding: 'utf8',
+    timeout: 60_000,
+    windowsHide: true,
+  });
 
-if (result.stdout) process.stdout.write(result.stdout);
-if (result.stderr) process.stderr.write(result.stderr);
-if (result.error) throw result.error;
-if (result.signal || result.status !== 0) {
-  throw new Error('Packaged Suite Home smoke test failed (status ' + (result.status ?? 'unknown') + ', signal ' + (result.signal ?? 'none') + ').');
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) throw result.error;
+  if (result.signal || result.status !== 0) {
+    throw new Error('Packaged Suite Home ' + label + ' check failed (status ' + (result.status ?? 'unknown') + ', signal ' + (result.signal ?? 'none') + ').');
+  }
 }
-process.stdout.write('Packaged Suite Home smoke test passed.\\n');
+process.stdout.write('Packaged Suite Home smoke tests passed.\\n');
