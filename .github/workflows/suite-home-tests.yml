@@ -7,6 +7,7 @@ on:
       - suite-foundation
     paths:
       - 'suite/home/**'
+      - 'suite/licensing/**'
       - 'src/**'
       - 'electron/**'
       - 'package.json'
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'suite/home/**'
+      - 'suite/licensing/**'
       - '.github/workflows/suite-home-tests.yml'
 
 jobs:

@@ -5,7 +5,7 @@ const core=require(packagedCore && require('node:fs').existsSync(packagedCore) ?
 async function getDeviceBinding(){
  if(process.platform!=='win32')throw new Error('Device activation requires Windows.');
  const script="[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $u=(Get-CimInstance Win32_ComputerSystemProduct -ErrorAction Stop).UUID; $b=(Get-CimInstance Win32_BaseBoard -ErrorAction Stop | Select-Object -First 1).SerialNumber; @{uuid=$u;serial=$b}|ConvertTo-Json -Compress";
- const {stdout}=await promisify(require('node:child_process').execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{timeout:15000,windowsHide:true,encoding:'utf8',maxBuffer:16000});const raw=JSON.parse(stdout.replace(/^\uFEFF/,''));return core.deviceDigest(raw.uuid,raw.serial);
+ const {stdout}=await promisify(require('node:child_process').execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{timeout:15000,windowsHide:true,encoding:'utf8',maxBuffer:16000});let raw;try{raw=JSON.parse(stdout.replace(/^\uFEFF/,''));}catch{throw new Error('Windows returned an unreadable device binding. No identifiers were saved.');}return core.deviceDigest(raw.uuid,raw.serial);
 }
 async function readSmall(file){const stat=await fs.stat(file);if(!stat.isFile()||stat.size>64000)throw new Error('The activation file is too large or is not a file.');return JSON.parse(await fs.readFile(file,'utf8'));}
 class LicenseManager {

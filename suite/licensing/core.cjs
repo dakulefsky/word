@@ -26,7 +26,8 @@ function verifyLicense(envelope,keys,deviceBinding){
 }
 function deviceDigest(uuid,serial=''){
  const id=String(uuid||'').trim().toUpperCase();
- if(!/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(id)||/^(0{8}-0{4}-0{4}-0{4}-0{12}|F{8}-F{4}-F{4}-F{4}-F{12})$/.test(id))throw new Error('This computer does not provide a supported stable device identifier.');
+ const generic=['03000200-0400-0500-0006-000700080009','00020003-0004-0005-0006-000700080009'];
+ if(generic.includes(id)||!/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(id)||/^(0{8}-0{4}-0{4}-0{4}-0{12}|F{8}-F{4}-F{4}-F{4}-F{12})$/.test(id))throw new Error('This computer does not provide a supported stable device identifier.');
  let board=String(serial||'').trim().toUpperCase();if(/^(DEFAULT STRING|TO BE FILLED BY O\.E\.M\.|NONE|UNKNOWN|0*)$/.test(board))board='';
  return crypto.createHash('sha256').update('sefer-suite/device/v1\0'+id+'\0'+board).digest('hex');
 }
