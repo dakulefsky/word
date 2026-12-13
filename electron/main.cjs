@@ -841,8 +841,19 @@ ipcMain.handle('ktav:openOtzariaReference', async (_event, reference) => {
   }
 });
 
-ipcMain.handle('ktav:openSuiteHome', async () => {
+function assertSuiteSender(event) {
+  const owner = Array.from(windows).find(win => !win.isDestroyed() && win.webContents === event.sender);
+  if (!owner || event.senderFrame !== owner.webContents.mainFrame) throw new Error('Suite commands are available only in the editor.');
+}
+ipcMain.handle('ktav:openSuiteHome', async event => {
+  assertSuiteSender(event);
   await shell.openExternal('sefer-suite://home');
+  return true;
+});
+ipcMain.handle('ktav:openSuiteApp', async (event, appId) => {
+  assertSuiteSender(event);
+  if (!['shiur-player', 'otzar-seforim'].includes(appId)) throw new Error('Unknown Suite application.');
+  await shell.openExternal('sefer-suite://launch?app=' + appId);
   return true;
 });
 

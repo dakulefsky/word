@@ -6,6 +6,10 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
+const { SettingsStore } = require('./settings.cjs');
+const { validateDocument, launchApplication, parseSuiteRequest } = require('./handoff.cjs');
+const { discoverInstallations } = require('./discovery.cjs');
+const { message } = require('./messages.cjs');
 const {
   APP_DEFINITIONS,
   buildAppState,
@@ -35,54 +39,29 @@ if (!gotLock) {
 }
 
 let mainWindow = null;
-let config = {
-  schemaVersion: 1,
-  appPaths: {},
-  theme: 'light',
-  language: 'en',
-};
-
-function configPath() {
-  return path.join(app.getPath('userData'), 'suite-config.json');
-}
-
-async function loadConfig() {
-  try {
-    const parsed = JSON.parse(await fsp.readFile(configPath(), 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-    const appPaths = {};
-    if (parsed.appPaths && typeof parsed.appPaths === 'object' && !Array.isArray(parsed.appPaths)) {
-      for (const [appId, filePath] of Object.entries(parsed.appPaths)) {
-        if (isKnownAppId(appId) && typeof filePath === 'string' && filePath.length <= 2048) {
-          appPaths[appId] = filePath;
-        }
-      }
+const store = new SettingsStore(path.join(app.getPath('userData'), 'suite-config.json'));
+let config = store.snapshot();
+let discovered = {};
+let isReady = false;
+const pendingRequests = [];
+function configPath() { return store.file; }
+function tr(key,values) { return message(config.language,key,values); }
+function registerHandler(channel,handler) {
+  ipcMain.handle(channel,async (...args) => {
+    try { return await handler(...args); } catch(error) {
+      if (config.language === 'he') throw new Error(tr('error'));
+      throw error;
     }
-    config = {
-      schemaVersion: 1,
-      appPaths,
-      theme: parsed.theme === 'dark' ? 'dark' : 'light',
-      language: parsed.language === 'he' ? 'he' : 'en',
-    };
-  } catch {
-    config = { schemaVersion: 1, appPaths: {}, theme: 'light', language: 'en' };
-  }
+  });
 }
-
-async function saveConfig() {
-  const target = configPath();
-  await fsp.mkdir(path.dirname(target), { recursive: true });
-  const temporary = `${target}.${process.pid}.tmp`;
-  try {
-    await fsp.writeFile(temporary, JSON.stringify(config, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
-    await fsp.rename(temporary, target);
-  } finally {
-    await fsp.unlink(temporary).catch(() => {});
-  }
+async function loadConfig() { config = await store.load(); }
+async function updateConfig(change) { config = await store.update(change); }
+async function refreshDiscovery() {
+  discovered = await discoverInstallations(path.join(path.dirname(process.execPath), 'suite-installation.json'));
 }
 
 function getState() {
-  const apps = buildAppState(config.appPaths);
+  const apps = buildAppState(config.appPaths, process.env, fs, discovered);
   return {
     suiteVersion: app.getVersion(),
     schemaVersion: 1,
@@ -102,32 +81,9 @@ function broadcastState() {
 }
 
 function assertTrustedSender(event) {
-  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
     throw new Error('This request is not available from this window.');
   }
-}
-
-function startDetachedApplication(executable, args, appName) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const child = spawn(executable, args, {
-      cwd: path.win32.dirname(executable),
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.once('error', (error) => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(`Windows could not start ${appName}: ${error.message}`));
-    });
-    child.once('spawn', () => {
-      if (settled) return;
-      settled = true;
-      child.unref();
-      resolve();
-    });
-  });
 }
 
 function focusWindow() {
@@ -141,8 +97,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1260,
     height: 840,
-    minWidth: 980,
-    minHeight: 680,
+    minWidth: 860,
+    minHeight: 620,
     show: !smokeTest,
     title: 'Sefer Suite',
     backgroundColor: config.theme === 'dark' ? '#141820' : '#F2F3F5',
@@ -187,8 +143,29 @@ function createWindow() {
         const result = await mainWindow.webContents.executeJavaScript(`(async () => {
           const state = await window.suiteAPI.getState();
           await new Promise((resolve) => setTimeout(resolve, 80));
+          const initialTitle = document.title;
+          const waitFor = async (condition) => {
+            const until=Date.now()+5000;
+            while (!condition()) { if(Date.now()>until) throw new Error('UI condition timed out'); await new Promise(resolve=>setTimeout(resolve,20)); }
+          };
+          document.getElementById('language-toggle').click();
+          await waitFor(()=>document.documentElement.dir==='rtl');
+          const sidebar=document.querySelector('.sidebar').getBoundingClientRect();
+          const content=document.querySelector('.main-content').getBoundingClientRect();
+          if(sidebar.left < content.right - 1) throw new Error('Hebrew sidebar must be on the right');
+          if(!document.getElementById('refresh-apps').textContent.includes('רענון')) throw new Error('Missing Hebrew refresh label');
+          document.getElementById('theme-toggle').click();
+          await waitFor(()=>document.documentElement.dataset.theme==='dark');
+          document.querySelector('[data-view="settings"]').click();
+          if(!document.getElementById('view-settings').classList.contains('active')) throw new Error('Settings navigation failed');
+          document.getElementById('language-toggle').click();
+          await waitFor(()=>document.documentElement.dir==='ltr');
+          document.querySelector('[data-view="home"]').click();
           return {
-            title: document.title,
+            title: initialTitle,
+            rtlChecked: true,
+            languageRoundTrip: true,
+            darkThemeChecked: true,
             hasBridge: Boolean(window.suiteAPI),
             appCount: state.apps.length,
             viewsPresent: ['home', 'apps', 'updates', 'license', 'settings'].every((id) => Boolean(document.getElementById('view-' + id))),
@@ -217,60 +194,57 @@ function createWindow() {
 
 }
 
-ipcMain.handle('suite:get-state', (event) => {
+registerHandler('suite:get-state', (event) => {
   assertTrustedSender(event);
   return getState();
 });
 
-ipcMain.handle('suite:locate-app', async (event, appId) => {
+registerHandler('suite:locate-app', async (event, appId) => {
   assertTrustedSender(event);
   if (!isKnownAppId(appId)) throw new Error('Unknown application.');
   const definition = APP_DEFINITIONS.find((item) => item.id === appId);
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: `Locate ${definition.name}`,
-    buttonLabel: 'Use this application',
+    title: tr('locate',{app:definition.name}),
+    buttonLabel: tr('use'),
     properties: ['openFile'],
-    filters: [{ name: 'Windows applications', extensions: ['exe'] }],
+    filters: [{ name: tr('apps'), extensions: ['exe'] }],
   });
   if (result.canceled || !result.filePaths[0]) return getState();
 
   const selected = result.filePaths[0];
   if (!isExecutableFile(selected)) {
-    throw new Error('Please select an installed Windows application (.exe), not an installer or shortcut.');
+    throw new Error(tr('invalid'));
   }
 
   const confirmation = await dialog.showMessageBox(mainWindow, {
     type: 'question',
-    title: `Use ${definition.name}?`,
-    message: `Use this application for ${definition.name}?`,
-    detail: `${selected}\n\nChoose the installed application itself, not its setup file. You can change this later in Applications.`,
-    buttons: ['Use this application', 'Cancel'],
+    title: tr('confirm',{app:definition.name}),
+    message: tr('confirm',{app:definition.name}),
+    detail: tr('detail',{path:selected}),
+    buttons: [tr('use'),tr('cancel')],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
   });
   if (confirmation.response !== 0) return getState();
 
-  config.appPaths[appId] = selected;
-  await saveConfig();
+  await updateConfig(next => { next.appPaths[appId] = selected; });
   broadcastState();
   return getState();
 });
 
-ipcMain.handle('suite:forget-app', async (event, appId) => {
+registerHandler('suite:forget-app', async (event, appId) => {
   assertTrustedSender(event);
   if (!isKnownAppId(appId)) throw new Error('Unknown application.');
-  delete config.appPaths[appId];
-  await saveConfig();
+  await updateConfig(next => { delete next.appPaths[appId]; });
   broadcastState();
   return getState();
 });
 
-ipcMain.handle('suite:set-theme', async (event, theme) => {
+registerHandler('suite:set-theme', async (event, theme) => {
   assertTrustedSender(event);
   if (theme !== 'light' && theme !== 'dark') throw new Error('Unsupported appearance setting.');
-  config.theme = theme;
-  await saveConfig();
+  await updateConfig(next => { next.theme = theme; });
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setBackgroundColor(theme === 'dark' ? '#141820' : '#F2F3F5');
     // Keep the native caption buttons coordinated with the content theme.
@@ -284,24 +258,23 @@ ipcMain.handle('suite:set-theme', async (event, theme) => {
   return getState();
 });
 
-ipcMain.handle('suite:set-language', async (event, language) => {
+registerHandler('suite:set-language', async (event, language) => {
   assertTrustedSender(event);
   if (language !== 'en' && language !== 'he') throw new Error('Unsupported language setting.');
-  config.language = language;
-  await saveConfig();
+  await updateConfig(next => { next.language = language; });
   broadcastState();
   return getState();
 });
 
-ipcMain.handle('suite:open-file', async (event, appId) => {
+registerHandler('suite:open-file', async (event, appId) => {
   assertTrustedSender(event);
   const supported = {
     ktav: {
-      name: 'Ktav documents',
+      name: tr('documents'),
       extensions: ['ktav', 'docx', 'html', 'htm', 'txt'],
     },
     'otzar-seforim': {
-      name: 'PDF seforim',
+      name: tr('pdfs'),
       extensions: ['pdf'],
     },
   };
@@ -314,41 +287,46 @@ ipcMain.handle('suite:open-file', async (event, appId) => {
   }
 
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: appId === 'ktav' ? 'Open a document in Ktav' : 'Open a sefer PDF',
-    buttonLabel: 'Open',
+    title: tr(appId === 'ktav' ? 'document' : 'pdf'),
+    buttonLabel: tr('open'),
     properties: ['openFile'],
     filters: [{ name: filter.name, extensions: filter.extensions }],
   });
   if (result.canceled || !result.filePaths[0]) return { cancelled: true };
 
   const filePath = result.filePaths[0];
-  const extension = path.win32.extname(filePath).slice(1).toLowerCase();
-  let fileIsValid = false;
-  try {
-    fileIsValid = fs.statSync(filePath).isFile();
-  } catch {
-    fileIsValid = false;
-  }
-  if (!fileIsValid || !filter.extensions.includes(extension)) {
-    throw new Error('Please choose a supported document file.');
-  }
-
-  await startDetachedApplication(appState.executablePath, [filePath], appState.name);
+  validateDocument(appId, filePath);
+  await launchApplication(appId, appState.executablePath, [filePath], spawn);
   return { opened: true, appId };
 });
 
-ipcMain.handle('suite:launch-app', async (event, appId) => {
+registerHandler('suite:launch-app', async (event, appId) => {
   assertTrustedSender(event);
   if (!isKnownAppId(appId)) throw new Error('Unknown application.');
   const appState = getState().apps.find((item) => item.id === appId);
   if (!appState || !appState.executablePath || !isExecutableFile(appState.executablePath)) {
     throw new Error(`${appState?.name || 'This application'} is not connected yet. Use Locate to select its installed application.`);
   }
-  await startDetachedApplication(appState.executablePath, [], appState.name);
+  await launchApplication(appId, appState.executablePath, [], spawn);
   return { launched: true, appId };
 });
 
-app.on('second-instance', () => focusWindow());
+async function handleSuiteRequest(argv) {
+  const requests = argv.map(parseSuiteRequest).filter(Boolean);
+  if (!isReady) { pendingRequests.push(...requests.slice(0, Math.max(0, 10 - pendingRequests.length))); return; }
+  focusWindow();
+  for (const request of requests) {
+    if (request.action !== 'launch') continue;
+    try {
+      const target = getState().apps.find(item => item.id === request.appId);
+      await launchApplication(request.appId, target?.executablePath, [], spawn);
+    } catch (error) {
+      await dialog.showMessageBox(mainWindow, { type: 'error', title: 'Sefer Suite', message: config.language === 'he' ? 'היישום אינו זמין. ניתן לאתר אותו במסך היישומים.' : 'This application is unavailable. Connect it in Applications.', detail: error.message });
+    }
+  }
+}
+registerHandler('suite:refresh', async event => { assertTrustedSender(event); await refreshDiscovery(); broadcastState(); return getState(); });
+app.on('second-instance', (_event, argv) => { void handleSuiteRequest(argv); });
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
   else focusWindow();
@@ -374,7 +352,10 @@ if (gotLock) {
       return;
     }
     await loadConfig();
+    await refreshDiscovery();
     createWindow();
+    isReady = true;
+    await handleSuiteRequest([...process.argv, ...pendingRequests.splice(0).map(request => request.action === 'home' ? 'sefer-suite://home' : 'sefer-suite://launch?app=' + request.appId)]);
   }).catch(async (error) => {
     const message = error && error.message ? error.message : String(error);
     await dialog.showMessageBox({

@@ -1,6 +1,7 @@
 name: Suite Home tests and Windows build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - suite-foundation

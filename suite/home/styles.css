@@ -1,8 +1,8 @@
 :root {
   color-scheme: light;
-  --desk: #f2f3f5;
+  --desk: #f4f2ee;
   --surface: #ffffff;
-  --surface-soft: #f8f9fb;
+  --surface-soft: #f8f6f2;
   --surface-hover: #f2f5f8;
   --ink: #181a1f;
   --muted: #5b6270;
@@ -58,7 +58,7 @@ button:focus-visible { outline: 3px solid rgba(80, 139, 195, .55); outline-offse
 .brand-name { font-size: 11px; font-weight: 750; letter-spacing: .16em; color: #fff; }
 .brand-subtitle { font-size: 10px; color: #b8c7d8; letter-spacing: .015em; }
 .titlebar-center { color: #c3cfdd; font-size: 11px; letter-spacing: .025em; flex: 1; text-align: center; }
-.titlebar-actions { display: flex; align-items: center; justify-content: flex-end; width: 35px; -webkit-app-region: no-drag; }
+.titlebar-actions { display: flex; align-items: center; justify-content: flex-end; width: auto; gap: 4px; flex-shrink: 0; -webkit-app-region: no-drag; }
 .icon-button { width: 31px; height: 31px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #e7edf4; cursor: pointer; }
 .icon-button:hover { background: rgba(255,255,255,.12); }
 .icon-button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -206,7 +206,7 @@ h1 { margin-bottom: 7px; font-size: clamp(25px, 2.4vw, 32px); line-height: 1.15;
 
 
 /* Hebrew / RTL presentation */
-html[dir="rtl"] .workspace { flex-direction: row-reverse; }
+html[dir="rtl"] .workspace { flex-direction: row; }
 html[dir="rtl"] .sidebar { border-right: 0; border-left: 1px solid var(--line); }
 html[dir="rtl"] .nav-item { text-align: right; }
 html[dir="rtl"] .nav-count { margin-left: 0; margin-right: auto; }
@@ -230,3 +230,6 @@ html[dir="rtl"] .titlebar-center,
 html[dir="rtl"] .brand-subtitle { direction: rtl; }
 .app-hebrew { unicode-bidi: isolate; }
 html[dir="rtl"] .statusbar { direction: ltr; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media (forced-colors: active) { .nav-item.active { outline: 2px solid Highlight; } .app-state { border: 1px solid currentColor; } }

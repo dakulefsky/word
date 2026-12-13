@@ -94,6 +94,7 @@ export interface TopBarProps {
   onNewDoc: () => void;
   onOpenFile: () => void;
   onOpenSuiteHome: () => void;
+  onOpenSuiteApp: (appId: 'shiur-player' | 'otzar-seforim') => void;
   onSaveWorkspace: () => void;
   onExport: (format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog?: boolean) => void;
   onCreateBackup: () => void;
@@ -247,6 +248,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
       { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
       { divider: true, label: '' },
       { label: 'Open Sefer Suite Home', onClick: props.onOpenSuiteHome },
+      { label: 'Switch to ShiurPlayer', onClick: () => props.onOpenSuiteApp('shiur-player') },
+      { label: 'Switch to Otzar Seforim', onClick: () => props.onOpenSuiteApp('otzar-seforim') },
       { divider: true, label: '' },
       { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
       { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },

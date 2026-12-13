@@ -47,7 +47,7 @@ test('Suite Home validates and routes supported Ktav and PDF file handoff', () =
   assert.match(renderer, /data-open-file/);
   assert.match(renderer, /openFileInApp/);
   assert.match(preload, /openFile: \(appId\) => ipcRenderer\.invoke\('suite:open-file', appId\)/);
-  assert.match(main, /ipcMain\.handle\('suite:open-file'/);
+  assert.match(main, /registerHandler\('suite:open-file'/);
   assert.match(main, /extensions: \['ktav', 'docx', 'html', 'htm', 'txt'\]/);
   assert.match(main, /extensions: \['pdf'\]/);
 });

@@ -9,6 +9,9 @@ const ICONS = {
 const STRINGS = {
   en: {
     brandSubtitle: 'Your Torah workspace',
+    refreshApps: 'Refresh applications',
+    appearanceLabel: 'Switch appearance',
+    actionFailed: 'The request could not be completed. Please try again.',
     tagline: 'A quieter place to learn, write and listen.',
     workspace: 'WORKSPACE',
     home: 'Home',
@@ -85,6 +88,9 @@ const STRINGS = {
     },
   },
   he: {
+    refreshApps: 'רענון יישומים',
+    appearanceLabel: 'החלפת מראה',
+    actionFailed: 'לא ניתן להשלים את הבקשה. נא לנסות שוב.',
     brandSubtitle: 'סביבת העבודה התורנית שלך',
     tagline: 'מקום אחד ללימוד, לכתיבה ולהאזנה.',
     workspace: 'סביבת עבודה',
@@ -200,6 +206,8 @@ function applyLanguage(languageCode) {
     languageButton.title = STRINGS[lang].switchLanguage;
     languageButton.setAttribute('aria-label', STRINGS[lang].switchLanguage);
   }
+  const themeButton = document.getElementById('theme-toggle');
+  if (themeButton) { themeButton.title = STRINGS[lang].appearanceLabel; themeButton.setAttribute('aria-label',STRINGS[lang].appearanceLabel); }
   document.title = lang === 'he' ? 'Sefer Suite — סביבת לימוד' : 'Sefer Suite';
 }
 
@@ -268,6 +276,9 @@ function showToast(message, isError = false) {
 }
 
 function render(state) {
+  const focused = document.activeElement;
+  const focusAction = focused?.closest?.('[data-launch],[data-open-file],[data-locate]');
+  const focusKey = focusAction ? ['launch','openFile','locate'].find(key => focusAction.dataset[key]) : null;
   currentState = state;
   document.documentElement.dataset.theme = state.theme === 'dark' ? 'dark' : 'light';
   applyLanguage(state.language);
@@ -287,6 +298,11 @@ function render(state) {
       : count + ' ' + t('someConnected');
   document.getElementById('suite-version').textContent = t('version') + ' ' + (state.suiteVersion || '0.1.0');
   document.getElementById('config-location').textContent = state.configLocation || 'Stored locally on this computer.';
+  if (focusKey) {
+    const selector = {launch:'data-launch',openFile:'data-open-file',locate:'data-locate'}[focusKey];
+    const target = document.querySelector('.view.active [' + selector + '="' + focusAction.dataset[focusKey] + '"]');
+    target?.focus({preventScroll:true});
+  }
   document.querySelectorAll('[data-theme-choice]').forEach((button) => {
     button.classList.toggle('selected', button.dataset.themeChoice === state.theme);
   });
@@ -298,6 +314,7 @@ function setView(viewName) {
   });
   document.querySelectorAll('.nav-item[data-view]').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === viewName);
+    if (button.dataset.view === viewName) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
   });
   const main = document.querySelector('.main-content');
   if (main) main.scrollTop = 0;
@@ -343,6 +360,11 @@ async function locateApp(appId) {
 }
 
 document.addEventListener('click', async (event) => {
+  if (event.target.closest('#refresh-apps')) {
+    const button=document.getElementById('refresh-apps');button.disabled=true;
+    try { render(await window.suiteAPI.refresh()); } catch(error) { showToast(error?.message || t('actionFailed'),true); } finally { button.disabled=false; }
+    return;
+  }
   const navButton = event.target.closest('[data-view]');
   if (navButton) {
     setView(navButton.dataset.view);

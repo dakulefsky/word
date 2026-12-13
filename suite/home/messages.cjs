@@ -1,0 +1,7 @@
+'use strict';
+const messages = {
+ en: { locate:'Locate {app}', use:'Use this application', apps:'Windows applications', invalid:'Choose the installed application (.exe), not a setup file or shortcut.', confirm:'Use this application for {app}?', detail:'{path}\n\nChoose the installed application itself, not its setup file. You can change this later in Applications.', cancel:'Cancel', document:'Open a document in Ktav', pdf:'Open a sefer PDF', open:'Open', documents:'Ktav documents', pdfs:'PDF seforim', error:'The request could not be completed. Check the selected application or file and try again.', missing:'{app} is not connected. Use Locate in Applications.', appearance:'Switch appearance', refresh:'Refresh applications' },
+ he: { locate:'איתור {app}', use:'שימוש ביישום זה', apps:'יישומי Windows', invalid:'יש לבחור את היישום המותקן (exe), ולא קובץ התקנה או קיצור דרך.', confirm:'להשתמש ביישום זה עבור {app}?', detail:'{path}\n\nיש לבחור את היישום המותקן עצמו, ולא את קובץ ההתקנה. אפשר לשנות זאת בהמשך במסך היישומים.', cancel:'ביטול', document:'פתיחת מסמך בכתב', pdf:'פתיחת ספר PDF', open:'פתיחה', documents:'מסמכי כתב', pdfs:'ספרי PDF', error:'לא ניתן להשלים את הבקשה. יש לבדוק את היישום או הקובץ שנבחרו ולנסות שוב.', missing:'{app} אינו מחובר. יש לאתר אותו במסך היישומים.', appearance:'החלפת מראה', refresh:'רענון יישומים' }
+};
+function message(language,key,values={}) { return (messages[language==='he'?'he':'en'][key] || key).replace(/\{(\w+)\}/g,(_,name)=>String(values[name]??'')); }
+module.exports={message,messages};

@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('suiteAPI', {
+  refresh: () => ipcRenderer.invoke('suite:refresh'),
   getState: () => ipcRenderer.invoke('suite:get-state'),
   launchApp: (appId) => ipcRenderer.invoke('suite:launch-app', appId),
   openFile: (appId) => ipcRenderer.invoke('suite:open-file', appId),

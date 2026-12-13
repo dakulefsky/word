@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>Sefer Suite</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -120,6 +121,7 @@
           <div class="page-heading compact-heading">
             <div><div class="eyebrow" data-i18n="yourTools">YOUR TOOLS</div><h1 id="apps-title" data-i18n="applications">Applications</h1><p class="page-intro" data-i18n="appsIntro">Connect the applications already installed on this computer.</p></div>
           </div>
+          <button class="secondary-button" type="button" id="refresh-apps" data-i18n="refreshApps">Refresh applications</button>
           <div class="apps-list" id="apps-list"></div>
           <div class="help-panel"><strong data-i18n="alreadyInstalled">Already installed?</strong><span data-i18n="alreadyInstalledText">Choose “Locate” and select the installed application (.exe), not its setup file. You only need to do this once.</span></div>
         </section>
@@ -157,7 +159,7 @@
       <div><span class="status-mark"></span><span>SEFER SUITE</span><span class="status-separator">/</span><span id="footer-status">Checking applications…</span></div>
       <div class="status-right"><span data-i18n="offlineFirst">OFFLINE-FIRST</span><span class="status-separator">·</span><span id="suite-version">Version 0.1.0</span></div>
     </footer>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="toast" role="status" aria-live="polite" id="toast" role="status" aria-live="polite"></div>
   </div>
   <script src="./renderer.js"></script>
 </body>

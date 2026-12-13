@@ -50,8 +50,14 @@ function isKnownAppId(appId) {
   return APP_IDS.has(appId);
 }
 
+function isAbsoluteWindowsPath(value) {
+  if (typeof value !== 'string' || value.length > 32767 || /[\x00-\x1f]/.test(value)) return false;
+  if (/^[A-Za-z]:[\\/]/.test(value)) return !value.slice(2).includes(':');
+  return /^\\\\[^\\/?.]+[\\/][^\\/]+[\\/]/.test(value) && !value.includes(':');
+}
+
 function isExecutableFile(filePath, fsImpl = fs) {
-  if (typeof filePath !== 'string' || filePath.trim().length === 0 || filePath.length > 2048) {
+  if (!isAbsoluteWindowsPath(filePath) || filePath.length > 2048) {
     return false;
   }
   if (path.win32.extname(filePath).toLowerCase() !== '.exe') {
@@ -64,21 +70,21 @@ function isExecutableFile(filePath, fsImpl = fs) {
   }
 }
 
-function resolveAppPath(app, savedPath, env = process.env, fsImpl = fs) {
+function resolveAppPath(app, savedPath, env = process.env, fsImpl = fs, extraCandidates = []) {
   if (isExecutableFile(savedPath, fsImpl)) {
     return savedPath;
   }
-  for (const candidate of app.candidates(env)) {
-    if (candidate && isExecutableFile(candidate, fsImpl)) {
+  for (const candidate of [...extraCandidates, ...app.candidates(env)]) {
+    if (isExecutableFile(candidate, fsImpl)) {
       return candidate;
     }
   }
   return null;
 }
 
-function buildAppState(savedPaths = {}, env = process.env, fsImpl = fs) {
+function buildAppState(savedPaths = {}, env = process.env, fsImpl = fs, discovered = {}) {
   return APP_DEFINITIONS.map((app) => {
-    const executablePath = resolveAppPath(app, savedPaths[app.id], env, fsImpl);
+    const executablePath = resolveAppPath(app, savedPaths[app.id], env, fsImpl, discovered[app.id] || []);
     return {
       id: app.id,
       name: app.name,
@@ -97,6 +103,7 @@ module.exports = {
   APP_IDS,
   buildAppState,
   isExecutableFile,
+  isAbsoluteWindowsPath,
   isKnownAppId,
   resolveAppPath,
 };

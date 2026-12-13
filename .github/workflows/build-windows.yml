@@ -12,6 +12,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
 
 permissions:
   contents: write
@@ -22,6 +27,9 @@ jobs:
     steps:
       - name: Checkout Ktav
         uses: actions/checkout@v4
+        with:
+          repository: dakulefsky/word
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Checkout Hspell 1.4 source
         uses: actions/checkout@v4
@@ -59,6 +67,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          repository: dakulefsky/word
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Download generated Hspell dictionary and source
         uses: actions/download-artifact@v4
