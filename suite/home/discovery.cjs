@@ -19,6 +19,14 @@ function registryCandidates(rows) {
   }
   return result;
 }
+function registryVersion(rows, appId, executablePath) {
+  if (!isKnownAppId(appId) || !isAbsoluteWindowsPath(executablePath)) return null;
+  const selected = path.win32.normalize(executablePath).toLowerCase();
+  const matches = (Array.isArray(rows) ? rows : [rows]).filter(row =>
+    (registryCandidates([row])[appId] || []).some(candidate => path.win32.normalize(candidate).toLowerCase() === selected));
+  const versions = [...new Set(matches.map(row => row.version))];
+  return versions.length === 1 && typeof versions[0] === 'string' && /^\d+\.\d+\.\d+$/.test(versions[0]) ? versions[0] : null;
+}
 async function discoverInstallations(manifestFile, options = {}) {
   const found = {};
   try {
@@ -38,4 +46,4 @@ async function discoverInstallations(manifestFile, options = {}) {
   }
   return found;
 }
-module.exports = { discoverInstallations, registryCandidates };
+module.exports = { discoverInstallations, registryCandidates, registryVersion };

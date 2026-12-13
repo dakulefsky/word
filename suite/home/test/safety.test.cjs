@@ -58,3 +58,11 @@ test('registry discovery handles quoted custom paths but cannot inject command a
 test('damaged install record and denied registry access retain safe fallback',async()=>{
  assert.deepEqual(await discoverInstallations('/missing/record.json',{platform:'win32',execFile:async()=>{throw new Error('denied');}}),{});
 });
+
+test('installed version belongs to the selected executable, not a stale or conflicting registry row',()=>{
+ const {registryVersion}=require('../discovery.cjs');
+ const rows=[{name:'Ktav',location:'C:\\Old',version:'9.0.0'},{name:'Ktav',location:'D:\\Current',version:'2.3.4'}];
+ assert.equal(registryVersion(rows,'ktav','d:\\current\\KTAV.exe'),'2.3.4');
+ assert.equal(registryVersion(rows,'ktav','E:\\Unknown\\Ktav.exe'),null);
+ assert.equal(registryVersion([...rows,{name:'Ktav',location:'D:\\Current',version:'8.0.0'}],'ktav','D:\\Current\\Ktav.exe'),null);
+});

@@ -5,8 +5,8 @@ $work=Join-Path $env:RUNNER_TEMP 'SeferSuite-Integration'
 New-Item -ItemType Directory -Force $work | Out-Null
 python suite/installer/create-fixtures.py $work
 if($LASTEXITCODE -ne 0){throw 'Could not generate handoff fixtures.'}
-$home=Join-Path $env:LOCALAPPDATA 'Programs\Sefer Suite\Sefer Suite.exe'
-$record=Join-Path (Split-Path $home) 'suite-installation.json'
+$suiteHome=Join-Path $env:LOCALAPPDATA 'Programs\Sefer Suite\Sefer Suite.exe'
+$record=Join-Path (Split-Path $suiteHome) 'suite-installation.json'
 $apps=@{ktav=(Join-Path $env:LOCALAPPDATA 'Programs\Ktav\Ktav.exe'); 'otzar-seforim'=(Join-Path $env:LOCALAPPDATA 'Programs\Otzar Seforim\Otzar Seforim.exe'); 'shiur-player'=(Join-Path $env:LOCALAPPDATA 'Programs\ShiurPlayer\Shiur Player.exe')}
 $markers=@(
  (Join-Path $env:APPDATA 'Ktav\ktav-data\suite-preservation-test'),
@@ -31,14 +31,19 @@ function Close-AppWindow($id) {
    foreach($window in $windows){if(!$window.CloseMainWindow()){throw "Could not close the test $id window."};if(!$window.WaitForExit(30000)){throw "$id did not close normally."}}
 }
 $rules=@()
-$blockedPrograms=@($Installer,$home)+@($apps.Values)
-$payloadRoot=Join-Path (Split-Path $home) 'resources\suite-payloads'
+$blockedPrograms=@($Installer,$suiteHome)+@($apps.Values)
+$payloadRoot=Join-Path (Split-Path $suiteHome) 'resources\suite-payloads'
 $cohort=Get-Content suite/installer/cohort.json -Raw|ConvertFrom-Json
 $blockedPrograms+=@($cohort.applications|ForEach-Object {Join-Path $payloadRoot $_.file})
 foreach($program in $blockedPrograms){$rules+=New-NetFirewallRule -DisplayName 'Sefer Suite offline candidate test' -Direction Outbound -Program $program -Action Block -Profile Any}
+$staleKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\000-SeferSuite-Stale-Test'
+New-Item -Path $staleKey -Force | Out-Null
+Set-ItemProperty $staleKey DisplayName 'Ktav'
+Set-ItemProperty $staleKey DisplayVersion '99.0.0'
+Set-ItemProperty $staleKey InstallLocation (Join-Path $work 'missing-old-Ktav')
 try {
  Run-Checked $Installer '/S /currentuser /COMPONENTS=none'
- if(!(Test-Path $home)){throw 'Suite Home was not installed.'}
+ if(!(Test-Path $suiteHome)){throw 'Suite Home was not installed.'}
  if((Get-Content $record -Raw | ConvertFrom-Json).results.Count -ne 0){throw 'Home-only install ran a component.'}
  foreach($app in $apps.Values){if(Test-Path $app){throw 'Home-only selection unexpectedly installed another app.'}}
  Assert-Preserved
@@ -59,7 +64,7 @@ try {
    }
  }
  # Actual packaged Home verifies all three detected applications, language/RTL and bridge.
- Run-Checked $home '--smoke-test --smoke-test-all-apps'
+ Run-Checked $suiteHome '--smoke-test --smoke-test-all-apps'
  # Exercise the registered protocol through Home and wait for each real app window.
  foreach($id in @('ktav','otzar-seforim','shiur-player')) {
    Start-Process ('sefer-suite://launch?app='+$id)
@@ -74,14 +79,14 @@ try {
  Run-Checked $Installer '/S /currentuser /COMPONENTS=shiur-player,ktav,otzar-seforim'
  Assert-Preserved
  # Existing apps must still work when Suite Home is removed.
- Run-Checked (Join-Path (Split-Path $home) 'Uninstall Sefer Suite.exe') '/S /currentuser'
+ Run-Checked (Join-Path (Split-Path $suiteHome) 'Uninstall Sefer Suite.exe') '/S /currentuser'
  foreach($app in $apps.Values){if(!(Test-Path $app)){throw "Suite uninstall removed independent app: $app"}}
  Run-Checked $apps.ktav ('--suite-smoke-test "'+(Join-Path $work 'כתב & notes.txt')+'"')
  Run-Checked $apps['otzar-seforim'] ('--smoke-test-file-open "'+(Join-Path $work 'ספר & notes.pdf')+'"')
  Start-Process $apps['shiur-player']
  Close-AppWindow 'shiur-player'
  Assert-Preserved
- $result=@{status='passed'; checks=@('home-only selection','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+ $result=@{status='passed'; checks=@('home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
-}finally{foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}
+}finally{Remove-Item $staleKey -Force -ErrorAction SilentlyContinue;foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}

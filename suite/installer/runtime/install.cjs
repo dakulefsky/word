@@ -6,7 +6,7 @@ const {promisify}=require('node:util');
 const execFile=promisify(require('node:child_process').execFile);
 const {parseComponents,verifyManifest,installComponents,atomicJson}=require('./engine.cjs');
 const {APP_DEFINITIONS,isExecutableFile}=require('./registry.cjs');
-const {registryCandidates}=require('./discovery.cjs');
+const {registryCandidates,registryVersion}=require('./discovery.cjs');
 async function powershell(script) {
  const prefix="[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; ";
  const {stdout}=await execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',prefix+script],{encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:256*1024});
@@ -20,7 +20,7 @@ async function detect() {
   if(!executablePath)continue;
   let version;
   if(app.id==='shiur-player') {try{version=JSON.parse(await fsp.readFile(path.join(path.dirname(executablePath),'active.json'),'utf8')).version;}catch{}}
-  else {const row=rows.find(r=>r.name===app.name || app.id==='ktav'&&r.name==='Ktav (כתב)');version=row?.version;}
+  else {version=registryVersion(rows,app.id,executablePath);}
   if(typeof version!=='string' || !/^\d+\.\d+\.\d+$/.test(version))version=null;
   result[app.id]={id:app.id,version,executablePath};
  }
