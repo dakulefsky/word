@@ -225,4 +225,7 @@ html[dir="rtl"] .app-row-path,
 html[dir="rtl"] .config-path { direction: ltr; text-align: left; }
 html[dir="rtl"] .segmented { direction: ltr; }
 html[dir="rtl"] .titlebar { direction: ltr; }
+html[dir="rtl"] .titlebar-center,
+html[dir="rtl"] .brand-subtitle { direction: rtl; }
+.app-hebrew { unicode-bidi: isolate; }
 html[dir="rtl"] .statusbar { direction: ltr; }
