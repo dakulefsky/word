@@ -6,6 +6,13 @@ const fsp = require('fs/promises');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
+const suiteSmokeTest = process.argv.includes('--suite-smoke-test');
+if (suiteSmokeTest) {
+  const isolated = path.join(app.getPath('temp'), 'Ktav-SuiteSmoke-' + process.pid);
+  app.setPath('userData',isolated);
+  app.setPath('sessionData',path.join(isolated,'session'));
+}
+
 const { startKitveiHost, stopKitveiHost } = require('./kitveiHost.cjs');
 const {
   fetchLatestRelease,
@@ -451,6 +458,23 @@ function createWindow(openFilePath = null) {
     });
   }
 
+  if (suiteSmokeTest) {
+    const timeout=setTimeout(()=>{console.error('Ktav Suite smoke timed out');app.exit(1);},45000);
+    win.webContents.once('did-finish-load',async()=>{
+      try {
+        const result=await win.webContents.executeJavaScript(`(async()=>{
+          const until=Date.now()+30000;
+          while(!document.querySelector('[contenteditable]') || !document.body.innerText.includes('SUITE_HANDOFF_שלום')) {
+            if(Date.now()>until)throw new Error('Ktav did not import the selected UTF8 text document');
+            await new Promise(resolve=>setTimeout(resolve,40));
+          }
+          return {editor:true,bridge:Boolean(window.ktavElectron),unicodeFileOpened:true};
+        })()`);
+        if(!result.bridge)throw new Error('Ktav preload bridge missing');
+        console.log('Ktav standalone Suite handoff smoke passed: '+JSON.stringify(result));clearTimeout(timeout);app.exit(0);
+      } catch(error) {console.error(error);clearTimeout(timeout);app.exit(1);}
+    });
+  }
   return win;
 }
 
@@ -520,10 +544,10 @@ if (!gotLock) {
       resourcesPath: process.resourcesPath,
     });
     createWindow(initialArg || null);
-    void startOtzariaBridge().catch((error) => {
+    if (!suiteSmokeTest) void startOtzariaBridge().catch((error) => {
       console.error('Ktav Otzaria bridge could not start:', error);
     });
-    scheduleUpdateChecks();
+    if (!suiteSmokeTest) scheduleUpdateChecks();
   });
 }
 

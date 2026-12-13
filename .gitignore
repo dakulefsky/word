@@ -7,3 +7,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+suite/installer/staged/
+suite/installer/runtime/trust.cjs

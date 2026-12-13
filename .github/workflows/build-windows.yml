@@ -261,6 +261,9 @@ jobs:
       - name: Package Windows installer and portable executable
         run: npx electron-builder --config electron-builder.yml --win --publish never
 
+      - name: Test actual standalone Ktav document handoff
+        run: node scripts/smoke-ktav-suite.cjs
+
       - name: Verify both Windows executables exist
         shell: pwsh
         run: |

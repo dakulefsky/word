@@ -1,0 +1,78 @@
+!include "nsDialogs.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+Var SuiteComponents
+Var SuiteKtav
+Var SuitePdf
+Var SuiteAudio
+!macro customInit
+  StrCpy $SuiteComponents "shiur-player,ktav,otzar-seforim"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/COMPONENTS=" $R1
+  ${IfNot} ${Errors}
+    StrCpy $SuiteComponents $R1
+  ${EndIf}
+!macroend
+!macro customPageAfterChangeDir
+  Page custom SuiteSelectComponents SuiteLeaveComponents
+!macroend
+Function SuiteSelectComponents
+  !insertmacro MUI_HEADER_TEXT "Applications / יישומים" "Choose the applications to install or repair. / בחירת יישומים להתקנה או לתיקון"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 32u "Your documents, PDFs, recordings and saved settings stay where they are. Close the selected applications before continuing."
+  Pop $0
+  ${NSD_CreateCheckbox} 8u 42u 95% 14u "ShiurPlayer — נגן שיעורים"
+  Pop $SuiteAudio
+  ${NSD_SetState} $SuiteAudio ${BST_CHECKED}
+  ${NSD_CreateCheckbox} 8u 68u 95% 14u "Ktav — כתב"
+  Pop $SuiteKtav
+  ${NSD_SetState} $SuiteKtav ${BST_CHECKED}
+  ${NSD_CreateCheckbox} 8u 94u 95% 14u "Otzar Seforim — אוצר הספרים"
+  Pop $SuitePdf
+  ${NSD_SetState} $SuitePdf ${BST_CHECKED}
+  ${NSD_CreateLabel} 0 125u 100% 36u "Suite Home is always installed. Removing Suite Home later keeps the independent applications and all user files."
+  Pop $0
+  nsDialogs::Show
+FunctionEnd
+Function SuiteLeaveComponents
+  StrCpy $SuiteComponents ""
+  ${NSD_GetState} $SuiteAudio $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $SuiteComponents "shiur-player"
+  ${EndIf}
+  ${NSD_GetState} $SuiteKtav $0
+  ${If} $0 == ${BST_CHECKED}
+    ${If} $SuiteComponents == ""
+      StrCpy $SuiteComponents "ktav"
+    ${Else}
+      StrCpy $SuiteComponents "$SuiteComponents,ktav"
+    ${EndIf}
+  ${EndIf}
+  ${NSD_GetState} $SuitePdf $0
+  ${If} $0 == ${BST_CHECKED}
+    ${If} $SuiteComponents == ""
+      StrCpy $SuiteComponents "otzar-seforim"
+    ${Else}
+      StrCpy $SuiteComponents "$SuiteComponents,otzar-seforim"
+    ${EndIf}
+  ${EndIf}
+  ${If} $SuiteComponents == ""
+    StrCpy $SuiteComponents "none"
+  ${EndIf}
+FunctionEnd
+!macro customInstall
+  DetailPrint "Verifying and installing the selected offline applications..."
+  System::Call 'kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1") i.r0'
+  ExecWait '"$INSTDIR\Sefer Suite.exe" "$INSTDIR\resources\suite-installer\install.cjs" "--components=$SuiteComponents" "--record=$INSTDIR\suite-installation.json"' $0
+  System::Call 'kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "") i.r1'
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP|MB_OK "A selected component could not be installed. Existing applications and files were kept. Close running applications and run Setup again. Details: %LOCALAPPDATA%\SeferSuite\last-install-error.json" /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+!macroend

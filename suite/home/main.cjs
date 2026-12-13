@@ -168,6 +168,7 @@ function createWindow() {
             darkThemeChecked: true,
             hasBridge: Boolean(window.suiteAPI),
             appCount: state.apps.length,
+            installedCount: state.installedCount,
             viewsPresent: ['home', 'apps', 'updates', 'license', 'settings'].every((id) => Boolean(document.getElementById('view-' + id))),
             appCards: document.querySelectorAll('#home-app-grid .app-card').length
           };
@@ -175,6 +176,7 @@ function createWindow() {
         if (result.title !== 'Sefer Suite' || !result.hasBridge || result.appCount !== 3 || !result.viewsPresent || result.appCards !== 3) {
           throw new Error('Unexpected launcher state: ' + JSON.stringify(result));
         }
+        if (process.argv.includes('--smoke-test-all-apps') && result.installedCount !== 3) throw new Error('Installed Suite did not detect all three applications.');
         console.log('Sefer Suite packaged smoke test passed: ' + JSON.stringify(result));
         clearTimeout(timeout);
         app.exit(0);
