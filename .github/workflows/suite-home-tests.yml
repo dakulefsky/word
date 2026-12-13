@@ -1,4 +1,4 @@
-name: Suite Home tests
+name: Suite Home tests and Windows build
 
 on:
   push:
@@ -23,3 +23,24 @@ jobs:
       - name: Run launcher registry tests
         working-directory: suite/home
         run: npm test
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install launcher dependencies
+        working-directory: suite/home
+        run: npm install --no-audit --no-fund
+      - name: Build Windows installer
+        working-directory: suite/home
+        run: npm run dist:win
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: sefer-suite-home-windows-x64
+          path: suite/home/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
