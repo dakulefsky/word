@@ -67,6 +67,8 @@ const STRINGS = {
     unavailable: 'Unavailable',
     locate: 'Locate app',
     changeLocation: 'Change location',
+    openDocument: 'Open document',
+    openPdf: 'Open PDF',
     noPath: 'No application location saved or detected yet.',
     opening: 'Opening',
     connectedToast: 'is connected.',
@@ -142,6 +144,8 @@ const STRINGS = {
     unavailable: 'לא זמין',
     locate: 'איתור יישום',
     changeLocation: 'שינוי מיקום',
+    openDocument: 'פתיחת מסמך',
+    openPdf: 'פתיחת PDF',
     noPath: 'עדיין לא נשמר או זוהה מיקום של היישום.',
     opening: 'פותח את',
     connectedToast: 'חובר בהצלחה.',
@@ -220,7 +224,10 @@ function appCard(app) {
       <p class="app-description">${escapeHtml(STRINGS[language()].appDescriptions[app.id] || app.description)}</p>
       <div class="app-actions">
         <button class="primary-button" type="button" data-launch="${escapeHtml(app.id)}" ${installed ? '' : 'disabled'}>${installed ? t('openApplication') : t('notConnected')}</button>
-        <button class="link-button" type="button" data-locate="${escapeHtml(app.id)}">${installed ? t('changeLocation') : t('locate')}</button>
+        ${installed && app.id === 'ktav' ? '<button class="link-button" type="button" data-open-file="ktav">' + t('openDocument') + '</button>' : ''}
+        ${installed && app.id === 'otzar-seforim' ? '<button class="link-button" type="button" data-open-file="otzar-seforim">' + t('openPdf') + '</button>' : ''}
+        ${!installed ? '<button class="link-button" type="button" data-locate="' + escapeHtml(app.id) + '">' + t('locate') + '</button>' : ''}
+        ${installed && app.id === 'shiur-player' ? '<button class="link-button" type="button" data-locate="shiur-player">' + t('changeLocation') + '</button>' : ''}
       </div>
     </article>
   `;
@@ -243,6 +250,8 @@ function appRow(app) {
       <span class="app-state ${installed ? 'connected' : ''}">${installed ? t('connected') : t('notConnected')}</span>
       <div class="app-row-actions">
         <button class="primary-button" type="button" data-launch="${escapeHtml(app.id)}" ${installed ? '' : 'disabled'}>${installed ? t('open') : t('unavailable')}</button>
+        ${installed && app.id === 'ktav' ? '<button class="secondary-button" type="button" data-open-file="ktav">' + t('openDocument') + '</button>' : ''}
+        ${installed && app.id === 'otzar-seforim' ? '<button class="secondary-button" type="button" data-open-file="otzar-seforim">' + t('openPdf') + '</button>' : ''}
         <button class="secondary-button" type="button" data-locate="${escapeHtml(app.id)}">${installed ? t('changeLocation') : t('locate')}</button>
       </div>
     </article>
@@ -310,6 +319,18 @@ async function launchApp(appId) {
   }
 }
 
+async function openFileInApp(appId) {
+  try {
+    const result = await window.suiteAPI.openFile(appId);
+    if (result?.opened) {
+      const app = currentState?.apps?.find((item) => item.id === appId);
+      showToast(t('opening') + ' ' + (language() === 'he' ? (app?.hebrew || 'יישום') : (app?.name || 'application')) + '…');
+    }
+  } catch (error) {
+    showToast(error?.message || 'The selected file could not be opened.', true);
+  }
+}
+
 async function locateApp(appId) {
   try {
     const state = await window.suiteAPI.locateApp(appId);
@@ -337,6 +358,12 @@ document.addEventListener('click', async (event) => {
   const launchButton = event.target.closest('[data-launch]');
   if (launchButton) {
     await launchApp(launchButton.dataset.launch);
+    return;
+  }
+
+  const openFileButton = event.target.closest('[data-open-file]');
+  if (openFileButton) {
+    await openFileInApp(openFileButton.dataset.openFile);
     return;
   }
 
