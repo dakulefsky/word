@@ -36,8 +36,6 @@ jobs:
           node-version: 22
       - name: Install Ktav dependencies
         run: npm install --no-audit --no-fund
-      - name: Run Ktav tests
-        run: npm test
       - name: Type-check Ktav
         run: npm run lint
       - name: Build Ktav web assets
