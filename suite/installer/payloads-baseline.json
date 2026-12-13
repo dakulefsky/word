@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "status": "baseline-only-not-yet-approved-for-bundling",
+  "capturedAt": "2026-12-13",
+  "note": "These are the latest published release assets inspected for planning. They do not yet include the pending Suite Home menu integrations in the three app repositories. Refresh and re-verify the release set after those changes are merged and released.",
+  "applications": [
+    {
+      "id": "ktav",
+      "name": "Ktav",
+      "repository": "dakulefsky/word",
+      "releaseTag": "v2.3.3",
+      "releaseDate": "2026-12-10",
+      "installer": {
+        "asset": "Ktav-Setup-2.3.3-x64.exe",
+        "bytes": 583071870,
+        "sha256": "f72784678ca81b67aaeed5798c61aeb757a0b7d095cebef393d5ef74e177c0a8"
+      },
+      "optionalPortable": {
+        "asset": "Ktav-Portable-2.3.3-x64.exe",
+        "bytes": 550517793,
+        "sha256": "7bae83f0956fdd49a1fe1a590c6f4c9b0d358db35b8ea6f2425e269e60260552"
+      },
+      "correspondingSource": [
+        {
+          "asset": "KleiKodesh-Source.zip",
+          "bytes": 366548929,
+          "sha256": "14dc68b60687d16b5642db656633f2b5c1815aa9e77b10f2d26316a4f66155e5"
+        },
+        {
+          "asset": "Hspell-Source.tar.gz",
+          "bytes": 3307574,
+          "sha256": "7b200cf35cd295050042d7252f738f5c15b1fc6f7705dc7872a89eeb3ee4316e"
+        }
+      ],
+      "companionPlugin": {
+        "asset": "Ktav-Bridge.otzplugin",
+        "bytes": 5977,
+        "sha256": "af9481eb4ccb8a8beba4d9d7f1a50a9a4877a74cff82b68110e670d1766b0c2e"
+      }
+    },
+    {
+      "id": "otzar-seforim",
+      "name": "Otzar Seforim",
+      "repository": "dakulefsky/PDF",
+      "releaseTag": "v1.3.6",
+      "releaseDate": "2026-12-10",
+      "installer": {
+        "asset": "Otzar-Seforim-Setup-1.3.6.exe",
+        "bytes": 177924542,
+        "sha256": "951b2e187eb78603ac369800cd4b34acd921a486041ebe6d516d532bf5b6ff7c"
+      },
+      "updaterMetadata": {
+        "asset": "latest.yml",
+        "bytes": 355,
+        "sha256": "84fc153f1a51361240b69558befc9716cbcdabae26c3dbf4d3472ac156c184b0"
+      }
+    },
+    {
+      "id": "shiur-player",
+      "name": "ShiurPlayer",
+      "repository": "dakulefsky/ShiurListener",
+      "releaseTag": "standalone-v0.9.29",
+      "releaseDate": "2026-12-10",
+      "installer": {
+        "asset": "shiur-player-setup-0.9.29.exe",
+        "bytes": 58211840,
+        "sha256": "668825a2df71d19b73e303660f5b26a00b0ec9356fca6b6562846a7c97858cc2"
+      },
+      "portable": {
+        "asset": "shiur-player-windows-x64-0.9.29.zip",
+        "bytes": 53152651,
+        "sha256": "fc8681ce77188b51c05b4eb5a6026c23e6eeffa0950b4bed5dc1b02da2e94cd9"
+      },
+      "correspondingSource": [
+        {
+          "asset": "shiur-player-standalone-source-0.9.29.zip",
+          "bytes": 17068026,
+          "sha256": "d2ab487ce2ef9c8da83db8be4f4cbfd7285ceab22f4b66840f734bf0b6837dd7"
+        }
+      ]
+    }
+  ],
+  "bundlingRules": [
+    "Pin exact release tags and asset names; never download latest at end-user install time.",
+    "Verify every downloaded payload against the SHA-256 digest returned by the GitHub release asset metadata.",
+    "Keep the current app-specific update channels unchanged.",
+    "Include the corresponding KleiKodesh, Hspell, and ShiurPlayer source archives with the offline USB package; do not strip licensing/source materials from the existing release set.",
+    "Do not bundle these baseline releases until the three Suite Home app-switcher PRs are merged and a coordinated release set is published.",
+    "Do not implement license activation inside the installer until the dealer/end-user offline challenge-response process is approved."
+  ]
+}
