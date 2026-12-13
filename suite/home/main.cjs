@@ -24,7 +24,9 @@ app.setAppUserModelId('com.dakulefsky.sefersuite');
 const smokeTest = process.argv.includes('--smoke-test');
 const protocolSmokeTest = process.argv.includes('--protocol-smoke-test');
 if (smokeTest || protocolSmokeTest) {
-  app.setPath('userData', path.join(app.getPath('temp'), 'SeferSuite-SmokeTests'));
+  const smokeDataRoot = path.join(app.getPath('temp'), 'SeferSuite-SmokeTests-' + process.pid);
+  app.setPath('userData', smokeDataRoot);
+  app.setPath('sessionData', path.join(smokeDataRoot, 'session'));
 }
 
 const gotLock = app.requestSingleInstanceLock();
