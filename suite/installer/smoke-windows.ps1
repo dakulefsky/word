@@ -19,7 +19,12 @@ foreach($marker in $markers){New-Item -ItemType Directory -Force (Split-Path $ma
 foreach($fixture in Get-ChildItem $work -File){$hashes[$fixture.FullName]=(Get-FileHash $fixture.FullName).Hash}
 function Assert-Preserved {foreach($file in $hashes.Keys){if(!(Test-Path $file) -or (Get-FileHash $file).Hash -ne $hashes[$file]){throw "User fixture changed: $file"}}}
 function Run-Checked($File,$Arguments){$p=Start-Process -FilePath $File -ArgumentList $Arguments -PassThru; if(!$p.WaitForExit(300000)){throw "Timed out: $File"};if($p.ExitCode -ne 0){throw "Process failed ($($p.ExitCode)): $File"}}
-$rule=New-NetFirewallRule -DisplayName 'Sefer Suite offline setup test' -Direction Outbound -Program $Installer -Action Block -Profile Any
+$rules=@()
+$blockedPrograms=@($Installer,$home)+@($apps.Values)
+$payloadRoot=Join-Path (Split-Path $home) 'resources\suite-payloads'
+$cohort=Get-Content suite/installer/cohort.json -Raw|ConvertFrom-Json
+$blockedPrograms+=@($cohort.applications|ForEach-Object {Join-Path $payloadRoot $_.file})
+foreach($program in $blockedPrograms){$rules+=New-NetFirewallRule -DisplayName 'Sefer Suite offline candidate test' -Direction Outbound -Program $program -Action Block -Profile Any}
 try {
  Run-Checked $Installer '/S /currentuser /COMPONENTS=none'
  if(!(Test-Path $home)){throw 'Suite Home was not installed.'}
@@ -36,6 +41,12 @@ try {
  if($complete.status -ne 'complete' -or $complete.applications.Count -ne 3){throw 'Combined install did not confirm all three components.'}
  foreach($app in $apps.Values){if(!(Test-Path $app)){throw "Missing installed app: $app"}}
  Assert-Preserved
+ # Block bundled helper executables as well before testing normal app startup.
+ foreach($appRoot in @($apps.Values|ForEach-Object {Split-Path $_})){
+   foreach($helper in @(Get-ChildItem $appRoot -Filter *.exe -File -Recurse)){
+     $rules+=New-NetFirewallRule -DisplayName 'Sefer Suite offline candidate helper test' -Direction Outbound -Program $helper.FullName -Action Block -Profile Any
+   }
+ }
  # Actual packaged Home verifies all three detected applications, language/RTL and bridge.
  Run-Checked $home '--smoke-test --smoke-test-all-apps'
  # Exercise the registered protocol through Home and wait for each real app window.
@@ -68,4 +79,4 @@ try {
  $result=@{status='passed'; checks=@('home-only selection','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
-}finally{Remove-NetFirewallRule -Name $rule.Name}
+}finally{foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}

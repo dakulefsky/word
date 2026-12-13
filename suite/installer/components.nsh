@@ -1,3 +1,4 @@
+!ifndef BUILD_UNINSTALLER
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
@@ -77,3 +78,5 @@ FunctionEnd
     Abort
   ${EndIf}
 !macroend
+
+!endif
