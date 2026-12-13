@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('suiteAPI', {
   locateApp: (appId) => ipcRenderer.invoke('suite:locate-app', appId),
   forgetApp: (appId) => ipcRenderer.invoke('suite:forget-app', appId),
   setTheme: (theme) => ipcRenderer.invoke('suite:set-theme', theme),
+  setLanguage: (language) => ipcRenderer.invoke('suite:set-language', language),
   onStateChanged: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, state) => callback(state);
