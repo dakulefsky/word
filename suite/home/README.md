@@ -15,6 +15,7 @@ This is the first working Suite Home prototype. It is a separate application and
 - Automatic detection at the standard per-user / per-machine install locations.
 - Manual **Locate** flow for existing installations.
 - Launch an application as a separate process.
+- Open a supported Ktav document or PDF directly from Suite Home, passing the selected file safely to the existing app.
 - Save application paths, appearance, and interface language locally.
 - Light and dark appearance.
 - English and Hebrew interface with right-to-left layout.
