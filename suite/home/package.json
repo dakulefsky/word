@@ -39,7 +39,8 @@
           ]
         }
       ],
-      "artifactName": "Sefer-Suite-Setup-${version}.${ext}"
+      "artifactName": "Sefer-Suite-Setup-${version}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
