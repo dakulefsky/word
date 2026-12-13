@@ -1,0 +1,17 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('suiteAPI', {
+  getState: () => ipcRenderer.invoke('suite:get-state'),
+  launchApp: (appId) => ipcRenderer.invoke('suite:launch-app', appId),
+  locateApp: (appId) => ipcRenderer.invoke('suite:locate-app', appId),
+  forgetApp: (appId) => ipcRenderer.invoke('suite:forget-app', appId),
+  setTheme: (theme) => ipcRenderer.invoke('suite:set-theme', theme),
+  onStateChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('suite:state-changed', listener);
+    return () => ipcRenderer.removeListener('suite:state-changed', listener);
+  },
+});
