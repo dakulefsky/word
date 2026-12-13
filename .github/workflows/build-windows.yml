@@ -2,6 +2,9 @@ name: Build Windows Installer (Ktav)
 
 on:
   push:
+    paths-ignore:
+      - 'suite/**'
+      - '.github/workflows/suite-*.yml'
     branches:
       - main
       - suite-foundation
@@ -9,6 +12,9 @@ on:
     tags:
       - 'v*'
   pull_request:
+    paths-ignore:
+      - 'suite/**'
+      - '.github/workflows/suite-*.yml'
     branches:
       - main
   workflow_dispatch:
