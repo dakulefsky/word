@@ -33,7 +33,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "Sefer-Suite-Setup-${version}.${ext}"
@@ -47,6 +49,14 @@
       "shortcutName": "Sefer Suite",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
-    }
+    },
+    "protocols": [
+      {
+        "name": "Sefer Suite",
+        "schemes": [
+          "sefer-suite"
+        ]
+      }
+    ]
   }
 }
