@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
 if (process.platform !== 'win32') {
@@ -30,6 +31,9 @@ for (const [label, args] of [
   if (result.error) throw result.error;
   if (result.signal || result.status !== 0) {
     throw new Error('Packaged Suite Home ' + label + ' check failed (status ' + (result.status ?? 'unknown') + ', signal ' + (result.signal ?? 'none') + ').');
+  }
+  if (result.pid) {
+    fs.rmSync(path.join(os.tmpdir(), 'SeferSuite-SmokeTests-' + result.pid), { recursive: true, force: true });
   }
 }
 process.stdout.write('Packaged Suite Home smoke tests passed.\\n');
