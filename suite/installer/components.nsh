@@ -1,3 +1,4 @@
+!include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"

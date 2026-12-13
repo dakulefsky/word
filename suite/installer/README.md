@@ -1,58 +1,35 @@
-# Combined Suite Installer — Payload Plan
+# Combined Sefer Suite Windows candidate
 
-Status: planning baseline only. No installer payloads are downloaded or redistributed by this document.
+The combined NSIS installer packages Suite Home and exact builds of Ktav, Otzar Seforim and ShiurPlayer. It works from local payloads, offers component checkboxes, and supports Home-only or selected-app installation. Each application keeps its own engine, profile, executable and update channel. Removing Suite Home does not remove those applications or their data.
 
-## Current published release baseline
+## Build and inspect
 
-The latest published release assets inspected on 13 December 2026 are:
+The `suite-candidate.yml` workflow builds the immutable revisions in `cohort.json`, gathers their installers and corresponding component source archives, and runs:
 
-| Application | Release | Windows setup size |
-|---|---:|---:|
-| Ktav | v2.3.3 | 583,071,870 bytes |
-| Otzar Seforim | v1.3.6 | 177,924,542 bytes |
-| ShiurPlayer | standalone-v0.9.29 | 58,211,840 bytes |
-| **Three setup files** | | **819,208,252 bytes (~781 MiB)** |
+```sh
+node --test suite/installer/test/*.test.cjs
+node suite/installer/stage.cjs <downloaded-artifacts> suite/installer/cohort.json
+cd suite/home
+npm ci
+npx electron-builder --win nsis --x64 --publish never --config ../installer/combined.config.cjs
+```
 
-The corresponding source archives currently published alongside Ktav and ShiurPlayer add another 386,924,529 bytes. With those archives, the current app payload set is approximately 1.12 GiB before the Suite Home installer, license files, documentation, and free space.
+Generate the Windows icon with `suite/home/scripts/create-icon.ps1` before packaging. Output is `suite/home/release-complete/Sefer-Suite-Complete-0.2.0-candidate.exe`. The workflow uploads the actual installer, SHA-256/size inventory, payload inventory and Windows integration results. A workflow being present or a build starting is not evidence that its smoke tests passed; inspect that run's result.
 
-**USB sizing:** a 1 GB drive is not sufficient. A 4 GB drive is the practical minimum for this baseline; 8 GB is the safer distribution choice for future versions and additional documentation.
+Payload staging signs the exact manifest with an ephemeral candidate key; the installer pins its public key and verifies every selected installer and source archive before executing anything. The private candidate key is discarded. This protects payload integrity within that candidate; it does not replace production Authenticode signing or establish a trusted release publisher.
 
-Exact asset names, SHA-256 digests, and sizes are pinned in `payloads-baseline.json`.
+## Installation and preservation
 
-## Important release coordination
+Home is always installed. Interactive installation offers three component checkboxes. Automation supports `/S /currentuser /COMPONENTS=none`, `ktav`, or comma-separated known application IDs. Unknown selections are rejected. App installers use their existing per-user installation paths and silent modes.
 
-These published releases predate the pending Suite Home app-switcher changes:
+The runtime refuses to replace an app with an unknown version or while it is running, skips a newer installed version, and records partial failures honestly. It does not kill apps, remove profiles or roll back by deleting installed applications. A failed component can be retried after closing it. Diagnostics are local at `%LOCALAPPDATA%\SeferSuite\last-install-error.json`.
 
-- Ktav's Suite Home command is in the Suite foundation PR.
-- Otzar Seforim's Suite Home command and shared interface typography are in [PDF PR #21](https://github.com/dakulefsky/PDF/pull/21).
-- ShiurPlayer's Suite Home command is in [ShiurPlayer PR #4](https://github.com/dakulefsky/ShiurPlayer/pull/4).
+The Windows smoke script checks Home-only, Ktav-only, all-component installation, repair, detection, English/Hebrew RTL, preservation markers and independent Ktav/PDF handoff after removing Home. ShiurPlayer's separate Windows job checks its native UI, VLC and installer. The silent selection checks do not constitute an interactive checkbox usability test. The smoke firewall rule blocks the outer setup process only; it is not a network-isolation test of every child process.
 
-Do not bundle the current release set as the final Suite release. First merge and publish a coordinated set containing the protocol shortcuts, then update the payload manifest and hashes.
+## Component rights and activation
 
-## Installer architecture
+Include the corresponding Klei Kodesh, Hspell and ShiurPlayer source archives and all existing notices. Their existing component rights remain intact; no new GPL/AGPL dependency is added. Source archives remain available in the installed payload directory and in the build artifacts.
 
-The eventual Suite installer should:
+Commercial activation covers Suite-owned code/services only. See [the offline design and remaining release gates](../licensing/DESIGN.md). Review candidates explicitly show unactivated status and do not enforce activation. Do not ship production enforcement without configured public authority keys, secure office issuance and supported-hardware validation. The independent apps and existing files are never locked by Suite activation.
 
-1. Verify its signed payload manifest before running any component installer.
-2. Install the three existing applications using their existing verified installers, preserving each application's own runtime and updater.
-3. Install Suite Home and register the `sefer-suite://home` protocol.
-4. Write a small Suite manifest containing app IDs, installed versions, and resolved executable paths.
-5. Offer repair and component selection.
-6. Preserve all existing user data during install, repair, update, and uninstall.
-7. Keep activation separate from payload installation until the dealer/end-user offline activation process is finalized.
-
-The installer must not fetch application binaries from the internet on the end-user computer. The USB package is self-contained.
-
-## Licensing and offline activation
-
-The selected commercial model is perpetual, computer-bound licensing with dealer and end-user activation. A USB file alone cannot enforce one-time use: the entitlement needs a signed activation record and a controlled redemption process.
-
-The installer must not invent a device fingerprint, silently contact a server, or collect hardware identifiers. Implement activation only after the exact offline challenge-response flow and privacy behavior are specified.
-
-## Release integrity
-
-- Pin exact tags and asset names; never use a moving "latest" URL in the final installer.
-- Verify every binary against a SHA-256 digest before installation.
-- Preserve the corresponding KleiKodesh, Hspell, and ShiurPlayer source archives supplied with the current release set.
-- Preserve each application's existing updater and bug-fix policy.
-- Produce a final inventory with file size and SHA-256 for every USB payload.
+No workflow publishes an app release or changes an update feed. Production Authenticode signing, approved issuer configuration and final human acceptance remain release gates. `payloads-baseline.json` preserves the historical published-release inventory; it is not used to fetch moving release binaries into candidates. Use the generated candidate inventory for actual USB size and payload hashes. A 4 GB USB drive is a practical minimum; check the built output before distribution.
