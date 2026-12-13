@@ -6,7 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --check main.cjs && node --check preload.cjs && node --check registry.cjs && node --check renderer.js && node --check scripts/smoke-packaged.cjs && node --test test/*.test.cjs",
+    "test": "node --check main.cjs && node --check preload.cjs && node --check registry.cjs && node --check renderer.js && node --check scripts/smoke-packaged.cjs && node --test",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "smoke:packaged": "node scripts/smoke-packaged.cjs"
   },
