@@ -1,0 +1,73 @@
+# Sefer Suite Home (prototype)
+
+A lightweight, offline-first Windows launcher for the three independent desktop applications:
+
+- **ShiurPlayer** — audio library and shiur playback.
+- **Ktav (כתב)** — Hebrew-first word processor.
+- **Otzar Seforim (אוצר הספרים)** — PDF sefer reader and offline OCR.
+
+This is the first working Suite Home prototype. It is a separate application and does not embed or rewrite the three existing apps.
+
+## Current scope
+
+- Home screen with three application cards.
+- Application management screen.
+- Automatic detection at the standard per-user / per-machine install locations.
+- Manual **Locate** flow for existing installations.
+- Launch an application as a separate process.
+- Save application paths and appearance locally.
+- Light and dark appearance.
+- Clear placeholder pages for Suite updates and licensing, without changing existing app update or license behavior.
+- Node built-in tests for app registration and path validation.
+
+## Deliberate boundaries
+
+- Windows x64 is the target for the first packaged release.
+- App paths are stored in the Suite's own Electron user-data folder in suite-config.json.
+- The Suite does not scan personal folders, import app databases, copy documents, or move user data.
+- Each app keeps its existing runtime, user-data directory, and update mechanism.
+- No activation request, hardware fingerprint, cloud account, or background service is implemented in this prototype.
+- App switching menus inside Ktav, Otzar Seforim, and ShiurPlayer are a later integration step.
+- This prototype is not yet the combined installer and does not bundle the three applications.
+
+## Develop
+
+Requires Node.js 22 or later and npm.
+
+```powershell
+cd suite/home
+npm install
+npm test
+npm start
+```
+
+For Windows x64 installer packaging:
+
+```powershell
+npm run dist:win
+```
+
+The installer is written to suite/home/release/. Test on a clean Windows account before distributing.
+
+## First launch
+
+1. Open **Applications**.
+2. If an app is already detected, it will show as Connected.
+3. Otherwise choose **Locate** and select the installed app's .exe file, not its setup program.
+4. Use **Open** to launch it. The app runs independently of Suite Home.
+
+Known standard locations are checked automatically:
+
+- %LOCALAPPDATA%\Programs\ShiurPlayer\Shiur Player.exe
+- %LOCALAPPDATA%\Programs\Ktav\Ktav.exe
+- %LOCALAPPDATA%\Programs\Otzar Seforim\Otzar Seforim.exe
+
+Installations in custom locations can be connected with **Locate**.
+
+## Next stages
+
+1. Add a signed Suite manifest written by the combined installer.
+2. Add validated file handoff and app-switcher commands.
+3. Add coordinated bug-fix update status while delegating to existing app updaters.
+4. Design and test the dealer / end-user machine-bound activation flow.
+5. Build a combined installer with component selection, repair, and data-preserving uninstall.
