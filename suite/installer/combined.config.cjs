@@ -3,7 +3,7 @@ const base=require('../home/package.json').build;
 module.exports={
  ...base,
  directories:{output:'release-complete'},
- extraResources:[
+ extraResources:[...(base.extraResources || []),
   {from:path.join(__dirname,'runtime'),to:'suite-installer'},
   {from:path.join(__dirname,'../home/registry.cjs'),to:'suite-installer/registry.cjs'},
   {from:path.join(__dirname,'../home/discovery.cjs'),to:'suite-installer/discovery.cjs'},

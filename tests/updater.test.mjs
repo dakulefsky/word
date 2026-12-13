@@ -39,7 +39,7 @@ test('Windows release workflow builds checksum-verified update assets and protec
   assert.match(workflow, /softprops\/action-gh-release@v2/);
   assert.match(workflow, /release\/SHA256SUMS/);
   assert.match(workflow, /Ktav-Setup-\*\.exe/);
-  assert.match(main, /scheduleUpdateChecks/);
+  assert.doesNotMatch(main, /scheduleUpdateChecks/);
   assert.match(main, /ktav:checkForUpdates/);
   assert.match(main, /ktav:cancelUpdateDownload/);
   assert.match(main, /ktav:checkUpdateInstallSafety/);

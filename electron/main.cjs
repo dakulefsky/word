@@ -547,31 +547,8 @@ if (!gotLock) {
     if (!suiteSmokeTest) void startOtzariaBridge().catch((error) => {
       console.error('Ktav Otzaria bridge could not start:', error);
     });
-    if (!suiteSmokeTest) scheduleUpdateChecks();
+    // Update checks are initiated explicitly through the existing Updates dialog.
   });
-}
-
-function scheduleUpdateChecks() {
-  if (!app.isPackaged || process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_FILE) return;
-  const check = async () => {
-    try {
-      const info = await fetchLatestRelease(app);
-      if (!info.available) return;
-      windows.forEach((win) => {
-        if (!win.isDestroyed()) win.webContents.send('ktav:updateAvailable', {
-          latestVersion: info.latestVersion,
-          currentVersion: info.currentVersion,
-        });
-      });
-    } catch (error) {
-      // Update checks are best-effort; offline use must never be interrupted.
-      console.info('Ktav update check skipped:', error.message);
-    }
-  };
-  const initial = setTimeout(check, 12000);
-  initial.unref?.();
-  const recurring = setInterval(check, 6 * 60 * 60 * 1000);
-  recurring.unref?.();
 }
 
 app.on('window-all-closed', () => {

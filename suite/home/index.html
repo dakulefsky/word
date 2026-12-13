@@ -139,9 +139,15 @@
           <div class="page-heading compact-heading"><div><div class="eyebrow" data-i18n="yourPurchase">YOUR PURCHASE</div><h1 id="license-title" data-i18n="license">License</h1><p class="page-intro" data-i18n="licenseIntro">The Suite's licensing and activation details.</p></div></div>
           <div class="feature-panel">
             <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg></div>
-            <div><h2 data-i18n="licenseCardTitle">Suite activation is not enabled yet.</h2><p data-i18n="licenseTextOne">The planned model is a perpetual license for one computer, with dealer and end-user activation. The combined installer and offline activation process are being designed together.</p><p data-i18n="licenseTextTwo">Your existing applications and their current licensing or update behavior are not changed by this launcher.</p></div>
+            <div><h2 id="license-status">Review version — not activated</h2><p data-i18n="licenseTextOne">A perpetual license for the Suite on one computer. Bug fixes are included; feature-edition upgrades and computer transfers are not.</p><p data-i18n="licenseTextTwo">This covers the Suite’s own code and services. Your independent applications, their licenses and your files remain unchanged.</p></div>
           </div>
-          <div class="small-print" data-i18n="licenseFoot">No device identifier is collected and no activation request is sent by this prototype.</div>
+          <div class="settings-card activation-panel">
+            <p data-i18n="activationHelp">Select your dealer's purchase file, export a request from this computer, and import the response supplied by the office.</p>
+            <label class="activation-consent"><input id="activation-consent" type="checkbox"><span data-i18n="activationConsent">I agree to bind the Suite license to this computer. Raw hardware identifiers will not be exported.</span></label>
+            <div class="app-actions"><button id="export-activation" type="button" class="secondary-button" data-i18n="exportActivation" disabled>Export activation request</button><button id="import-activation" type="button" class="primary-button" data-i18n="importActivation" disabled>Import activation response</button></div>
+            <p id="activation-hint" class="small-print"></p>
+          </div>
+          <div class="small-print" data-i18n="licenseFoot">With your consent, a device binding is computed locally. Raw hardware identifiers are never exported. No activation file is sent over the internet by the Suite.</div>
         </section>
 
         <section class="view" id="view-settings" aria-labelledby="settings-title">
@@ -159,7 +165,7 @@
       <div><span class="status-mark"></span><span>SEFER SUITE</span><span class="status-separator">/</span><span id="footer-status">Checking applications…</span></div>
       <div class="status-right"><span data-i18n="offlineFirst">OFFLINE-FIRST</span><span class="status-separator">·</span><span id="suite-version">Version 0.1.0</span></div>
     </footer>
-    <div class="toast" role="status" aria-live="polite" id="toast" role="status" aria-live="polite"></div>
+    <div class="toast" role="status" aria-live="polite" id="toast"></div>
   </div>
   <script src="./renderer.js"></script>
 </body>

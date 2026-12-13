@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate offline activation design
+        run: node --test suite/licensing/test/*.test.cjs
       - name: Run launcher registry tests
         working-directory: suite/home
         run: npm test
@@ -49,6 +51,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate Windows device binding and offline activation
+        env:
+          SEFER_TEST_DEVICE_BINDING: '1'
+        run: node --test suite/licensing/test/*.test.cjs
       - name: Install launcher dependencies
         working-directory: suite/home
         run: npm install --no-audit --no-fund

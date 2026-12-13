@@ -233,3 +233,8 @@ html[dir="rtl"] .statusbar { direction: ltr; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 @media (forced-colors: active) { .nav-item.active { outline: 2px solid Highlight; } .app-state { border: 1px solid currentColor; } }
+
+.activation-panel { margin-top: 18px; padding: 20px; }
+.activation-panel p { font-size: 13px; line-height: 1.6; }
+.activation-consent { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; font-size: 13px; line-height: 1.6; }
+.activation-consent input { margin-top: 5px; accent-color: var(--accent); }

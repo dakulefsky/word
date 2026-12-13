@@ -8,6 +8,20 @@ const ICONS = {
 
 const STRINGS = {
   en: {
+    activationHelp: "Select the purchase file from your dealer, export a request from this computer, and import the response supplied by the office.",
+    activationConsent: "I agree to bind the Suite license to this computer. Raw hardware identifiers will not be exported.",
+    exportActivation: "Export activation request",
+    importActivation: "Import activation response",
+    licenseReview: "Review version — not activated",
+    licenseActive: "Perpetual license activated",
+    licenseTest: "Review activation — test only",
+    licenseReady: "Ready for offline activation",
+    licenseInvalid: "Activation does not match this computer",
+    licenseNotConfigured: "Activation issuance is not configured in this review build.",
+    licenseConsentHint: "Accept computer binding above to export or import an activation file.",
+    activationRequired: "Activate the Suite launcher to use this command. Your applications still work independently.",
+    requestExported: "Request saved. Take it to your dealer or office for activation.",
+    activationImported: "The Suite is activated on this computer.",
     brandSubtitle: 'Your Torah workspace',
     refreshApps: 'Refresh applications',
     appearanceLabel: 'Switch appearance',
@@ -47,9 +61,9 @@ const STRINGS = {
     yourPurchase: 'YOUR PURCHASE',
     licenseIntro: "The Suite's licensing and activation details.",
     licenseCardTitle: 'Suite activation is not enabled yet.',
-    licenseTextOne: 'The planned model is a perpetual license for one computer, with dealer and end-user activation. The combined installer and offline activation process are being designed together.',
-    licenseTextTwo: 'Your existing applications and their current licensing or update behavior are not changed by this launcher.',
-    licenseFoot: 'No device identifier is collected and no activation request is sent by this prototype.',
+    licenseTextOne: "A perpetual license for the Suite on one computer. Bug fixes are included; feature-edition upgrades and computer transfers are not.",
+    licenseTextTwo: "This covers the Suite’s own code and services. Your independent applications, their licenses and your files remain unchanged.",
+    licenseFoot: "With your consent, a device binding is computed locally. Raw hardware identifiers are never exported. No activation file is sent over the internet by the Suite.",
     preferences: 'PREFERENCES',
     settingsIntro: 'Make the Suite feel comfortable on your computer.',
     appearance: 'Appearance',
@@ -88,6 +102,20 @@ const STRINGS = {
     },
   },
   he: {
+    activationHelp: "יש לבחור את קובץ הרכישה שקיבלת מהמשווק, לשמור בקשה ממחשב זה, ולייבא את קובץ ההפעלה שהמשרד מספק.",
+    activationConsent: "אני מסכים לשייך את רישיון החבילה למחשב זה. מזהי החומרה המקוריים לא ייוצאו.",
+    exportActivation: "שמירת בקשת הפעלה",
+    importActivation: "ייבוא קובץ הפעלה",
+    licenseReview: "גרסת בדיקה — ללא הפעלה",
+    licenseActive: "הרישיון הקבוע הופעל",
+    licenseTest: "הפעלת בדיקה בלבד",
+    licenseReady: "מוכן להפעלה ללא רשת",
+    licenseInvalid: "קובץ ההפעלה אינו מתאים למחשב זה",
+    licenseNotConfigured: "הנפקת רישיונות אינה מוגדרת בגרסת בדיקה זו.",
+    licenseConsentHint: "יש לאשר למעלה את שיוך הרישיון למחשב כדי לשמור או לייבא קובץ הפעלה.",
+    activationRequired: "יש להפעיל את רישיון החבילה כדי להשתמש בפקודה זו. היישומים ממשיכים לפעול בנפרד.",
+    requestExported: "הבקשה נשמרה. יש להעביר אותה למשווק או למשרד לצורך ההפעלה.",
+    activationImported: "רישיון החבילה הופעל במחשב זה.",
     refreshApps: 'רענון יישומים',
     appearanceLabel: 'החלפת מראה',
     actionFailed: 'לא ניתן להשלים את הבקשה. נא לנסות שוב.',
@@ -127,9 +155,9 @@ const STRINGS = {
     yourPurchase: 'הרכישה שלך',
     licenseIntro: 'פרטי הרישיון וההפעלה של החבילה.',
     licenseCardTitle: 'הפעלת החבילה עדיין אינה זמינה.',
-    licenseTextOne: 'המודל המתוכנן הוא רישיון קבוע למחשב אחד, עם הפעלה באמצעות המשווק והמשתמש. תוכנת ההתקנה המאוחדת ותהליך ההפעלה ללא חיבור לאינטרנט מתוכננים יחד.',
-    licenseTextTwo: 'תוכנת ההפעלה אינה משנה את הרישיונות או את אופן העדכון הקיימים של היישומים.',
-    licenseFoot: 'אב־טיפוס זה אינו אוסף מזהה מכשיר ואינו שולח בקשת הפעלה.',
+    licenseTextOne: "רישיון קבוע לחבילה במחשב אחד. תיקוני תקלות כלולים; שדרוגי מהדורה והעברת הרישיון למחשב אחר אינם כלולים.",
+    licenseTextTwo: "הרישיון חל על הקוד והשירותים של החבילה עצמה. היישומים העצמאיים, רישיונותיהם והקבצים שלך נשארים ללא שינוי.",
+    licenseFoot: "בהסכמתך מחושב במחשב מזהה לצורך שיוך הרישיון. מזהי החומרה המקוריים אינם מיוצאים. החבילה אינה שולחת קובצי הפעלה דרך האינטרנט.",
     preferences: 'העדפות',
     settingsIntro: 'התאם את סביבת העבודה לנוחותך.',
     appearance: 'מראה',
@@ -283,6 +311,7 @@ function render(state) {
   document.documentElement.dataset.theme = state.theme === 'dark' ? 'dark' : 'light';
   applyLanguage(state.language);
 
+  renderLicense();
   const apps = Array.isArray(state.apps) ? state.apps : [];
   const count = Number(state.installedCount) || 0;
   const total = Number(state.totalCount) || 3;
@@ -308,6 +337,16 @@ function render(state) {
   });
 }
 
+function renderLicense() {
+  const license=currentState?.license || {mode:'review-candidate',configured:false,status:'not-activated'};
+  const key=license.status==='active' ? (license.mode==='production'?'licenseActive':'licenseTest') : license.status==='invalid'?'licenseInvalid':license.mode==='review-candidate'?'licenseReview':'licenseReady';
+  document.getElementById('license-status').textContent=t(key);
+  const consent=document.getElementById('activation-consent').checked;
+  document.getElementById('export-activation').disabled=!license.configured || !consent;
+  document.getElementById('import-activation').disabled=!license.configured || !consent;
+  document.getElementById('activation-hint').textContent=!license.configured?t('licenseNotConfigured'):consent?'':t('licenseConsentHint');
+}
+
 function setView(viewName) {
   document.querySelectorAll('.view').forEach((view) => {
     view.classList.toggle('active', view.id === 'view-' + viewName);
@@ -328,7 +367,8 @@ async function refreshState() {
 
 async function launchApp(appId) {
   try {
-    await window.suiteAPI.launchApp(appId);
+    const result=await window.suiteAPI.launchApp(appId);
+    if(result?.activationRequired){setView('license');showToast(t('activationRequired'));return;}
     const app = currentState?.apps?.find((item) => item.id === appId);
     showToast(t('opening') + ' ' + (language() === 'he' ? (app?.hebrew || 'יישום') : (app?.name || 'application')) + '…');
   } catch (error) {
@@ -339,6 +379,7 @@ async function launchApp(appId) {
 async function openFileInApp(appId) {
   try {
     const result = await window.suiteAPI.openFile(appId);
+    if(result?.activationRequired){setView('license');showToast(t('activationRequired'));return;}
     if (result?.opened) {
       const app = currentState?.apps?.find((item) => item.id === appId);
       showToast(t('opening') + ' ' + (language() === 'he' ? (app?.hebrew || 'יישום') : (app?.name || 'application')) + '…');
@@ -360,6 +401,17 @@ async function locateApp(appId) {
 }
 
 document.addEventListener('click', async (event) => {
+  const activation=event.target.closest('#export-activation,#import-activation');
+  if(activation) {
+    activation.disabled=true;
+    try {
+      const consent=document.getElementById('activation-consent').checked;
+      const result=activation.id==='export-activation'?await window.suiteAPI.exportActivation(consent):await window.suiteAPI.importActivation(consent);
+      if(result?.exported)showToast(t('requestExported'));
+      if(result?.activated){await refreshState();showToast(t('activationImported'));}
+    }catch(error){showToast(error?.message||t('actionFailed'),true);}finally{renderLicense();}
+    return;
+  }
   if (event.target.closest('#refresh-apps')) {
     const button=document.getElementById('refresh-apps');button.disabled=true;
     try { render(await window.suiteAPI.refresh()); } catch(error) { showToast(error?.message || t('actionFailed'),true); } finally { button.disabled=false; }
@@ -440,6 +492,8 @@ document.addEventListener('click', async (event) => {
   }
 });
 
+document.getElementById('activation-consent').addEventListener('change',renderLicense);
+window.suiteAPI.onActivationRequired(()=>{setView('license');showToast(t('activationRequired'));});
 window.suiteAPI.onStateChanged((state) => render(state));
 
 refreshState().catch((error) => {

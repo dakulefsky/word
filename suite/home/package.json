@@ -29,7 +29,9 @@
       "settings.cjs",
       "handoff.cjs",
       "discovery.cjs",
-      "messages.cjs"
+      "messages.cjs",
+      "licensing.cjs",
+      "license-policy.json"
     ],
     "directories": {
       "output": "release"
@@ -62,6 +64,12 @@
         "schemes": [
           "sefer-suite"
         ]
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../licensing/core.cjs",
+        "to": "suite-license/core.cjs"
       }
     ]
   }

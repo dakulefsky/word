@@ -3,7 +3,7 @@
   "status": "unsigned-review-candidate",
   "applications": [
     {"id":"ktav","version":"2.3.4","commit":"self","file":"Ktav-Setup-2.3.4-x64.exe"},
-    {"id":"otzar-seforim","version":"1.3.7","commit":"ab70d343d61d25c5b6c2815b096fa901d56d82cf","file":"Otzar-Seforim-Setup-1.3.7.exe"},
+    {"id":"otzar-seforim","version":"1.3.7","commit":"7c26b075f1373d009d21cc8c64273eb7c691d517","file":"Otzar-Seforim-Setup-1.3.7.exe"},
     {"id":"shiur-player","version":"0.9.30","commit":"4e919413e44d8fd96fdc99d508c6aae51d5e5d10","file":"shiur-player-setup-0.9.30.exe"}
   ],
   "sourceArchives": ["KleiKodesh-Source.zip","Hspell-Source.tar.gz","shiur-player-standalone-source-0.9.30.zip"]

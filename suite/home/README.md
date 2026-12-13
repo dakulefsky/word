@@ -1,4 +1,4 @@
-# Sefer Suite Home (prototype)
+# Sefer Suite Home
 
 A lightweight, offline-first Windows launcher for the three independent desktop applications:
 
@@ -6,20 +6,20 @@ A lightweight, offline-first Windows launcher for the three independent desktop 
 - **Ktav (כתב)** — Hebrew-first word processor.
 - **Otzar Seforim (אוצר הספרים)** — PDF sefer reader and offline OCR.
 
-This is the first working Suite Home prototype. It is a separate application and does not embed or rewrite the three existing apps.
+Suite Home is an installable review candidate. It is a separate application and does not embed or rewrite the three existing apps.
 
 ## Current scope
 
 - Home screen with three application cards.
 - Application management screen.
-- Automatic detection at the standard per-user / per-machine install locations.
+- Detection through the Suite installation record, Windows uninstall registry and standard per-user / per-machine locations.
 - Manual **Locate** flow for existing installations.
 - Launch an application as a separate process.
 - Open a supported Ktav document or PDF directly from Suite Home, passing the selected file safely to the existing app.
 - Save application paths, appearance, and interface language locally.
 - Light and dark appearance.
 - English and Hebrew interface with right-to-left layout.
-- Clear placeholder pages for Suite updates and licensing, without changing existing app update or license behavior.
+- Offline purchase/request/response activation for Suite-owned functionality; review builds explicitly remain unactivated with enforcement disabled. Existing component rights and app update channels are retained.
 - Node built-in tests for app registration and path validation.
 - A Windows packaged-app smoke test that verifies the real Electron window, preload bridge, three app cards, all five navigation views, and the registered sefer-suite://home protocol.
 
@@ -29,9 +29,9 @@ This is the first working Suite Home prototype. It is a separate application and
 - App paths are stored in the Suite's own Electron user-data folder in suite-config.json.
 - The Suite does not scan personal folders, import app databases, copy documents, or move user data.
 - Each app keeps its existing runtime, user-data directory, and update mechanism.
-- No activation request, hardware fingerprint, cloud account, or background service is implemented in this prototype.
-- Packaged Suite Home registers the Windows sefer-suite://home protocol. Ktav's File menu already has the Suite Home command in this branch; draft integration PRs add the same entry to Otzar Seforim and ShiurPlayer.
-- This prototype is not yet the combined installer and does not bundle the three applications.
+- Device binding is collected only with activation consent; no mandatory account or cloud service is used. See [activation design](../licensing/DESIGN.md).
+- Packaged Suite Home registers the sefer-suite protocol; all three development branches provide Home and sibling-application switching.
+- The separate [combined installer](../installer/) packages pinned component builds, selectable installation and corresponding component source archives. Removing Home leaves the independent applications and their data intact.
 
 ## Develop
 

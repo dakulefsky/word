@@ -10,3 +10,10 @@ coverage/
 
 suite/installer/staged/
 suite/installer/runtime/trust.cjs
+
+office-private.pem
+redemptions.json
+redemptions.lock
+*.sefer-purchase.json
+*.sefer-request.json
+*.sefer-license.json
