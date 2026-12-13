@@ -1,0 +1,120 @@
+name: Rebuild and test Suite installer from verified component candidates
+on:
+  workflow_dispatch:
+    inputs:
+      component_run_id:
+        description: Completed suite-candidate component build run
+        type: string
+        required: true
+  push:
+    branches: [suite-foundation]
+    paths: ['.github/workflows/suite-installer-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  combined:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source build provenance
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.component_run_id || '49174662848' }}
+        shell: pwsh
+        run: |
+          $required=@('ktav / build-hspell-dictionary','ktav / build-windows','pdf / build-windows','player / desktop (windows-latest)','player / desktop (ubuntu-latest)')
+          $deadline=(Get-Date).AddMinutes(25)
+          do {
+            $source=gh api "repos/dakulefsky/word/actions/runs/$env:SOURCE_RUN" | ConvertFrom-Json
+            if($LASTEXITCODE -ne 0 -or $source.head_branch -ne 'suite-foundation' -or $source.path -ne '.github/workflows/suite-candidate.yml'){throw 'Untrusted source workflow run.'}
+            $jobs=(gh api "repos/dakulefsky/word/actions/runs/$env:SOURCE_RUN/jobs?per_page=100" | ConvertFrom-Json).jobs
+            if($LASTEXITCODE -ne 0){throw 'Could not inspect source jobs.'}
+            $selected=@($jobs | Where-Object { $_.name -in $required })
+            if(@($selected|Where-Object {$_.status -eq 'completed' -and $_.conclusion -ne 'success'}).Count){throw 'A source component build failed.'}
+            if($selected.Count -eq 5 -and @($selected|Where-Object {$_.conclusion -eq 'success'}).Count -eq 5){break}
+            if((Get-Date) -gt $deadline){throw 'Source component builds did not finish.'}
+            Start-Sleep -Seconds 15
+          }while($true)
+          $saved=gh api "repos/dakulefsky/word/contents/suite/installer/cohort.json?ref=$($source.head_sha)" | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0){throw 'Could not inspect source cohort.'}
+          $old=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($saved.content))|ConvertFrom-Json
+          $current=Get-Content suite/installer/cohort.json -Raw|ConvertFrom-Json
+          if(($old|ConvertTo-Json -Depth 10 -Compress) -ne ($current|ConvertTo-Json -Depth 10 -Compress)){throw 'Component source cohort differs; rebuild components.'}
+          "sha=$($source.head_sha)" | Add-Content $env:GITHUB_OUTPUT
+          "run=$env:SOURCE_RUN" | Add-Content $env:GITHUB_OUTPUT
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ktav-windows-*
+          path: candidate-artifacts/ktav
+          merge-multiple: true
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          name: Otzar-Seforim-Windows-Installer
+          path: candidate-artifacts/pdf
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          name: windows-candidate
+          path: candidate-artifacts/player
+      - name: Validate installer safety logic
+        run: node --test suite/installer/test/*.test.cjs
+      - name: Stage exact verified component builds and corresponding sources
+        env:
+          KTAV_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: node suite/installer/stage.cjs candidate-artifacts suite/installer/cohort.json
+      - name: Install Suite Home build dependencies
+        working-directory: suite/home
+        run: npm ci --no-audit --no-fund
+      - name: Generate shared Windows icon
+        working-directory: suite/home
+        run: ./scripts/create-icon.ps1
+      - name: Build the full offline installer
+        working-directory: suite/home
+        run: npx electron-builder --config ../installer/combined.config.cjs --win nsis --x64 --publish never
+      - name: Install, select components, repair, preserve data and test independent apps
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem suite/home/release-complete/Sefer-Suite-Complete-*-candidate.exe | Select-Object -First 1
+          if (!$setup) { throw 'Combined installer was not created.' }
+          ./suite/installer/smoke-windows.ps1 -Installer $setup.FullName
+      - name: Preserve installer diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $errorFile=Join-Path $env:LOCALAPPDATA 'SeferSuite/last-install-error.json'
+          $target=Join-Path $env:RUNNER_TEMP 'SeferSuite-Integration'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          if(Test-Path $errorFile){Copy-Item $errorFile $target -Force}
+      - name: Inventory actual installer output
+        shell: pwsh
+        run: |
+          Get-ChildItem suite/home/release-complete/*.exe | ForEach-Object {
+            $hash=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)" | Add-Content suite/home/release-complete/SHA256SUMS -Encoding ascii
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sefer-suite-complete-review-candidate
+          path: |
+            suite/home/release-complete/*.exe
+            suite/home/release-complete/SHA256SUMS
+            suite/installer/staged/candidate-inventory.json
+            suite/home/release-complete/builder-debug.yml
+            ${{ runner.temp }}/SeferSuite-Integration/*.json
+          if-no-files-found: warn
+          retention-days: 30

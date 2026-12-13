@@ -4,7 +4,7 @@ async function find(root,name){for(const entry of await fs.readdir(root,{withFil
 async function stage(input,cohortFile){
  const cohort=JSON.parse(await fs.readFile(cohortFile,'utf8'));const target=path.join(__dirname,'staged');await fs.mkdir(target,{recursive:true});const applications=[];const sources=[];
  async function copy(name){const from=await find(input,name);if(!from)throw new Error('Candidate artifact missing: '+name);const to=path.join(target,name);await fs.copyFile(from,to);return {file:name,bytes:(await fs.stat(to)).size,sha256:await hashFile(to)};}
- for(const app of cohort.applications){if(app.commit==='self')app.commit=process.env.GITHUB_SHA;if(!/^[a-f0-9]{40}$/.test(app.commit))throw new Error('Missing immutable component source revision.');applications.push({...await copy(app.file),id:app.id,version:app.version,commit:app.commit});}
+ for(const app of cohort.applications){if(app.commit==='self')app.commit=process.env.KTAV_SOURCE_SHA || process.env.GITHUB_SHA;if(!/^[a-f0-9]{40}$/.test(app.commit))throw new Error('Missing immutable component source revision.');applications.push({...await copy(app.file),id:app.id,version:app.version,commit:app.commit});}
  for(const name of cohort.sourceArchives)sources.push(await copy(name));
  const manifest={schemaVersion:1,arch:'x64',suiteVersion:cohort.suiteVersion,mode:'unsigned-review-candidate',applications,sources};
  const {publicKey,privateKey}=crypto.generateKeyPairSync('ed25519');const payload=Buffer.from(JSON.stringify(manifest));
