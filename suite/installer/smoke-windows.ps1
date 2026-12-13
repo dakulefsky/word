@@ -18,7 +18,13 @@ $hashes=@{}
 foreach($marker in $markers){New-Item -ItemType Directory -Force (Split-Path $marker)|Out-Null;[IO.File]::WriteAllText($marker,'Existing user data — שלום');$hashes[$marker]=(Get-FileHash $marker).Hash}
 foreach($fixture in Get-ChildItem $work -File){$hashes[$fixture.FullName]=(Get-FileHash $fixture.FullName).Hash}
 function Assert-Preserved {foreach($file in $hashes.Keys){if(!(Test-Path $file) -or (Get-FileHash $file).Hash -ne $hashes[$file]){throw "User fixture changed: $file"}}}
-function Run-Checked($File,$Arguments){$p=Start-Process -FilePath $File -ArgumentList $Arguments -PassThru; if(!$p.WaitForExit(300000)){throw "Timed out: $File"};if($p.ExitCode -ne 0){throw "Process failed ($($p.ExitCode)): $File"}}
+function Run-Checked($File,$Arguments){
+ Write-Host "Checking: $File $Arguments"
+ $taskProcess=Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
+ $null=$taskProcess.Handle
+ if(!$taskProcess.WaitForExit(300000)){throw "Timed out: $File"}
+ if($taskProcess.ExitCode -ne 0){throw "Process failed ($($taskProcess.ExitCode)): $File"}
+}
 function Close-AppWindow($id) {
    $root=(Split-Path $apps[$id]).TrimEnd('\')+'\'
    $deadline=(Get-Date).AddSeconds(90)
