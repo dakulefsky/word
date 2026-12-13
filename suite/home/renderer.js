@@ -234,7 +234,7 @@ function appRow(app) {
     <article class="app-row">
       <div class="app-icon icon-${escapeHtml(app.id)}">${ICONS[app.id] || ''}</div>
       <div class="app-row-main">
-        <div class="app-row-heading"><h3>${escapeHtml(names.primary)}</h3><span class="app-hebrew">${escapeHtml(names.secondary)}</span></div>
+        <div class="app-row-heading"><h3>${escapeHtml(names.primary)}</h3><span class="app-hebrew" dir="${secondaryDir}">${escapeHtml(names.secondary)}</span></div>
         <p>${escapeHtml(STRINGS[language()].appDescriptions[app.id] || app.description)}</p>
         ${installed
           ? '<span class="app-row-path" title="' + escapeHtml(app.executablePath) + '">' + escapeHtml(app.executablePath) + '</span>'
