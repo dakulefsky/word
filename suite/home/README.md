@@ -19,7 +19,7 @@ This is the first working Suite Home prototype. It is a separate application and
 - Light and dark appearance.
 - Clear placeholder pages for Suite updates and licensing, without changing existing app update or license behavior.
 - Node built-in tests for app registration and path validation.
-- A Windows packaged-app smoke test that verifies the real Electron window, preload bridge, three app cards, and all five navigation views.
+- A Windows packaged-app smoke test that verifies the real Electron window, preload bridge, three app cards, all five navigation views, and the registered sefer-suite://home protocol.
 
 ## Deliberate boundaries
 
@@ -64,6 +64,10 @@ Known standard locations are checked automatically:
 - %LOCALAPPDATA%\Programs\Otzar Seforim\Otzar Seforim.exe
 
 Installations in custom locations can be connected with **Locate**.
+
+## App shortcuts
+
+The packaged launcher registers the Windows sefer-suite://home protocol. Ktav, Otzar Seforim, and ShiurPlayer are being given small menu/header shortcuts that open this launcher. The PDF and ShiurPlayer shortcuts are in separate draft pull requests; the Ktav shortcut is in the Suite foundation branch.
 
 ## Next stages
 
