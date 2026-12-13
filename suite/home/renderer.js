@@ -62,6 +62,8 @@ const STRINGS = {
     connected: 'Connected',
     notConnected: 'Not connected',
     openApplication: 'Open application',
+    open: 'Open',
+    version: 'Version',
     unavailable: 'Unavailable',
     locate: 'Locate app',
     changeLocation: 'Change location',
@@ -135,6 +137,8 @@ const STRINGS = {
     connected: 'מחובר',
     notConnected: 'לא מחובר',
     openApplication: 'פתיחת היישום',
+    open: 'פתיחה',
+    version: 'גרסה',
     unavailable: 'לא זמין',
     locate: 'איתור יישום',
     changeLocation: 'שינוי מיקום',
@@ -270,7 +274,7 @@ function render(state) {
     : count === 0
       ? t('noneConnected')
       : count + ' ' + t('someConnected');
-  document.getElementById('suite-version').textContent = 'Version ' + (state.suiteVersion || '0.1.0');
+  document.getElementById('suite-version').textContent = t('version') + ' ' + (state.suiteVersion || '0.1.0');
   document.getElementById('config-location').textContent = state.configLocation || 'Stored locally on this computer.';
   document.querySelectorAll('[data-theme-choice]').forEach((button) => {
     button.classList.toggle('selected', button.dataset.themeChoice === state.theme);
@@ -298,7 +302,7 @@ async function launchApp(appId) {
   try {
     await window.suiteAPI.launchApp(appId);
     const app = currentState?.apps?.find((item) => item.id === appId);
-    showToast(t('opening') + ' ' + (language() === 'he' ? app?.hebrew : app?.name || 'application') + '…');
+    showToast(t('opening') + ' ' + (language() === 'he' ? (app?.hebrew || 'יישום') : (app?.name || 'application')) + '…');
   } catch (error) {
     showToast(error?.message || 'The application could not be opened.', true);
   }
