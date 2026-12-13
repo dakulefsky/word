@@ -208,6 +208,7 @@ function appNames(app) {
 function appCard(app) {
   const installed = Boolean(app.installed);
   const names = appNames(app);
+  const secondaryDir = language() === 'he' ? 'ltr' : 'rtl';
   const stateLabel = installed ? t('connected') : t('notConnected');
   return `
     <article class="app-card">
@@ -215,7 +216,7 @@ function appCard(app) {
         <div class="app-icon icon-${escapeHtml(app.id)}">${ICONS[app.id] || ''}</div>
         <span class="app-state ${installed ? 'connected' : ''}">${stateLabel}</span>
       </div>
-      <div class="app-name-row"><h3>${escapeHtml(names.primary)}</h3><span class="app-hebrew">${escapeHtml(names.secondary)}</span></div>
+      <div class="app-name-row"><h3>${escapeHtml(names.primary)}</h3><span class="app-hebrew" dir="${secondaryDir}">${escapeHtml(names.secondary)}</span></div>
       <p class="app-description">${escapeHtml(STRINGS[language()].appDescriptions[app.id] || app.description)}</p>
       <div class="app-actions">
         <button class="primary-button" type="button" data-launch="${escapeHtml(app.id)}" ${installed ? '' : 'disabled'}>${installed ? t('openApplication') : t('notConnected')}</button>
@@ -228,6 +229,7 @@ function appCard(app) {
 function appRow(app) {
   const installed = Boolean(app.installed);
   const names = appNames(app);
+  const secondaryDir = language() === 'he' ? 'ltr' : 'rtl';
   return `
     <article class="app-row">
       <div class="app-icon icon-${escapeHtml(app.id)}">${ICONS[app.id] || ''}</div>
