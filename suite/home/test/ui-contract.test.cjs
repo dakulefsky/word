@@ -29,3 +29,14 @@ test('the installed launcher shell has no remote scripts, stylesheets, or runtim
   assert.doesNotMatch(renderer, /https?:\/\//i);
   assert.doesNotMatch(css, /@import\s+url\(["']?https?:\/\//i);
 });
+
+test('every translated static label has English and Hebrew copy', () => {
+  const keys = [...html.matchAll(/data-i18n="([^"]+)"/g)].map((match) => match[1]);
+  for (const key of new Set(keys)) {
+    const occurrences = renderer.match(new RegExp('\\\\n    ' + key + ':', 'g')) || [];
+    assert.ok(occurrences.length >= 2, 'missing English or Hebrew translation: ' + key);
+  }
+  assert.ok(html.includes('id="language-toggle"'));
+  assert.match(renderer, /setLanguage\(nextLanguage\)/);
+  assert.match(renderer, /document\.documentElement\.dir = lang === 'he' \? 'rtl' : 'ltr'/);
+});
