@@ -33,7 +33,7 @@ test('the installed launcher shell has no remote scripts, stylesheets, or runtim
 test('every translated static label has English and Hebrew copy', () => {
   const keys = [...html.matchAll(/data-i18n="([^"]+)"/g)].map((match) => match[1]);
   for (const key of new Set(keys)) {
-    const occurrences = renderer.match(new RegExp('\\\\n    ' + key + ':', 'g')) || [];
+    const occurrences = renderer.match(new RegExp('^\\\\s*' + key + ':', 'gm')) || [];
     assert.ok(occurrences.length >= 2, 'missing English or Hebrew translation: ' + key);
   }
   assert.ok(html.includes('id="language-toggle"'));
