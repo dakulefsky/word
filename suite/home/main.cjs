@@ -37,6 +37,7 @@ let config = {
   schemaVersion: 1,
   appPaths: {},
   theme: 'light',
+  language: 'en',
 };
 
 function configPath() {
@@ -59,9 +60,10 @@ async function loadConfig() {
       schemaVersion: 1,
       appPaths,
       theme: parsed.theme === 'dark' ? 'dark' : 'light',
+      language: parsed.language === 'he' ? 'he' : 'en',
     };
   } catch {
-    config = { schemaVersion: 1, appPaths: {}, theme: 'light' };
+    config = { schemaVersion: 1, appPaths: {}, theme: 'light', language: 'en' };
   }
 }
 
@@ -83,6 +85,7 @@ function getState() {
     suiteVersion: app.getVersion(),
     schemaVersion: 1,
     theme: config.theme,
+    language: config.language,
     apps,
     installedCount: apps.filter((item) => item.installed).length,
     totalCount: apps.length,
@@ -252,6 +255,15 @@ ipcMain.handle('suite:set-theme', async (event, theme) => {
       height: 48,
     });
   }
+  broadcastState();
+  return getState();
+});
+
+ipcMain.handle('suite:set-language', async (event, language) => {
+  assertTrustedSender(event);
+  if (language !== 'en' && language !== 'he') throw new Error('Unsupported language setting.');
+  config.language = language;
+  await saveConfig();
   broadcastState();
   return getState();
 });
