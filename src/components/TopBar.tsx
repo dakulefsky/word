@@ -93,6 +93,7 @@ export interface TopBarProps {
   onRedo: () => void;
   onNewDoc: () => void;
   onOpenFile: () => void;
+  onOpenSuiteHome: () => void;
   onSaveWorkspace: () => void;
   onExport: (format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog?: boolean) => void;
   onCreateBackup: () => void;
@@ -244,6 +245,8 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
     file: [
       { label: 'New Document', shortcut: 'Ctrl+N', onClick: props.onNewDoc },
       { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
+      { divider: true, label: '' },
+      { label: 'Open Sefer Suite Home', onClick: props.onOpenSuiteHome },
       { divider: true, label: '' },
       { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
       { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },
