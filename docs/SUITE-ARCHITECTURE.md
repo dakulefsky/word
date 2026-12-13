@@ -72,6 +72,7 @@ Ktav remains the visual reference, as previously selected. `suite/suite-theme.js
 - Shared window chrome, buttons, focus states, menus, dialogs, spacing, and icon weight should feel related.
 - Preserve app-specific reading paper, editor paper, and audio playback surfaces.
 - Dark mode should use a coordinated dark shell while respecting each app's specialist content surface.
+- Suite Home supports English and Hebrew, persists the choice locally, and switches to a true right-to-left layout for Hebrew.
 
 ## Integration contract
 
@@ -115,6 +116,10 @@ Keep each app's current updater working during the first Suite release:
 - ShiurPlayer's public/community update feed currently lives in the ShiurListener repository, not the ShiurPlayer development repository.
 
 Do not redirect, merge, or silently replace those channels as part of the first launcher work. A later Suite update screen can display eligible bug-fix updates while delegating downloads/installations to the existing verified updater paths.
+
+## Combined installer baseline
+
+The current published application releases, exact asset hashes, corresponding-source requirements, and USB sizing are documented in `suite/installer/README.md` and `suite/installer/payloads-baseline.json`. Those releases predate the pending Suite Home shortcuts and are planning references only; they must be refreshed after coordinated app releases.
 
 ## Delivery phases
 
