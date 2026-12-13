@@ -19,6 +19,7 @@ This is the first working Suite Home prototype. It is a separate application and
 - Light and dark appearance.
 - Clear placeholder pages for Suite updates and licensing, without changing existing app update or license behavior.
 - Node built-in tests for app registration and path validation.
+- A Windows packaged-app smoke test that verifies the real Electron window, preload bridge, three app cards, and all five navigation views.
 
 ## Deliberate boundaries
 
@@ -27,7 +28,7 @@ This is the first working Suite Home prototype. It is a separate application and
 - The Suite does not scan personal folders, import app databases, copy documents, or move user data.
 - Each app keeps its existing runtime, user-data directory, and update mechanism.
 - No activation request, hardware fingerprint, cloud account, or background service is implemented in this prototype.
-- App switching menus inside Ktav, Otzar Seforim, and ShiurPlayer are a later integration step.
+- Packaged Suite Home registers the Windows sefer-suite://home protocol. Ktav's File menu already has the Suite Home command in this branch; draft integration PRs add the same entry to Otzar Seforim and ShiurPlayer.
 - This prototype is not yet the combined installer and does not bundle the three applications.
 
 ## Develop
