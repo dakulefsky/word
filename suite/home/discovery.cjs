@@ -14,7 +14,7 @@ function registryCandidates(rows) {
     const candidates = [];
     if (isAbsoluteWindowsPath(row.location)) candidates.push(path.win32.join(row.location, app.executable));
     if (typeof row.icon === 'string') {
-      const match = row.icon.match(/^"([^"]+\.exe)"(?:,\d+)?$/i) || row.icon.match(/^([^",]+\.exe)(?:,\d+)?$/i);
+      const match = row.icon.match(/^"([^"]+\.exe)"(?:,-?\d+)?$/i) || row.icon.match(/^([^"]+\.exe)(?:,-?\d+)?$/i);
       if (match && isAbsoluteWindowsPath(match[1])) candidates.push(match[1]);
     }
     result[app.id] = [...(result[app.id] || []), ...candidates];

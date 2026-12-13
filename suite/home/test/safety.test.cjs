@@ -72,5 +72,6 @@ test('NSIS versioned display names support custom installation paths without acc
  const rows=[{name:'Otzar Seforim 1.3.7',icon:'"D:\\ספרים\\Otzar Seforim.exe",0',version:'1.3.7'},{name:'Ktav 2.3.4 --inspect',location:'C:\\Rejected',version:'2.3.4'}];
  assert.deepEqual(registryCandidates(rows)['otzar-seforim'],['D:\\ספרים\\Otzar Seforim.exe']);
  assert.equal(registryVersion(rows,'otzar-seforim','D:\\ספרים\\Otzar Seforim.exe'),'1.3.7');assert.equal(registryCandidates(rows).ktav,undefined);
+ assert.deepEqual(registryCandidates([{name:'Ktav 2.3.4',icon:'C:\\Users\\Cohen, David\\Ktav.exe,-1'}]).ktav,['C:\\Users\\Cohen, David\\Ktav.exe']);
  assert.ok(REGISTRY_QUERY.includes("DisplayName -match '^(Ktav"));
 });
