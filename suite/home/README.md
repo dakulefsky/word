@@ -15,8 +15,9 @@ This is the first working Suite Home prototype. It is a separate application and
 - Automatic detection at the standard per-user / per-machine install locations.
 - Manual **Locate** flow for existing installations.
 - Launch an application as a separate process.
-- Save application paths and appearance locally.
+- Save application paths, appearance, and interface language locally.
 - Light and dark appearance.
+- English and Hebrew interface with right-to-left layout.
 - Clear placeholder pages for Suite updates and licensing, without changing existing app update or license behavior.
 - Node built-in tests for app registration and path validation.
 - A Windows packaged-app smoke test that verifies the real Electron window, preload bridge, three app cards, all five navigation views, and the registered sefer-suite://home protocol.
