@@ -22,7 +22,7 @@ Payload staging signs the exact manifest with an ephemeral candidate key; the in
 
 Home is always installed. Interactive installation offers three component checkboxes. Automation supports `/S /currentuser /COMPONENTS=none`, `ktav`, or comma-separated known application IDs. Unknown selections are rejected. App installers use their existing per-user installation paths and silent modes.
 
-The runtime refuses to replace an app with an unknown version or while it is running, skips a newer installed version, and records partial failures honestly. It does not kill apps, remove profiles or roll back by deleting installed applications. A failed component can be retried after closing it. Diagnostics are local at `%LOCALAPPDATA%\SeferSuite\last-install-error.json`.
+The runtime checks again immediately before each component install, refuses to replace an app with an unknown version or while it is running, skips a newer installed version, and records partial failures honestly. It does not kill apps, remove profiles or roll back by deleting installed applications. A failed component can be retried after closing it. Diagnostics are local at `%LOCALAPPDATA%\SeferSuite\last-install-error.json`.
 
 The Windows smoke script checks Home-only, Ktav-only, all-component installation, repair, detection, English/Hebrew RTL, preservation markers and independent Ktav/PDF handoff after removing Home. ShiurPlayer's separate Windows job checks its native UI, VLC and installer. The silent selection checks do not constitute an interactive checkbox usability test. The smoke script blocks outbound traffic for Setup, Home, the component installers, apps and bundled executable helpers during integration checks; it does not disable networking for the entire Windows runner.
 

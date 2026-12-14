@@ -36,10 +36,10 @@ async function main() {
  const envelope=JSON.parse(await fsp.readFile(path.join(payloadRoot,'manifest.json'),'utf8'));
  const publicKey=require('./trust.cjs');
  const manifest=verifyManifest(envelope,publicKey);
- const running=await powershell("$r=@(Get-Process -Name 'Ktav','Otzar Seforim','Shiur Player' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName);ConvertTo-Json -InputObject @($r) -Compress");
+ const runningNow=()=>powershell("$r=@(Get-Process -Name 'Ktav','Otzar Seforim','Shiur Player' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName);ConvertTo-Json -InputObject @($r) -Compress");
  const processNames={ktav:'Ktav','otzar-seforim':'Otzar Seforim','shiur-player':'Shiur Player'};
  const childEnv={...process.env};delete childEnv.ELECTRON_RUN_AS_NODE;
- await installComponents({manifest,selected,payloadRoot,recordFile,detect,isRunning:async id=>running.includes(processNames[id]),run:async(file,args)=>{await execFile(file,args,{windowsHide:true,timeout:15*60*1000,maxBuffer:1024*1024,env:childEnv});}});
+ await installComponents({manifest,selected,payloadRoot,recordFile,detect,isRunning:async id=>(await runningNow()).includes(processNames[id]),run:async(file,args)=>{await execFile(file,args,{windowsHide:true,timeout:15*60*1000,maxBuffer:1024*1024,env:childEnv});}});
 }
 if(require.main===module)main().catch(async error=>{
  const location=path.join(process.env.LOCALAPPDATA || require('node:os').tmpdir(),'SeferSuite','last-install-error.json');

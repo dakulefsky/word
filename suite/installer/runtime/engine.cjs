@@ -74,6 +74,16 @@ async function installComponents(options) {
   await atomicJson(recordFile,record);
   for(const component of plan) {
     try {
+      const current=await detect();const live=current[component.id];
+      if(live?.executablePath) {
+        if(!live.version) throw new Error('Cannot determine installed '+component.id+' version.');
+        if(compareVersion(live.version,component.version)>0) {
+          record.applications=Object.values(current).filter(a=>a.executablePath);
+          record.results.push({id:component.id,status:'kept-newer',version:live.version});
+          await atomicJson(recordFile,record);continue;
+        }
+      }
+      if(await isRunning(component.id)) throw new Error('Close '+component.id+' before installing or repairing it. Your files will be kept.');
       const args=component.id==='shiur-player'?['--silent','--no-launch']:['/S','/currentuser'];
       await run(files.get(component.id),args);
       const after=await detect();const installed=after[component.id];
