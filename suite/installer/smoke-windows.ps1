@@ -113,6 +113,10 @@ try {
    Start-Process ('sefer-suite://launch?app='+$id)
    $unexpectedHome=@(Get-Process -Name 'Sefer Suite' -ErrorAction SilentlyContinue|Where-Object {$_.MainWindowHandle -ne 0})
    if($unexpectedHome.Count){throw 'App switching brought Home forward instead of staying out of the way.'}
+   $null=Wait-AppWindows $id
+   # Allow native/Tk startup and its initial window styling to finish before
+   # testing user switching; an early HWND is not necessarily the final frame.
+   Start-Sleep -Seconds 3
    $original=@(Wait-AppWindows $id)[0]
    $originalHandle=$original.MainWindowHandle
    [SuiteSmokeWindows]::ShowWindow($originalHandle,6)|Out-Null
