@@ -13,7 +13,7 @@ class LicenseManager {
   if(policy.schemaVersion!==1||policy.edition!=='suite-1'||!['review-candidate','production'].includes(policy.mode)||!policy.publicKeys||Array.isArray(policy.publicKeys))throw new Error('Invalid Suite licensing policy.');
   for(const key of Object.values(policy.publicKeys))if(crypto.createPublicKey(key).asymmetricKeyType!=='ed25519')throw new Error('Invalid activation verification key.');
   if(policy.mode==='production'&&Object.keys(policy.publicKeys).length===0)throw new Error('Production activation requires a configured public signing authority.');
-  this.file=path.join(directory,'suite-license.json');this.policy=policy;this.deviceBinding=deviceBinding;this.status='not-activated';this.licenseId=null;
+  this.file=path.join(directory,'suite-license.json');this.policy=policy;this.deviceBinding=deviceBinding;this.status='not-activated';this.licenseId=null;this.queue=Promise.resolve();
  }
  snapshot(){return {mode:this.policy.mode,configured:Object.keys(this.policy.publicKeys).length>0,status:this.status,licenseId:this.licenseId,enforced:this.policy.mode==='production'};}
  permitted(){return this.policy.mode!=='production'||this.status==='active';}
@@ -28,12 +28,17 @@ class LicenseManager {
   if(consent!==true)throw new Error('Device binding requires your explicit consent.');
   core.validatePurchase(core.readRecord('purchase',purchase,this.policy.publicKeys));return core.makeRequest(purchase,this.policy.publicKeys,await this.deviceBinding());
  }
- async activate(envelope,consent){
+ activate(envelope,consent){
+  const operation=this.queue.then(()=>this.commitActivation(envelope,consent));
+  this.queue=operation.catch(()=>{});
+  return operation;
+ }
+ async commitActivation(envelope,consent){
   if(consent!==true)throw new Error('Device binding requires your explicit consent.');
   const signed=core.readRecord('license',envelope,this.policy.publicKeys);
   core.verifyLicense(envelope,this.policy.publicKeys,signed.deviceBinding);
-  const value=core.verifyLicense(envelope,this.policy.publicKeys,await this.deviceBinding());await fs.mkdir(path.dirname(this.file),{recursive:true});const temp=this.file+'.'+process.pid+'.tmp';
-  try {await fs.writeFile(temp,JSON.stringify({schemaVersion:1,deviceConsent:true,license:envelope})+'\n',{mode:0o600});await fs.rename(temp,this.file);}finally{await fs.rm(temp,{force:true});}
+  const value=core.verifyLicense(envelope,this.policy.publicKeys,await this.deviceBinding());await fs.mkdir(path.dirname(this.file),{recursive:true});const temp=this.file+'.'+process.pid+'.'+crypto.randomUUID()+'.tmp';
+  try {await fs.writeFile(temp,JSON.stringify({schemaVersion:1,deviceConsent:true,license:envelope})+'\n',{mode:0o600,flag:'wx'});await fs.rename(temp,this.file);}finally{await fs.rm(temp,{force:true});}
   this.status='active';this.licenseId=value.licenseId;return this.snapshot();
  }
 }

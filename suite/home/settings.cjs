@@ -1,6 +1,8 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { COPYFILE_EXCL } = require('node:fs').constants;
 const { isKnownAppId } = require('./registry.cjs');
 const defaults = () => ({ schemaVersion: 1, appPaths: {}, theme: 'light', language: 'en' });
 function normalize(value) {
@@ -24,12 +26,19 @@ class SettingsStore {
     try { parsed = JSON.parse(raw); }
     catch {
       // Retain recoverable bytes before allowing a later explicit settings change.
-      await this.io.copyFile(this.file, this.file + '.recovery-' + Date.now());
+      await this.backup();
       return this.snapshot();
     }
-    this.value = normalize(parsed);
+    const value = normalize(parsed);
+    // JSON can parse successfully while its structure is damaged. Preserve
+    // those bytes too, before a later settings change writes normalized data.
+    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+    const paths = record && parsed.appPaths;
+    if (!record || (paths !== undefined && (!paths || typeof paths !== 'object' || Array.isArray(paths)))) await this.backup();
+    this.value = value;
     return this.snapshot();
   }
+  async backup() { await this.io.copyFile(this.file, this.file + '.recovery-' + Date.now() + '-' + randomUUID(), COPYFILE_EXCL); }
   snapshot() { return structuredClone(this.value); }
   update(change) {
     const operation = this.queue.then(async () => {

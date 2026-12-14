@@ -53,7 +53,7 @@ function isKnownAppId(appId) {
 function isAbsoluteWindowsPath(value) {
   if (typeof value !== 'string' || value.length > 32767 || /[\x00-\x1f]/.test(value)) return false;
   if (/^[A-Za-z]:[\\/]/.test(value)) return !value.slice(2).includes(':');
-  return /^\\\\[^\\/?.]+[\\/][^\\/]+[\\/]/.test(value) && !value.includes(':');
+  return /^\\\\(?!\.{1,2}[\\/])[^\\/?:]+[\\/][^\\/]+[\\/]/.test(value) && !value.includes(':');
 }
 
 function isExecutableFile(filePath, fsImpl = fs) {

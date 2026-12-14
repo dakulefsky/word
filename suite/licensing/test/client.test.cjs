@@ -4,3 +4,12 @@ test('review candidate is explicitly unactivated and does not inspect hardware',
 test('production policy fails closed without a pinned public key',async t=>{const f=await fixture(t);assert.throws(()=>new LicenseManager(f.root,{schemaVersion:1,edition:'suite-1',mode:'production',publicKeys:{}}),/authority/);});
 test('explicit consent precedes binding; valid imported response survives restart and copied profile fails',async t=>{const f=await fixture(t);let probes=0;const policy={schemaVersion:1,edition:'suite-1',mode:'production',publicKeys:f.keys};const m=new LicenseManager(f.root,policy,async()=>{probes++;return f.binding;});assert.equal(m.permitted(),false);await assert.rejects(m.request(f.purchase,false),/consent/);assert.equal(probes,0);await m.activate(f.license,true);assert.equal(m.permitted(),true);const restart=new LicenseManager(f.root,policy,async()=>f.binding);await restart.load(true);assert.equal(restart.permitted(),true);const otherComputer=new LicenseManager(f.root,policy,async()=>'b'.repeat(64));await otherComputer.load(true);assert.equal(otherComputer.permitted(),false);assert.equal(otherComputer.snapshot().status,'invalid');});
 test('untrusted response is rejected before device collection or replacing a valid license',async t=>{const f=await fixture(t);let probes=0;const m=new LicenseManager(f.root,{schemaVersion:1,edition:'suite-1',mode:'production',publicKeys:f.keys},async()=>{probes++;return f.binding;});await m.activate(f.license,true);const before=await fs.readFile(m.file);probes=0;await assert.rejects(m.activate({...f.license,signature:'wrong'},true),/signature/);assert.equal(probes,0);assert.deepEqual(await fs.readFile(m.file),before);assert.equal(m.permitted(),true);});
+test('overlapping valid activation imports commit safely and remain active after restart',async t=>{
+ const f=await fixture(t);const policy={schemaVersion:1,edition:'suite-1',mode:'production',publicKeys:f.keys};
+ const m=new LicenseManager(f.root,policy,async()=>f.binding);
+ await Promise.all(Array.from({length:8},()=>m.activate(f.license,true)));
+ assert.equal(m.permitted(),true);
+ const restart=new LicenseManager(f.root,policy,async()=>f.binding);await restart.load();
+ assert.equal(restart.permitted(),true);assert.equal(restart.snapshot().licenseId,m.snapshot().licenseId);
+ assert.deepEqual((await fs.readdir(f.root)).filter(name=>name.endsWith('.tmp')),[]);
+});

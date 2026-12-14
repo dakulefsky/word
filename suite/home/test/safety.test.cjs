@@ -16,6 +16,8 @@ test('existing relative paths, drive-relative paths, device paths and alternate 
   }
   assert.equal(isAbsoluteWindowsPath('D:\\ספרים שלי\\sample.pdf'), true);
   assert.equal(isAbsoluteWindowsPath('\\\\server\\library\\sample.pdf'), true);
+  assert.equal(isAbsoluteWindowsPath('\\\\nas.example.local\\library\\sample.pdf'), true);
+  assert.equal(isAbsoluteWindowsPath('\\\\.\\pipe\\sample.exe'), false);
 });
 test('missing environment roots cannot detect an executable in the current directory', () => {
   assert.equal(buildAppState({}, {}, exists).some(app => app.installed), false);
@@ -74,4 +76,24 @@ test('NSIS versioned display names support custom installation paths without acc
  assert.equal(registryVersion(rows,'otzar-seforim','D:\\ספרים\\Otzar Seforim.exe'),'1.3.7');assert.equal(registryCandidates(rows).ktav,undefined);
  assert.deepEqual(registryCandidates([{name:'Ktav 2.3.4',icon:'C:\\Users\\Cohen, David\\Ktav.exe,-1'}]).ktav,['C:\\Users\\Cohen, David\\Ktav.exe']);
  assert.ok(REGISTRY_QUERY.includes("DisplayName -match '^(Ktav"));
+});
+test('structurally damaged JSON settings retain their exact bytes before an explicit change',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'suite-shape-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ for(const [index,raw] of ['null','[]','{"schemaVersion":1,"appPaths":["C:\\\\Recovered.exe"]}'].entries()){
+  const file=path.join(dir,'settings-'+index+'.json');await fs.writeFile(file,raw);
+  const store=new SettingsStore(file);await store.load();await store.update(c=>{c.language='he';});
+  const backups=(await fs.readdir(dir)).filter(name=>name.startsWith(path.basename(file)+'.recovery-'));
+  assert.equal(backups.length,1);assert.equal(await fs.readFile(path.join(dir,backups[0]),'utf8'),raw);
+  assert.equal(JSON.parse(await fs.readFile(file,'utf8')).language,'he');
+ }
+});
+test('repeated recovery in the same clock tick never replaces an earlier backup',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'suite-backups-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'suite.json');const now=Date.now;
+ try {
+  Date.now=()=>123456789;
+  for(const raw of ['{first damaged','{second damaged']){await fs.writeFile(file,raw);await new SettingsStore(file).load();}
+ }finally{Date.now=now;}
+ const recovered=await Promise.all((await fs.readdir(dir)).filter(name=>name.includes('.recovery-')).map(name=>fs.readFile(path.join(dir,name),'utf8')));
+ assert.deepEqual(recovered.sort(),['{first damaged','{second damaged']);
 });
