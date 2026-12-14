@@ -27,6 +27,7 @@ const MAX_BACKUPS = 40;
 const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 
 const windows = new Set();
+let lastFocusedEditor = null;
 const closingConfirmed = new WeakSet();
 const closingPending = new WeakSet();
 const preverifiedClose = new WeakSet();
@@ -350,6 +351,7 @@ function createWindow(openFilePath = null) {
   });
 
   windows.add(win);
+  win.on('focus', () => { lastFocusedEditor = win; });
 
   // Capture packaged-renderer failures to a local log so a blank window is
   // diagnosable without opening DevTools or losing the user's documents.
@@ -441,6 +443,7 @@ function createWindow(openFilePath = null) {
 
   win.on('closed', () => {
     windows.delete(win);
+    if (lastFocusedEditor === win) lastFocusedEditor = null;
   });
 
   const devUrl = process.env.KTAV_DEV_URL;
@@ -487,7 +490,7 @@ if (!gotLock) {
 } else {
   app.on('second-instance', (_event, argv) => {
     const fileArg = argv.find((a) => /\.(docx|ktav|html?|txt)$/i.test(a) && fs.existsSync(a));
-    const targetWin = Array.from(windows)[0];
+    const targetWin = lastFocusedEditor && windows.has(lastFocusedEditor) && !lastFocusedEditor.isDestroyed() ? lastFocusedEditor : Array.from(windows)[0];
     if (targetWin) {
       if (targetWin.isMinimized()) targetWin.restore();
       targetWin.focus();

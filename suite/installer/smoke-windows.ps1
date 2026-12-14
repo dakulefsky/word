@@ -26,7 +26,7 @@ function Run-Checked($File,$Arguments){
  if(!$taskProcess.WaitForExit(300000)){throw "Timed out: $File"}
  if($taskProcess.ExitCode -ne 0){throw "Process failed ($($taskProcess.ExitCode)): $File"}
 }
-function Close-AppWindow($id) {
+function Wait-AppWindows($id) {
    $root=(Split-Path $apps[$id]).TrimEnd('\')+'\'
    $deadline=(Get-Date).AddSeconds(90)
    do {
@@ -35,8 +35,19 @@ function Close-AppWindow($id) {
      if((Get-Date) -gt $deadline){throw "Protocol launch did not open an installed $id window."}
      Start-Sleep -Milliseconds 250
    }while($true)
-   foreach($window in $windows){if(!$window.CloseMainWindow()){throw "Could not close the test $id window."};if(!$window.WaitForExit(30000)){throw "$id did not close normally."}}
+   return $windows
 }
+function Close-AppWindow($id) {
+   foreach($window in @(Wait-AppWindows $id)){if(!$window.CloseMainWindow()){throw "Could not close the test $id window."};if(!$window.WaitForExit(30000)){throw "$id did not close normally."}}
+}
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class SuiteSmokeWindows {
+ [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
+ [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+}
+'@
 $rules=@()
 $blockedPrograms=@($Installer,$suiteHome)+@($apps.Values)
 $payloadRoot=Join-Path (Split-Path $suiteHome) 'resources\suite-payloads'
@@ -75,6 +86,17 @@ try {
  # Exercise the registered protocol through Home and wait for each real app window.
  foreach($id in @('ktav','otzar-seforim','shiur-player')) {
    Start-Process ('sefer-suite://launch?app='+$id)
+   $original=@(Wait-AppWindows $id)[0]
+   $originalHandle=$original.MainWindowHandle
+   [SuiteSmokeWindows]::ShowWindow($originalHandle,6)|Out-Null
+   Start-Process ('sefer-suite://launch?app='+$id)
+   $restoreDeadline=(Get-Date).AddSeconds(20)
+   while([SuiteSmokeWindows]::IsIconic($originalHandle)){
+     if((Get-Date) -gt $restoreDeadline){throw "Switching did not restore the running $id window."}
+     Start-Sleep -Milliseconds 100
+   }
+   $reused=@(Wait-AppWindows $id)
+   if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw "Switching reopened $id instead of reusing its window."}
    Close-AppWindow $id
    # Launchers may finish just after the native child closes. Do not repair a running app.
    Start-Sleep -Seconds 2
@@ -93,7 +115,7 @@ try {
  Start-Process $apps['shiur-player']
  Close-AppWindow 'shiur-player'
  Assert-Preserved
- $result=@{status='passed'; checks=@('home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+ $result=@{status='passed'; checks=@('home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
 }finally{Remove-Item $staleKey -Force -ErrorAction SilentlyContinue;foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}
