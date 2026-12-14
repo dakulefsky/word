@@ -30,7 +30,7 @@ function Wait-AppWindows($id) {
    $root=(Split-Path $apps[$id]).TrimEnd('\')+'\'
    $deadline=(Get-Date).AddSeconds(90)
    do {
-     $windows=@(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -and $_.Path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase) })
+     $windows=@(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -and $_.Path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase) -and ($id -ne 'shiur-player' -or $_.ProcessName -eq 'pythonw') })
      if($windows.Count){break}
      if((Get-Date) -gt $deadline){throw "Protocol launch did not open an installed $id window."}
      Start-Sleep -Milliseconds 250
@@ -48,6 +48,7 @@ public static class SuiteSmokeWindows {
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window,out SuiteSmokeRect bounds);
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+ [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
@@ -122,6 +123,10 @@ try {
    $reused=@(Wait-AppWindows $id)
    if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw "Switching reopened $id instead of reusing its window."}
    Save-AppPreview $originalHandle $id
+   [SuiteSmokeWindows]::ShowWindow($originalHandle,3)|Out-Null
+   Start-Process ('sefer-suite://launch?app='+$id)
+   Start-Sleep -Seconds 2
+   if(![SuiteSmokeWindows]::IsZoomed($originalHandle)){throw "Switching changed the maximized $id window to normal size."}
    Close-AppWindow $id
    # Launchers may finish just after the native child closes. Do not repair a running app.
    Start-Sleep -Seconds 2
@@ -143,7 +148,7 @@ try {
  Start-Process $apps['shiur-player']
  Close-AppWindow 'shiur-player'
  Assert-Preserved
- $result=@{status='passed'; checks=@('unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+ $result=@{status='passed'; checks=@('unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','switching retains maximized windows','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
 }finally{Remove-Item $staleKey -Force -ErrorAction SilentlyContinue;foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}
