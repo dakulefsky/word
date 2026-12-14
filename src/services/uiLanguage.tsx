@@ -9,6 +9,7 @@ export function normalizeUiLanguage(value: unknown): UiLanguage {
 }
 
 const HEBREW: Readonly<Record<string, string>> = {
+  'Sefer Suite applications': 'יישומי חבילת הספרים',
   file: 'קובץ',
   edit: 'עריכה',
   insert: 'הוספה',

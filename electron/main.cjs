@@ -468,7 +468,9 @@ function createWindow(openFilePath = null) {
             if(Date.now()>until)throw new Error('Ktav did not import the selected UTF8 text document');
             await new Promise(resolve=>setTimeout(resolve,40));
           }
-          return {editor:true,bridge:Boolean(window.ktavElectron),unicodeFileOpened:true};
+          const switcher=document.querySelector('[data-suite-switcher]');
+          if(!switcher || switcher.getBoundingClientRect().height<20 || switcher.querySelectorAll('[data-suite-app]').length!==2) throw new Error('One-click Suite navigation is not visible');
+          return {editor:true,bridge:Boolean(window.ktavElectron),unicodeFileOpened:true,quickSwitcher:true};
         })()`);
         if(!result.bridge)throw new Error('Ktav preload bridge missing');
         console.log('Ktav standalone Suite handoff smoke passed: '+JSON.stringify(result));clearTimeout(timeout);app.exit(0);
