@@ -1,7 +1,15 @@
 # Desktop Suite — Architecture and Product Direction
 
-Status: foundation proposal, kept separate from the three production applications.
-Working product name: not yet selected.
+Status: working review candidate; final combined Windows validation and release gates are still in progress.
+Product name: **Sefer Suite**.
+
+## Current implementation
+
+Suite Home now provides local application discovery, English/Hebrew RTL, settings recovery and guarded document/PDF handoff. All three app branches have visible one-click app shortcuts; running apps reuse their existing windows, and Ktav returns to its last active editor. Direct switches keep Home out of the way. The apps remain independently usable.
+
+The combined installer packages pinned app builds and corresponding component sources, supports component selection, and checks running apps and installed versions before replacement. Actual Windows installation tests have confirmed all three app versions; complete switching, repair and post-uninstall validation must pass before distribution. See [installer behavior and limits](../suite/installer/README.md).
+
+The user confirmed that commercial licensing covers Suite-owned code/services while existing component rights remain intact. Offline activation uses consent-based device binding and the working office-issued purchase/request/response model. Review builds explicitly remain unactivated with enforcement disabled. Production signing, issuer configuration and hardware acceptance remain release gates. See [activation design](../suite/licensing/DESIGN.md).
 
 ## Product definition
 
@@ -105,7 +113,7 @@ The intended commercial model already selected for this product is:
 - License bound to one computer.
 - No computer replacement or license transfer.
 - Dealer and end-user activation steps.
-- USB distribution with a one-install entitlement.
+- USB distribution with one computer per purchase; repair and reinstall on unchanged hardware are allowed.
 - Major feature updates are not included; eligible bug fixes are the supported update scope.
 
 The Suite installer should present one clear setup experience and install the three existing applications from verified, version-pinned payloads. It should support repair and show which components are installed. It must preserve user data on repair and uninstall.
@@ -123,7 +131,7 @@ Do not redirect, merge, or silently replace those channels as part of the first 
 
 The current published application releases, exact asset hashes, corresponding-source requirements, and USB sizing are documented in `suite/installer/README.md` and `suite/installer/payloads-baseline.json`. Those releases predate the pending Suite Home shortcuts and are planning references only; they must be refreshed after coordinated app releases.
 
-## Delivery phases
+## Delivery phases (original roadmap; current status above)
 
 ### Phase 0 — foundation (this document)
 - Confirm the product boundaries, existing app identities, common theme, local-data rules, and release-channel constraints.
@@ -135,7 +143,7 @@ The current published application releases, exact asset hashes, corresponding-so
 - No changes to document formats, OCR engines, audio engine, or app databases.
 
 ### Phase 2 — app switcher and file handoff
-- The first Suite Home entry points are implemented in the Ktav branch and drafted for Otzar Seforim and ShiurPlayer; they use `sefer-suite://home`.
+- All three branches provide Home and direct app-switch shortcuts using the guarded `sefer-suite` protocol.
 - Finish review and Windows validation of the three app-switcher entries.
 - Add validated file-open handoff commands.
 - Test duplicate launches, missing apps, paths with Hebrew characters/spaces, and large files.
