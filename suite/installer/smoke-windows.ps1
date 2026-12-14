@@ -122,7 +122,7 @@ try {
      Start-Sleep -Milliseconds 100
    }
    $reused=@(Wait-AppWindows $id)
-   if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw "Switching reopened $id instead of reusing its window."}
+   if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw ("Switching reopened $id instead of reusing its window. Original PID=$($original.Id) HWND=$originalHandle; found: "+($reused|Select-Object Id,MainWindowHandle,MainWindowTitle|ConvertTo-Json -Compress))}
    if($id -eq 'shiur-player'){
      $bounds=[SuiteSmokeRect]::new();$usable=[SuiteSmokeRect]::new()
      if(![SuiteSmokeWindows]::GetWindowRect($originalHandle,[ref]$bounds) -or ![SuiteSmokeWindows]::SystemParametersInfo(0x0030,0,[ref]$usable,0)){throw 'Could not verify player work-area bounds.'}

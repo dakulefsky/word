@@ -22,9 +22,9 @@ jobs:
       source_ref: 3cd2ad1d15ab8a1061d7bbc89dee9c0f2f731423
     secrets: inherit
   player:
-    uses: dakulefsky/ShiurPlayer/.github/workflows/validate-standalone.yml@0fad905e3c379b7e64adb167a28d35f48722a7dd
+    uses: dakulefsky/ShiurPlayer/.github/workflows/validate-standalone.yml@a2e8d067436ba782822da972fa619d5c211f6c9d
     with:
-      source_ref: 0fad905e3c379b7e64adb167a28d35f48722a7dd
+      source_ref: a2e8d067436ba782822da972fa619d5c211f6c9d
     secrets: inherit
   combined:
     needs: [ktav, pdf, player]
