@@ -86,6 +86,8 @@ try {
  # Exercise the registered protocol through Home and wait for each real app window.
  foreach($id in @('ktav','otzar-seforim','shiur-player')) {
    Start-Process ('sefer-suite://launch?app='+$id)
+   $unexpectedHome=@(Get-Process -Name 'Sefer Suite' -ErrorAction SilentlyContinue|Where-Object {$_.MainWindowHandle -ne 0})
+   if($unexpectedHome.Count){throw 'App switching brought Home forward instead of staying out of the way.'}
    $original=@(Wait-AppWindows $id)[0]
    $originalHandle=$original.MainWindowHandle
    [SuiteSmokeWindows]::ShowWindow($originalHandle,6)|Out-Null
@@ -101,6 +103,9 @@ try {
    # Launchers may finish just after the native child closes. Do not repair a running app.
    Start-Sleep -Seconds 2
  }
+ Start-Process 'sefer-suite://home'
+ $homeDeadline=(Get-Date).AddSeconds(30)
+ while(!@(Get-Process -Name 'Sefer Suite' -ErrorAction SilentlyContinue|Where-Object {$_.MainWindowHandle -ne 0}).Count){if((Get-Date) -gt $homeDeadline){throw 'Home did not open after app switching.'};Start-Sleep -Milliseconds 100}
  foreach($window in @(Get-Process -Name 'Sefer Suite' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0})){
    if(!$window.CloseMainWindow() -or !$window.WaitForExit(30000)){throw 'Could not close Suite Home after switching.'}
  }

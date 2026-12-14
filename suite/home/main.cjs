@@ -105,13 +105,13 @@ function focusWindow() {
   mainWindow.focus();
 }
 
-function createWindow() {
+function createWindow(showOnReady = true) {
   mainWindow = new BrowserWindow({
     width: 1260,
     height: 840,
     minWidth: 860,
     minHeight: 620,
-    show: !smokeTest,
+    show: false,
     title: 'Sefer Suite',
     backgroundColor: config.theme === 'dark' ? '#141820' : '#F2F3F5',
     autoHideMenuBar: true,
@@ -137,7 +137,7 @@ function createWindow() {
     if (url !== trustedPageUrl) event.preventDefault();
   });
   mainWindow.once('ready-to-show', () => {
-    if (!smokeTest) {
+    if (!smokeTest && showOnReady) {
       mainWindow.show();
       mainWindow.focus();
     }
@@ -329,17 +329,24 @@ registerHandler('suite:launch-app', async (event, appId) => {
   return { launched: true, appId };
 });
 
+function showHome(activationRequired = false) {
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+  const show = () => { focusWindow(); if (activationRequired) mainWindow.webContents.send('suite:activation-required'); };
+  if (mainWindow.webContents.isLoading()) mainWindow.webContents.once('did-finish-load', show);
+  else show();
+}
 async function handleSuiteRequest(argv) {
   const requests = argv.map(parseSuiteRequest).filter(Boolean);
-  if (!isReady) { pendingRequests.push(...requests.slice(0, Math.max(0, 10 - pendingRequests.length))); return; }
-  focusWindow();
+  if (!isReady) { pendingRequests.push(...(requests.length ? requests : [{action:'home'}]).slice(0, Math.max(0, 10 - pendingRequests.length))); return; }
+  if (!requests.length) { showHome(); return; }
   for (const request of requests) {
-    if (request.action !== 'launch') continue;
-    if (!licensing.permitted()) { mainWindow?.webContents.send('suite:activation-required'); continue; }
+    if (request.action !== 'launch') { showHome(); continue; }
+    if (!licensing.permitted()) { showHome(true); continue; }
     try {
       const target = getState().apps.find(item => item.id === request.appId);
       await launchApplication(request.appId, target?.executablePath, [], spawn);
     } catch (error) {
+      showHome();
       await dialog.showMessageBox(mainWindow, { type: 'error', title: 'Sefer Suite', message: config.language === 'he' ? 'היישום אינו זמין. ניתן לאתר אותו במסך היישומים.' : 'This application is unavailable. Connect it in Applications.', detail: error.message });
     }
   }
@@ -396,10 +403,13 @@ if (gotLock) {
     smokeTrace('license loaded');
     await refreshDiscovery();
     smokeTrace('discovery loaded');
-    createWindow();
+    const startupArgs = [...process.argv, ...pendingRequests.splice(0).map(request => request.action === 'home' ? 'sefer-suite://home' : 'sefer-suite://launch?app=' + request.appId)];
+    const startupRequests = startupArgs.map(parseSuiteRequest).filter(Boolean);
+    const switchingOnly = startupRequests.length > 0 && startupRequests.every(request => request.action === 'launch');
+    createWindow(!switchingOnly);
     smokeTrace('window created');
     isReady = true;
-    await handleSuiteRequest([...process.argv, ...pendingRequests.splice(0).map(request => request.action === 'home' ? 'sefer-suite://home' : 'sefer-suite://launch?app=' + request.appId)]);
+    if (startupRequests.length) await handleSuiteRequest(startupArgs);
   }).catch(async (error) => {
     const message = error && error.message ? error.message : String(error);
     if (smokeTest) { smokeTrace(error.stack || message); console.error(message); app.exit(1); return; }
