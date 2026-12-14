@@ -21,7 +21,7 @@ function launchApplication(appId, executable, args, spawn, io = fs) {
   if (!Array.isArray(args) || args.length > 1) return Promise.reject(new Error('Unsupported application request.'));
   try { if (args.length) validateDocument(appId, args[0], io); } catch (error) { return Promise.reject(error); }
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, { cwd: path.win32.dirname(executable), detached: true, stdio: 'ignore', windowsHide: true, shell: false });
+    const child = spawn(executable, args, { cwd: path.win32.dirname(executable), detached: true, stdio: 'ignore', windowsHide: false, shell: false });
     child.once('error', reject);
     child.once('spawn', () => { child.unref(); resolve(); });
   });

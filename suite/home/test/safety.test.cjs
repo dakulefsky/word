@@ -30,7 +30,7 @@ test('detached launch passes a Hebrew/metacharacter path as exactly one argument
   await launchApplication('ktav','C:\\Apps\\Ktav.exe',[file],(exe,args,options)=>{
     const child=new EventEmitter();child.unref=()=>calls.push('unref');calls.push({exe,args,options});queueMicrotask(()=>child.emit('spawn'));return child;
   },exists);
-  assert.deepEqual(calls[0].args,[file]);assert.equal(calls[0].options.shell,false);assert.equal(calls[0].options.detached,true);assert.equal(calls[1],'unref');
+  assert.deepEqual(calls[0].args,[file]);assert.equal(calls[0].options.shell,false);assert.equal(calls[0].options.windowsHide,false);assert.equal(calls[0].options.detached,true);assert.equal(calls[1],'unref');
   await assert.rejects(launchApplication('ktav','C:\\Apps\\Ktav.exe',['C:\\a.txt','--inspect'],()=>{},exists));
 });
 test('spawn failures propagate without reporting a successful launch', async()=>{
