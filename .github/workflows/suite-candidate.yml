@@ -17,14 +17,14 @@ jobs:
       source_ref: ${{ github.sha }}
     secrets: inherit
   pdf:
-    uses: dakulefsky/PDF/.github/workflows/build-windows.yml@7c26b075f1373d009d21cc8c64273eb7c691d517
+    uses: dakulefsky/PDF/.github/workflows/build-windows.yml@3cd2ad1d15ab8a1061d7bbc89dee9c0f2f731423
     with:
-      source_ref: 7c26b075f1373d009d21cc8c64273eb7c691d517
+      source_ref: 3cd2ad1d15ab8a1061d7bbc89dee9c0f2f731423
     secrets: inherit
   player:
-    uses: dakulefsky/ShiurPlayer/.github/workflows/validate-standalone.yml@4e919413e44d8fd96fdc99d508c6aae51d5e5d10
+    uses: dakulefsky/ShiurPlayer/.github/workflows/validate-standalone.yml@22edb2a9bd0cb9fd49696470b2e63afcf16758bf
     with:
-      source_ref: 4e919413e44d8fd96fdc99d508c6aae51d5e5d10
+      source_ref: 22edb2a9bd0cb9fd49696470b2e63afcf16758bf
     secrets: inherit
   combined:
     needs: [ktav, pdf, player]
