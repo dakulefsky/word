@@ -50,6 +50,7 @@ public static class SuiteSmokeWindows {
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
@@ -121,8 +122,12 @@ try {
      if((Get-Date) -gt $restoreDeadline){throw "Switching did not restore and bring forward the running $id window."}
      Start-Sleep -Milliseconds 100
    }
+   # MainWindowHandle can temporarily select the floating mini-player. Verify
+   # ownership of the original foreground HWND rather than that heuristic.
+   $ownerId=[uint32]0
+   [SuiteSmokeWindows]::GetWindowThreadProcessId($originalHandle,[ref]$ownerId)|Out-Null
    $reused=@(Wait-AppWindows $id)
-   if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw ("Switching reopened $id instead of reusing its window. Original PID=$($original.Id) HWND=$originalHandle; found: "+($reused|Select-Object Id,MainWindowHandle,MainWindowTitle|ConvertTo-Json -Compress))}
+   if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $ownerId -ne $original.Id){throw ("Switching reopened $id instead of reusing its window. Original PID=$($original.Id) HWND=$originalHandle; found: "+($reused|Select-Object Id,MainWindowHandle,MainWindowTitle|ConvertTo-Json -Compress))}
    if($id -eq 'shiur-player'){
      $bounds=[SuiteSmokeRect]::new();$usable=[SuiteSmokeRect]::new()
      if(![SuiteSmokeWindows]::GetWindowRect($originalHandle,[ref]$bounds) -or ![SuiteSmokeWindows]::SystemParametersInfo(0x0030,0,[ref]$usable,0)){throw 'Could not verify player work-area bounds.'}
