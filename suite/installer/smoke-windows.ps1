@@ -43,12 +43,27 @@ function Close-AppWindow($id) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Sequential)] public struct SuiteSmokeRect { public int Left,Top,Right,Bottom; }
 public static class SuiteSmokeWindows {
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window,out SuiteSmokeRect bounds);
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
+Add-Type -AssemblyName System.Drawing
+function Save-AppPreview($handle,$id) {
+ $image=$null;$graphics=$null
+ try {
+   $bounds=[SuiteSmokeRect]::new()
+   if(![SuiteSmokeWindows]::GetWindowRect($handle,[ref]$bounds)){throw 'Window bounds unavailable.'}
+   $image=[Drawing.Bitmap]::new(($bounds.Right-$bounds.Left),($bounds.Bottom-$bounds.Top))
+   $graphics=[Drawing.Graphics]::FromImage($image)
+   $graphics.CopyFromScreen($bounds.Left,$bounds.Top,0,0,$image.Size)
+   $image.Save((Join-Path $work ($id+'.png')),[Drawing.Imaging.ImageFormat]::Png)
+ }catch{Write-Warning "App preview capture unavailable: $_"}
+ finally{if($graphics){$graphics.Dispose()};if($image){$image.Dispose()}}
+}
 $rules=@()
 $blockedPrograms=@($Installer,$suiteHome)+@($apps.Values)
 $payloadRoot=Join-Path (Split-Path $suiteHome) 'resources\suite-payloads'
@@ -106,6 +121,7 @@ try {
    }
    $reused=@(Wait-AppWindows $id)
    if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw "Switching reopened $id instead of reusing its window."}
+   Save-AppPreview $originalHandle $id
    Close-AppWindow $id
    # Launchers may finish just after the native child closes. Do not repair a running app.
    Start-Sleep -Seconds 2

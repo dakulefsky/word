@@ -99,6 +99,7 @@ jobs:
             suite/home/release-complete/builder-debug.yml
             ${{ runner.temp }}/SeferSuite-Integration/*.json
             ${{ runner.temp }}/SeferSuite-Integration/*.log
+            ${{ runner.temp }}/SeferSuite-Integration/*.png
           if-no-files-found: warn
           retention-days: 30
       - uses: actions/upload-artifact@v4
@@ -112,5 +113,6 @@ jobs:
             suite/home/release-complete/builder-debug.yml
             ${{ runner.temp }}/SeferSuite-Integration/*.json
             ${{ runner.temp }}/SeferSuite-Integration/*.log
+            ${{ runner.temp }}/SeferSuite-Integration/*.png
           if-no-files-found: warn
           retention-days: 30
