@@ -104,6 +104,14 @@ jobs:
           $record=Join-Path $env:LOCALAPPDATA 'Programs/Sefer Suite/suite-installation.json'
           if(Test-Path $record){Copy-Item $record $target -Force;Get-Content $record -Raw|Write-Host}
           Get-ChildItem (Join-Path $env:TEMP 'SeferSuite-Smoke-Startup-*.log') -ErrorAction SilentlyContinue | ForEach-Object {Copy-Item $_.FullName $target -Force;Get-Content $_.FullName | Write-Host}
+          foreach($profile in @('Ktav','ktav-word-processor')){
+            $log=Join-Path $env:APPDATA ($profile+'/ktav-startup.log')
+            if(Test-Path $log){Copy-Item $log (Join-Path $target ($profile+'-startup.log'));Get-Content $log|Write-Host}
+          }
+          $processes=@(Get-Process -Name 'Ktav','Sefer Suite','Otzar Seforim','Shiur Player','pythonw' -ErrorAction SilentlyContinue|Select-Object ProcessName,Id,Path,MainWindowTitle,MainWindowHandle)
+          $processes|ConvertTo-Json|Set-Content (Join-Path $target 'window-diagnostics.json')
+          $protocol=Get-Item 'HKCU:\Software\Classes\sefer-suite\shell\open\command' -ErrorAction SilentlyContinue
+          if($protocol){Write-Host ('Registered Suite handler: '+$protocol.GetValue(''))}
       - name: Inventory actual installer output
         shell: pwsh
         run: |
