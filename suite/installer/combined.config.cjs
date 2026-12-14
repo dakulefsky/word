@@ -7,6 +7,6 @@ module.exports={
   {from:path.join(__dirname,'runtime'),to:'suite-installer'},
   {from:path.join(__dirname,'staged'),to:'suite-payloads'},
  ],
- nsis:{...base.nsis,include:path.join(__dirname,'components.nsh'),oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,deleteAppDataOnUninstall:false,runAfterFinish:false,installerLanguages:['en_US','he_IL']},
+ nsis:{...base.nsis,include:path.join(__dirname,'components.nsh'),oneClick:false,perMachine:false,allowElevation:false,allowToChangeInstallationDirectory:true,deleteAppDataOnUninstall:false,runAfterFinish:false,installerLanguages:['en_US','he_IL']},
  win:{...base.win,artifactName:'Sefer-Suite-Complete-${version}-candidate.${ext}'},
 };

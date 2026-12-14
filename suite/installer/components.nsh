@@ -7,7 +7,19 @@ Var SuiteComponents
 Var SuiteKtav
 Var SuitePdf
 Var SuiteAudio
+!macro preInit
+  ${If} ${isForAllUsers}
+    MessageBox MB_ICONSTOP|MB_OK "This Suite candidate installs for the current Windows account only. / גרסה זו מותקנת עבור משתמש Windows הנוכחי בלבד." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+!macroend
+!macro customInstallMode
+  StrCpy $isForceCurrentInstall "1"
+!macroend
 !macro customInit
+  StrCpy $hasPerMachineInstallation "0"
+  !insertmacro setInstallModePerUser
   StrCpy $SuiteComponents "shiur-player,ktav,otzar-seforim"
   ${GetParameters} $R0
   ClearErrors
@@ -20,13 +32,22 @@ Var SuiteAudio
   Page custom SuiteSelectComponents SuiteLeaveComponents
 !macroend
 Function SuiteSelectComponents
-  !insertmacro MUI_HEADER_TEXT "Applications / יישומים" "Choose the applications to install or repair. / בחירת יישומים להתקנה או לתיקון"
+  ${If} $LANGUAGE == 1037
+    !insertmacro MUI_HEADER_TEXT "יישומים" "בחירת יישומים להתקנה או לתיקון"
+  ${Else}
+    !insertmacro MUI_HEADER_TEXT "Applications" "Choose the applications to install or repair."
+  ${EndIf}
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 32u "Your documents, PDFs, recordings and saved settings stay where they are. Close the selected applications before continuing."
+  nsDialogs::SetRTL $(^RTL)
+  ${If} $LANGUAGE == 1037
+    ${NSD_CreateLabel} 0 0 100% 32u "המסמכים, הספרים, ההקלטות וההגדרות שלך נשמרים במקומם. יש לסגור את היישומים שנבחרו לפני המשך ההתקנה."
+  ${Else}
+    ${NSD_CreateLabel} 0 0 100% 32u "Your documents, PDFs, recordings and saved settings stay where they are. Close the selected applications before continuing."
+  ${EndIf}
   Pop $0
   ${NSD_CreateCheckbox} 8u 42u 95% 14u "ShiurPlayer — נגן שיעורים"
   Pop $SuiteAudio
@@ -37,7 +58,11 @@ Function SuiteSelectComponents
   ${NSD_CreateCheckbox} 8u 94u 95% 14u "Otzar Seforim — אוצר הספרים"
   Pop $SuitePdf
   ${NSD_SetState} $SuitePdf ${BST_CHECKED}
-  ${NSD_CreateLabel} 0 125u 100% 36u "Suite Home is always installed. Removing Suite Home later keeps the independent applications and all user files."
+  ${If} $LANGUAGE == 1037
+    ${NSD_CreateLabel} 0 125u 100% 36u "מסך הבית של החבילה מותקן תמיד. הסרתו בהמשך משאירה את היישומים העצמאיים ואת כל הקבצים שלך."
+  ${Else}
+    ${NSD_CreateLabel} 0 125u 100% 36u "Suite Home is always installed. Removing Suite Home later keeps the independent applications and all user files."
+  ${EndIf}
   Pop $0
   nsDialogs::Show
 FunctionEnd

@@ -60,6 +60,12 @@ Set-ItemProperty $staleKey DisplayName 'Ktav'
 Set-ItemProperty $staleKey DisplayVersion '99.0.0'
 Set-ItemProperty $staleKey InstallLocation (Join-Path $work 'missing-old-Ktav')
 try {
+ Write-Host 'Checking: unsupported all-users installation is rejected before installing anything.'
+ $rejectedProcess=Start-Process -FilePath $Installer -ArgumentList '/S /allusers /COMPONENTS=none' -PassThru
+ $null=$rejectedProcess.Handle
+ if(!$rejectedProcess.WaitForExit(30000) -or $rejectedProcess.ExitCode -eq 0){throw 'Unsupported all-users install was not safely rejected.'}
+ if(Test-Path $suiteHome){throw 'Rejected all-users request installed Home.'}
+ Assert-Preserved
  Run-Checked $Installer '/S /currentuser /COMPONENTS=none'
  if(!(Test-Path $suiteHome)){throw 'Suite Home was not installed.'}
  if((Get-Content $record -Raw | ConvertFrom-Json).results.Count -ne 0){throw 'Home-only install ran a component.'}
@@ -120,7 +126,7 @@ try {
  Start-Process $apps['shiur-player']
  Close-AppWindow 'shiur-player'
  Assert-Preserved
- $result=@{status='passed'; checks=@('home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+ $result=@{status='passed'; checks=@('unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
 }finally{Remove-Item $staleKey -Force -ErrorAction SilentlyContinue;foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}
