@@ -122,6 +122,7 @@ try {
    }
    $reused=@(Wait-AppWindows $id)
    if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw "Switching reopened $id instead of reusing its window."}
+   Start-Sleep -Seconds 3
    Save-AppPreview $originalHandle $id
    [SuiteSmokeWindows]::ShowWindow($originalHandle,3)|Out-Null
    Start-Process ('sefer-suite://launch?app='+$id)
