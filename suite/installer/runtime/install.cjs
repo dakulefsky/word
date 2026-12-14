@@ -4,7 +4,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const {promisify}=require('node:util');
 const execFile=promisify(require('node:child_process').execFile);
-const {parseComponents,verifyManifest,installComponents,atomicJson}=require('./engine.cjs');
+const {parseComponents,verifyManifest,installComponents,atomicJson,validateRecordPath}=require('./engine.cjs');
 const {APP_DEFINITIONS,isExecutableFile}=require('./registry.cjs');
 const {registryCandidates,registryVersion,REGISTRY_QUERY}=require('./discovery.cjs');
 async function powershell(script) {
@@ -31,7 +31,7 @@ async function main() {
  if(process.argv.length!==4 || !process.argv[2].startsWith('--components=') || !process.argv[3].startsWith('--record='))throw new Error('Invalid installer arguments.');
  const selected=parseComponents(process.argv[2].slice('--components='.length));
  const recordFile=process.argv[3].slice('--record='.length);
- if(path.resolve(recordFile)!==path.resolve(__dirname,'../../suite-installation.json'))throw new Error('Installation record must stay in the Suite installation directory.');
+ await validateRecordPath(recordFile,path.resolve(__dirname,'../..'));
  const payloadRoot=path.resolve(__dirname,'../suite-payloads');
  const envelope=JSON.parse(await fsp.readFile(path.join(payloadRoot,'manifest.json'),'utf8'));
  const publicKey=require('./trust.cjs');

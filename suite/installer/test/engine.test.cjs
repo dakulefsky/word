@@ -23,3 +23,10 @@ test('a newer version installed during another component is not downgraded',asyn
  const record=await installComponents({manifest,selected:['shiur-player','ktav'],payloadRoot:dir,recordFile:path.join(dir,'record.json'),detect:async()=>state,isRunning:async()=>false,run:async payload=>{calls.push(payload);state['shiur-player']={id:'shiur-player',version:'1.2.3',executablePath:'C:\\Player.exe'};state.ktav={id:'ktav',version:'9.0.0',executablePath:'C:\\Ktav.exe'};}});
  assert.equal(calls.length,1);assert.equal(record.results[1].status,'kept-newer');assert.equal(record.status,'complete');
 });
+
+test('installation record accepts a real directory alias but cannot escape to another folder',async t=>{
+ const {validateRecordPath}=require('../runtime/engine.cjs');const {dir}=await fixture(t);const home=path.join(dir,'home'),outside=path.join(dir,'outside'),alias=path.join(dir,'alias');await fs.mkdir(home);await fs.mkdir(outside);await fs.symlink(home,alias,process.platform==='win32'?'junction':'dir');
+ await validateRecordPath(path.join(alias,'suite-installation.json'),home);
+ await assert.rejects(validateRecordPath(path.join(outside,'suite-installation.json'),home),/installation directory/);
+ await assert.rejects(validateRecordPath(path.join(home,'other.json'),home),/installation directory/);
+});

@@ -51,6 +51,14 @@ function compareVersion(a,b) {
   for(let i=0;i<3;i++) if(x[i]!==y[i]) return x[i]>y[i]?1:-1;
   return 0;
 }
+async function validateRecordPath(file, installationRoot) {
+  if (path.basename(file) !== 'suite-installation.json') throw new Error('Installation record must stay in the Suite installation directory.');
+  const expected=await fsp.realpath(installationRoot),actual=await fsp.realpath(path.dirname(file));
+  if (actual !== expected) {
+    const [left,right]=await Promise.all([fsp.stat(actual,{bigint:true}),fsp.stat(expected,{bigint:true})]);
+    if (left.ino === 0n || left.dev !== right.dev || left.ino !== right.ino) throw new Error('Installation record must stay in the Suite installation directory.');
+  }
+}
 async function atomicJson(file,value) {
   await fsp.mkdir(path.dirname(file),{recursive:true});const temporary=file+'.'+process.pid+'.tmp';
   try { await fsp.writeFile(temporary,JSON.stringify(value,null,2)+'\n',{encoding:'utf8',mode:0o600});await fsp.rename(temporary,file); }
@@ -97,4 +105,4 @@ async function installComponents(options) {
   }
   record.status='complete';await atomicJson(recordFile,record);return record;
 }
-module.exports={IDS,parseComponents,verifyManifest,verifyPayloads,hashFile,compareVersion,atomicJson,installComponents};
+module.exports={IDS,parseComponents,verifyManifest,verifyPayloads,hashFile,compareVersion,atomicJson,installComponents,validateRecordPath};
