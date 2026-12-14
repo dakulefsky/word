@@ -134,12 +134,15 @@ try {
    [SuiteSmokeWindows]::GetWindowThreadProcessId($originalHandle,[ref]$ownerId)|Out-Null
    $reused=@(Wait-AppWindows $id)
    if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $ownerId -ne $original.Id){throw ("Switching reopened $id instead of reusing its window. Original PID=$($original.Id) HWND=$originalHandle; found: "+($reused|Select-Object Id,MainWindowHandle,MainWindowTitle|ConvertTo-Json -Compress))}
+   # Foreground ownership changes before the native restore animation has
+   # necessarily finished. Measure the fully restored frame, then capture it.
+   Start-Sleep -Seconds 3
    if($id -eq 'shiur-player'){
      $bounds=[SuiteSmokeRect]::new();$usable=[SuiteSmokeRect]::new()
      if(![SuiteSmokeWindows]::GetWindowRect($originalHandle,[ref]$bounds) -or ![SuiteSmokeWindows]::SystemParametersInfo(0x0030,0,[ref]$usable,0)){throw 'Could not verify player work-area bounds.'}
-     if($bounds.Left -lt ($usable.Left - 8) -or $bounds.Top -lt ($usable.Top - 8) -or $bounds.Right -gt ($usable.Right + 8) -or $bounds.Bottom -gt ($usable.Bottom + 8)){throw 'Player controls extend outside the usable desktop or under the taskbar.'}
+     if($bounds.Left -lt ($usable.Left - 8) -or $bounds.Top -lt ($usable.Top - 8) -or $bounds.Right -gt ($usable.Right + 8) -or $bounds.Bottom -gt ($usable.Bottom + 8)){Save-AppPreview $originalHandle ($id+'-bounds-failure');throw ("Player controls extend outside the usable desktop or under the taskbar. Window=[$($bounds.Left),$($bounds.Top),$($bounds.Right),$($bounds.Bottom)] WorkArea=[$($usable.Left),$($usable.Top),$($usable.Right),$($usable.Bottom)]")}
+     Write-Host ("Restored player bounds: [$($bounds.Left),$($bounds.Top),$($bounds.Right),$($bounds.Bottom)] WorkArea=[$($usable.Left),$($usable.Top),$($usable.Right),$($usable.Bottom)]")
    }
-   Start-Sleep -Seconds 3
    Save-AppPreview $originalHandle $id
    [SuiteSmokeWindows]::ShowWindow($originalHandle,3)|Out-Null
    Start-Process ('sefer-suite://launch?app='+$id)
@@ -167,7 +170,7 @@ try {
  Close-AppWindow 'shiur-player'
  Assert-Preserved
  $result=@{status='passed'; checks=@('interactive component selections survive Back/Next',
-    'unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','switching retains maximized windows','player fits the Windows desktop work area','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+    'unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','switching retains maximized windows','player fits the Windows desktop work area','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Native checkbox Back/Next navigation is tested separately; physical-PC acceptance and a complete human installer review remain outstanding.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
 }finally{Remove-Item $staleKey -Force -ErrorAction SilentlyContinue;foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}
