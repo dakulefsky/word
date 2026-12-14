@@ -78,10 +78,10 @@ jobs:
           github-token: ${{ github.token }}
           name: windows-candidate
           path: candidate-artifacts/player
-      - name: Validate installer safety and actual Windows offline activation
+      - name: Validate Home, installer safety and actual Windows offline activation
         env:
           SEFER_TEST_DEVICE_BINDING: '1'
-        run: node --test suite/installer/test/*.test.cjs suite/licensing/test/*.test.cjs
+        run: node --test suite/home/test/*.test.cjs suite/installer/test/*.test.cjs suite/licensing/test/*.test.cjs
       - name: Stage exact verified component builds and corresponding sources
         env:
           KTAV_SOURCE_SHA: ${{ steps.source.outputs.sha }}
