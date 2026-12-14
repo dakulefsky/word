@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Office tool only. Never included in a client or installer payload.
-const fs=require('node:fs/promises');const path=require('node:path');const crypto=require('node:crypto');const {Authority}=require('./authority.cjs');
+const fs=require('node:fs/promises');const path=require('node:path');const crypto=require('node:crypto');const {Authority,initializeLedger}=require('./authority.cjs');
 async function read(file){const stat=await fs.stat(file);if(!stat.isFile()||stat.size>64000)throw new Error('Invalid activation request size.');return JSON.parse(await fs.readFile(file,'utf8'));}
 async function writeNew(file,value){await fs.writeFile(file,JSON.stringify(value,null,2)+'\n',{mode:0o600,flag:'wx'});}
 async function main(args){
@@ -13,6 +13,7 @@ async function main(args){
   await fs.writeFile(path.join(directory,'office-private.pem'),pair.privateKey.export({type:'pkcs8',format:'pem',cipher:'aes-256-cbc',passphrase}),{mode:0o600,flag:'wx'});
   const keys={office:pair.publicKey.export({type:'spki',format:'pem'})};await writeNew(path.join(directory,'public-keys.json'),keys);
   await writeNew(path.join(directory,'license-policy.json'),{schemaVersion:1,edition:'suite-1',mode:'production',publicKeys:keys});
+  await initializeLedger(directory);
   console.log('Office key initialized. Back up the encrypted private key and ledger securely; bundle only the public policy after approval.');return;
  }
  const privateKey=crypto.createPrivateKey({key:await fs.readFile(path.join(directory,'office-private.pem')),passphrase});const keys=await read(path.join(directory,'public-keys.json'));const authority=new Authority(directory,'office',privateKey,keys);

@@ -27,6 +27,6 @@ node suite/licensing/issuer.cjs inventory /secure/suite-office
 node suite/licensing/issuer.cjs export-purchase /secure/suite-office LICENSE-ID recovered-purchase.json
 ```
 
-A stale lock or unreadable ledger deliberately stops issuance. Investigate and restore a verified backup with no issuer running; the tool never deletes locks automatically or silently replaces an unreadable ledger. Losing the key or ledger is an operational failure, so test recovery before enabling production issuance.
+A stale lock, missing ledger or unreadable ledger deliberately stops issuance. Investigate and restore a verified backup with no issuer running; the tool never deletes locks automatically or silently replaces an unreadable ledger. After restoring a backup, reconcile every response issued since that backup before issuing more licenses; an older ledger cannot reveal missing redemption history. Losing the key or ledger is an operational failure, so test recovery before enabling production issuance.
 
 Run design/client tests with `node --test suite/licensing/test/*.test.cjs`. The real Windows CIM activation test is opt-in with `SEFER_TEST_DEVICE_BINDING=1`; it uses a temporary test authority, not customer entitlements.

@@ -1,5 +1,5 @@
-const test=require('node:test');const assert=require('node:assert/strict');const crypto=require('node:crypto');const fs=require('node:fs/promises');const path=require('node:path');const os=require('node:os');const {Authority}=require('../authority.cjs');const {deviceDigest,signRecord,readRecord,makeRequest,verifyLicense}=require('../core.cjs');
-async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'suite-authority-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const key=crypto.generateKeyPairSync('ed25519');const keys={office:key.publicKey.export({type:'spki',format:'pem'})};const authority=new Authority(root,'office',key.privateKey,keys);await authority.registerDealer('dealer-001');const purchase=await authority.issuePurchase('dealer-001');return {root,keys,key,authority,purchase};}
+const test=require('node:test');const assert=require('node:assert/strict');const crypto=require('node:crypto');const fs=require('node:fs/promises');const path=require('node:path');const os=require('node:os');const {Authority,initializeLedger}=require('../authority.cjs');const {deviceDigest,signRecord,readRecord,makeRequest,verifyLicense}=require('../core.cjs');
+async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'suite-authority-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const key=crypto.generateKeyPairSync('ed25519');const keys={office:key.publicKey.export({type:'spki',format:'pem'})};const authority=new Authority(root,'office',key.privateKey,keys);await initializeLedger(authority.directory);await authority.registerDealer('dealer-001');const purchase=await authority.issuePurchase('dealer-001');return {root,keys,key,authority,purchase};}
 const deviceA=deviceDigest('12345678-1234-5678-90AB-123456789012','BOARD-123');const deviceB=deviceDigest('12345678-1234-5678-90AB-123456789013','BOARD-456');
 test('device digest is stable, domain-bound and never exports original identifiers',()=>{assert.equal(deviceA,deviceDigest('12345678-1234-5678-90ab-123456789012',' board-123 '));assert.equal(deviceA.length,64);assert.notEqual(deviceA,deviceB);for(const bad of ['',null,'03000200-0400-0500-0006-000700080009','00020003-0004-0005-0006-000700080009','00000000-0000-0000-0000-000000000000','FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF'])assert.throws(()=>deviceDigest(bad));});
 test('offline dealer-to-customer flow issues a perpetual same-computer license',async t=>{const f=await fixture(t);const request=makeRequest(f.purchase,f.keys,deviceA);const license=await f.authority.redeem(request);assert.equal(verifyLicense(license,f.keys,deviceA).perpetual,true);const json=JSON.stringify(request)+JSON.stringify(license);assert.ok(!json.includes('BOARD-123'));assert.ok(!json.includes('12345678-1234'));assert.throws(()=>verifyLicense(license,f.keys,deviceB),/computer/);});
@@ -22,4 +22,10 @@ test('a failed ledger commit never returns a license or consumes a different-com
  await assert.rejects(failing.redeem(makeRequest(f.purchase,f.keys,deviceA)),/disk failure/);
  const ledger=JSON.parse(await fs.readFile(path.join(f.root,'redemptions.json')));assert.equal(Object.values(ledger.purchases)[0].deviceBinding,null);
  const good=await f.authority.redeem(makeRequest(f.purchase,f.keys,deviceB));assert.equal(verifyLicense(good,f.keys,deviceB).deviceBinding,deviceB);
+});
+
+test('a missing office ledger is never silently recreated or treated as new stock',async t=>{
+ const f=await fixture(t);const file=path.join(f.root,'redemptions.json');await fs.unlink(file);
+ await assert.rejects(f.authority.redeem(makeRequest(f.purchase,f.keys,deviceA)),/missing/);
+ await assert.rejects(fs.access(file),{code:'ENOENT'});
 });
