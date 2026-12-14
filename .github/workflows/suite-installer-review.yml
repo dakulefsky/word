@@ -22,8 +22,10 @@ jobs:
         shell: pwsh
         run: |
           $tokens=$null;$parseErrors=$null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'suite/installer/smoke-windows.ps1'),[ref]$tokens,[ref]$parseErrors)|Out-Null
-          if($parseErrors.Count){$parseErrors|ForEach-Object {Write-Error $_};throw 'Windows smoke script contains syntax errors.'}
+          foreach($file in @('suite/installer/smoke-windows.ps1','suite/installer/smoke-installer-ui.ps1')){
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file),[ref]$tokens,[ref]$parseErrors)|Out-Null
+            if($parseErrors.Count){$parseErrors|ForEach-Object {Write-Error $_};throw 'Windows smoke script contains syntax errors.'}
+          }
       - name: Verify source build provenance
         id: source
         env:

@@ -3,6 +3,16 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "StrFunc.nsh"
+${StrStr}
+!macro SuiteRestoreCheckbox Handle Id
+  ${StrStr} $0 ",$SuiteComponents," ",${Id},"
+  ${If} $0 == ""
+    ${NSD_SetState} ${Handle} ${BST_UNCHECKED}
+  ${Else}
+    ${NSD_SetState} ${Handle} ${BST_CHECKED}
+  ${EndIf}
+!macroend
 Var SuiteComponents
 Var SuiteKtav
 Var SuitePdf
@@ -51,13 +61,16 @@ Function SuiteSelectComponents
   Pop $0
   ${NSD_CreateCheckbox} 8u 42u 95% 14u "ShiurPlayer — נגן שיעורים"
   Pop $SuiteAudio
-  ${NSD_SetState} $SuiteAudio ${BST_CHECKED}
+  !insertmacro SuiteRestoreCheckbox $SuiteAudio shiur-player
+  ${NSD_OnClick} $SuiteAudio SuiteSelectionChanged
   ${NSD_CreateCheckbox} 8u 68u 95% 14u "Ktav — כתב"
   Pop $SuiteKtav
-  ${NSD_SetState} $SuiteKtav ${BST_CHECKED}
+  !insertmacro SuiteRestoreCheckbox $SuiteKtav ktav
+  ${NSD_OnClick} $SuiteKtav SuiteSelectionChanged
   ${NSD_CreateCheckbox} 8u 94u 95% 14u "Otzar Seforim — אוצר הספרים"
   Pop $SuitePdf
-  ${NSD_SetState} $SuitePdf ${BST_CHECKED}
+  !insertmacro SuiteRestoreCheckbox $SuitePdf otzar-seforim
+  ${NSD_OnClick} $SuitePdf SuiteSelectionChanged
   ${If} $LANGUAGE == 1037
     ${NSD_CreateLabel} 0 125u 100% 36u "מסך הבית של החבילה מותקן תמיד. הסרתו בהמשך משאירה את היישומים העצמאיים ואת כל הקבצים שלך."
   ${Else}
@@ -65,6 +78,10 @@ Function SuiteSelectComponents
   ${EndIf}
   Pop $0
   nsDialogs::Show
+FunctionEnd
+Function SuiteSelectionChanged
+  Pop $0
+  Call SuiteLeaveComponents
 FunctionEnd
 Function SuiteLeaveComponents
   StrCpy $SuiteComponents ""
