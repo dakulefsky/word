@@ -20,7 +20,7 @@ Suite Home is an installable review candidate. It is a separate application and 
 - Light and dark appearance.
 - English and Hebrew interface with right-to-left layout.
 - Offline purchase/request/response activation for Suite-owned functionality; review builds explicitly remain unactivated with enforcement disabled. Existing component rights and app update channels are retained.
-- Node built-in tests for app registration and path validation.
+- Node built-in tests for app registration, Windows path validation, settings recovery, concurrent activation imports and protocol startup.
 - A Windows packaged-app smoke test that verifies the real Electron window, preload bridge, three app cards, all five navigation views, and the registered sefer-suite://home protocol.
 
 ## Deliberate boundaries
@@ -69,12 +69,12 @@ Installations in custom locations can be connected with **Locate**.
 
 ## App shortcuts
 
-The packaged launcher registers the Windows sefer-suite://home protocol on first launch. Open Suite Home once after installation; Ktav, Otzar Seforim, and ShiurPlayer menu/header shortcuts can then open it. The PDF and ShiurPlayer shortcuts are in separate draft pull requests; the Ktav shortcut is in the Suite foundation branch.
+The installed launcher registers the Windows `sefer-suite` protocol. All three app branches provide visible Home and sibling-app shortcuts. A switch launches an app or brings its existing window forward; minimized windows restore, and maximized windows keep their state. Ktav focuses the last active editor. Direct switches keep Home hidden.
 
-## Next stages
+Integration work is tracked in [Ktav/Suite PR #5](https://github.com/dakulefsky/word/pull/5), [PDF PR #21](https://github.com/dakulefsky/PDF/pull/21) and [ShiurPlayer PR #4](https://github.com/dakulefsky/ShiurPlayer/pull/4). These branches have not been merged or released.
 
-1. Add a signed Suite manifest written by the combined installer.
-2. Add validated file handoff and app-switcher commands.
-3. Add coordinated bug-fix update status while delegating to existing app updaters.
-4. Design and test the dealer / end-user machine-bound activation flow.
-5. Build a combined installer with component selection, repair, and data-preserving uninstall.
+## Verification and remaining release work
+
+The [Windows review run](https://github.com/dakulefsky/word/actions/runs/49253893762) passed 52 Home/installer/licensing tests, actual checkbox Back/Next navigation, component selection, installation, repair, running-window switching, independent startup after Home removal, and profile/source-file preservation. Packaged Home checks English/Hebrew, RTL geometry and theme switching. Separate component jobs test the existing app engines. Network-path validation includes dotted server names; no live NAS connection is required by the launcher.
+
+The release still needs production signing, approved activation issuer/public keys and key custody, and physical-PC/manual installer acceptance. Review candidates remain explicitly unactivated with enforcement disabled. Coordinated update availability beyond the existing app-specific updaters is future work.

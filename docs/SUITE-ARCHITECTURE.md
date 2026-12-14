@@ -1,13 +1,13 @@
 # Desktop Suite — Architecture and Product Direction
 
-Status: working review candidate; final combined Windows validation and release gates are still in progress.
+Status: installable review candidate; automated combined Windows validation has passed. Production release gates remain.
 Product name: **Sefer Suite**.
 
 ## Current implementation
 
 Suite Home now provides local application discovery, English/Hebrew RTL, settings recovery and guarded document/PDF handoff. All three app branches have visible one-click app shortcuts; running apps reuse their existing windows, and Ktav returns to its last active editor. Direct switches keep Home out of the way. The apps remain independently usable.
 
-The combined installer packages pinned app builds and corresponding component sources, supports component selection, and checks running apps and installed versions before replacement. Actual Windows installation tests have confirmed all three app versions; complete switching, repair and post-uninstall validation must pass before distribution. See [installer behavior and limits](../suite/installer/README.md).
+The combined installer packages pinned app builds and corresponding component sources, supports component selection, and checks running apps and installed versions before replacement. Actual Windows tests have passed component selection, all three app versions, running-window switching, repair, post-uninstall independent startup and data preservation. The installer also has a native checkbox Back/Next regression. See [installer behavior and limits](../suite/installer/README.md).
 
 The user confirmed that commercial licensing covers Suite-owned code/services while existing component rights remain intact. Offline activation uses consent-based device binding and the working office-issued purchase/request/response model. Review builds explicitly remain unactivated with enforcement disabled. Production signing, issuer configuration and hardware acceptance remain release gates. See [activation design](../suite/licensing/DESIGN.md).
 
@@ -84,7 +84,7 @@ Ktav remains the visual reference, as previously selected. `suite/suite-theme.js
 
 ## Integration contract
 
-Create a small, versioned Suite installation manifest written by the Suite installer, for example under the per-machine or per-user Suite installation directory. It records:
+The per-user combined installer writes `suite-installation.json` in its installation directory. This receipt records:
 
 - Suite manifest schema version.
 - Installed application IDs: `shiur-player`, `ktav`, `otzar-seforim`.
@@ -101,7 +101,7 @@ The first integration contract should support only:
 3. open a validated Ktav document or PDF through the target app's existing command-line file-open behavior;
 4. report version and update availability.
 
-The initial Suite Home prototype implements Ktav document and PDF handoff. ShiurPlayer folder handoff is deferred until the player can reliably forward a folder request to an already-running instance.
+The current Suite Home implements Ktav document and PDF handoff. ShiurPlayer folder handoff is deferred until the player can reliably forward a folder request to an already-running instance.
 
 Do not introduce a background service unless a concrete feature requires one. Prefer a short-lived launcher/IPC request over a permanently running process.
 
