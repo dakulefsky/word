@@ -6,6 +6,15 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
+const smokeTest = process.argv.includes('--smoke-test');
+const smokeLog = path.join(require('node:os').tmpdir(), 'SeferSuite-Smoke-Startup-' + process.pid + '.log');
+function smokeTrace(message) { if (smokeTest) { try { fs.appendFileSync(smokeLog, new Date().toISOString() + ' ' + message + '\n'); } catch {} } }
+if (smokeTest) {
+  smokeTrace('bootstrap');
+  process.on('uncaughtException', error => { smokeTrace(error.stack || String(error)); app.exit(1); });
+  setTimeout(() => { smokeTrace('startup or renderer did not finish within 60 seconds'); app.exit(1); }, 60000);
+}
+
 const { SettingsStore } = require('./settings.cjs');
 const { validateDocument, launchApplication, parseSuiteRequest } = require('./handoff.cjs');
 const { discoverInstallations } = require('./discovery.cjs');
@@ -27,7 +36,6 @@ if (process.platform !== 'win32') {
 app.setName('Sefer Suite');
 app.setAppUserModelId('com.dakulefsky.sefersuite');
 
-const smokeTest = process.argv.includes('--smoke-test');
 const protocolSmokeTest = process.argv.includes('--protocol-smoke-test');
 if (smokeTest || protocolSmokeTest) {
   const smokeDataRoot = path.join(app.getPath('temp'), 'SeferSuite-SmokeTests-' + process.pid);
@@ -144,6 +152,7 @@ function createWindow() {
     }, 30_000);
     mainWindow.webContents.once('did-finish-load', async () => {
       try {
+        smokeTrace('renderer loaded');
         const result = await mainWindow.webContents.executeJavaScript(`(async () => {
           const state = await window.suiteAPI.getState();
           await new Promise((resolve) => setTimeout(resolve, 80));
@@ -181,6 +190,7 @@ function createWindow() {
           throw new Error('Unexpected launcher state: ' + JSON.stringify(result));
         }
         if (process.argv.includes('--smoke-test-all-apps') && result.installedCount !== 3) throw new Error('Installed Suite did not detect all three applications.');
+        smokeTrace('packaged UI passed');
         console.log('Sefer Suite packaged smoke test passed: ' + JSON.stringify(result));
         clearTimeout(timeout);
         app.exit(0);
@@ -378,15 +388,21 @@ if (gotLock) {
       app.exit(0);
       return;
     }
+    smokeTrace('ready');
     await loadConfig();
+    smokeTrace('settings loaded');
     licensing = new LicenseManager(app.getPath('userData'), licensePolicy);
     await licensing.load();
+    smokeTrace('license loaded');
     await refreshDiscovery();
+    smokeTrace('discovery loaded');
     createWindow();
+    smokeTrace('window created');
     isReady = true;
     await handleSuiteRequest([...process.argv, ...pendingRequests.splice(0).map(request => request.action === 'home' ? 'sefer-suite://home' : 'sefer-suite://launch?app=' + request.appId)]);
   }).catch(async (error) => {
     const message = error && error.message ? error.message : String(error);
+    if (smokeTest) { smokeTrace(error.stack || message); console.error(message); app.exit(1); return; }
     await dialog.showMessageBox({
       type: 'error',
       title: 'Sefer Suite could not start',

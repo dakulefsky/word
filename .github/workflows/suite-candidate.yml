@@ -82,6 +82,7 @@ jobs:
           if(Test-Path $errorFile){Copy-Item $errorFile $target -Force;Get-Content $errorFile -Raw|Write-Host}
           $record=Join-Path $env:LOCALAPPDATA 'Programs/Sefer Suite/suite-installation.json'
           if(Test-Path $record){Copy-Item $record $target -Force;Get-Content $record -Raw|Write-Host}
+          Get-ChildItem (Join-Path $env:TEMP 'SeferSuite-Smoke-Startup-*.log') -ErrorAction SilentlyContinue | ForEach-Object {Copy-Item $_.FullName $target -Force;Get-Content $_.FullName | Write-Host}
       - name: Inventory actual installer output
         shell: pwsh
         run: |
@@ -97,6 +98,7 @@ jobs:
             suite/installer/staged/candidate-inventory.json
             suite/home/release-complete/builder-debug.yml
             ${{ runner.temp }}/SeferSuite-Integration/*.json
+            ${{ runner.temp }}/SeferSuite-Integration/*.log
           if-no-files-found: warn
           retention-days: 30
       - uses: actions/upload-artifact@v4
@@ -109,5 +111,6 @@ jobs:
             suite/installer/staged/candidate-inventory.json
             suite/home/release-complete/builder-debug.yml
             ${{ runner.temp }}/SeferSuite-Integration/*.json
+            ${{ runner.temp }}/SeferSuite-Integration/*.log
           if-no-files-found: warn
           retention-days: 30
