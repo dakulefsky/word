@@ -15,14 +15,14 @@ permissions:
 jobs:
   combined:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Verify source build provenance
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.component_run_id || '49174662848' }}
+          SOURCE_RUN: ${{ inputs.component_run_id || '49233093945' }}
         shell: pwsh
         run: |
           $required=@('ktav / build-hspell-dictionary','ktav / build-windows','pdf / build-windows','player / desktop (windows-latest)','player / desktop (ubuntu-latest)')
