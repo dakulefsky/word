@@ -45,6 +45,7 @@ using System;
 using System.Runtime.InteropServices;
 [StructLayout(LayoutKind.Sequential)] public struct SuiteSmokeRect { public int Left,Top,Right,Bottom; }
 public static class SuiteSmokeWindows {
+ [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action,uint parameter,out SuiteSmokeRect bounds,uint flags);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window,out SuiteSmokeRect bounds);
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
@@ -122,6 +123,11 @@ try {
    }
    $reused=@(Wait-AppWindows $id)
    if($reused.Count -ne 1 -or $reused[0].Id -ne $original.Id -or $reused[0].MainWindowHandle -ne $originalHandle){throw "Switching reopened $id instead of reusing its window."}
+   if($id -eq 'shiur-player'){
+     $bounds=[SuiteSmokeRect]::new();$usable=[SuiteSmokeRect]::new()
+     if(![SuiteSmokeWindows]::GetWindowRect($originalHandle,[ref]$bounds) -or ![SuiteSmokeWindows]::SystemParametersInfo(0x0030,0,[ref]$usable,0)){throw 'Could not verify player work-area bounds.'}
+     if($bounds.Left -lt $usable.Left-8 -or $bounds.Top -lt $usable.Top-8 -or $bounds.Right -gt $usable.Right+8 -or $bounds.Bottom -gt $usable.Bottom+8){throw 'Player controls extend outside the usable desktop or under the taskbar.'}
+   }
    Start-Sleep -Seconds 3
    Save-AppPreview $originalHandle $id
    [SuiteSmokeWindows]::ShowWindow($originalHandle,3)|Out-Null
@@ -149,7 +155,7 @@ try {
  Start-Process $apps['shiur-player']
  Close-AppWindow 'shiur-player'
  Assert-Preserved
- $result=@{status='passed'; checks=@('unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','switching retains maximized windows','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
+ $result=@{status='passed'; checks=@('unsupported all-users request rejected','home-only selection','stale uninstall record does not override the selected executable version','Ktav-only selection','all three components','same-version repair','registered-protocol launch of each actual app window','running minimized apps restore the same window and process','switching retains maximized windows','player fits the Windows desktop work area','all-app discovery and bilingual packaged Home','independent Ktav text handoff after Suite uninstall','independent PDF handoff after Suite uninstall','independent installed ShiurPlayer window after Suite uninstall','profile and source-file preservation'); applications=$complete.applications; limits=@('Automated per-user Windows candidate validation; production Authenticode signing and activation issuance remain separate.','ShiurPlayer actual VLC/native UI/install tests run in its component build job. Interactive checkbox click-through is not covered by the silent selection tests.')}
  $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'result.json') -Encoding utf8
  Write-Host 'Combined Windows installer integration checks passed.'
 }finally{Remove-Item $staleKey -Force -ErrorAction SilentlyContinue;foreach($rule in $rules){Remove-NetFirewallRule -Name $rule.Name}}
