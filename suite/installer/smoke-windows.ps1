@@ -126,7 +126,7 @@ try {
    if($id -eq 'shiur-player'){
      $bounds=[SuiteSmokeRect]::new();$usable=[SuiteSmokeRect]::new()
      if(![SuiteSmokeWindows]::GetWindowRect($originalHandle,[ref]$bounds) -or ![SuiteSmokeWindows]::SystemParametersInfo(0x0030,0,[ref]$usable,0)){throw 'Could not verify player work-area bounds.'}
-     if($bounds.Left -lt $usable.Left-8 -or $bounds.Top -lt $usable.Top-8 -or $bounds.Right -gt $usable.Right+8 -or $bounds.Bottom -gt $usable.Bottom+8){throw 'Player controls extend outside the usable desktop or under the taskbar.'}
+     if($bounds.Left -lt ($usable.Left - 8) -or $bounds.Top -lt ($usable.Top - 8) -or $bounds.Right -gt ($usable.Right + 8) -or $bounds.Bottom -gt ($usable.Bottom + 8)){throw 'Player controls extend outside the usable desktop or under the taskbar.'}
    }
    Start-Sleep -Seconds 3
    Save-AppPreview $originalHandle $id

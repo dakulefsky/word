@@ -18,6 +18,12 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      - name: Validate native smoke script syntax before downloading payloads
+        shell: pwsh
+        run: |
+          $tokens=$null;$parseErrors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'suite/installer/smoke-windows.ps1'),[ref]$tokens,[ref]$parseErrors)|Out-Null
+          if($parseErrors.Count){$parseErrors|ForEach-Object {Write-Error $_};throw 'Windows smoke script contains syntax errors.'}
       - name: Verify source build provenance
         id: source
         env:
