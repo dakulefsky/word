@@ -17,3 +17,6 @@ redemptions.lock
 *.sefer-purchase.json
 *.sefer-request.json
 *.sefer-license.json
+
+suite/installer/runtime/registry.cjs
+suite/installer/runtime/discovery.cjs

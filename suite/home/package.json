@@ -71,6 +71,7 @@
         "from": "../licensing/core.cjs",
         "to": "suite-license/core.cjs"
       }
-    ]
+    ],
+    "afterPack": "scripts/verify-package.cjs"
   }
 }
