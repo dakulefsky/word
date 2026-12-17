@@ -1,6 +1,9 @@
 name: Prepare verified Sefer Suite for a personal Windows PC
 on:
   workflow_dispatch:
+  push:
+    branches: [suite-foundation]
+    paths: ['suite/personal/**', '.github/workflows/suite-personal-pc.yml']
 permissions:
   contents: read
   actions: read
