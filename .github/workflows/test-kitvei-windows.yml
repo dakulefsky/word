@@ -1,0 +1,42 @@
+name: Test Kitvei Hakodesh in published Windows app
+
+on:
+  push:
+    branches:
+      - 'kitvei-audit/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kitvei-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright for Electron
+        run: npm install --no-save --no-package-lock --legacy-peer-deps playwright@1.65.2
+      - name: Install verified public Ktav 2.3.4
+        shell: pwsh
+        run: |
+          $base = 'https://github.com/dakulefsky/word/releases/download/v2.3.4'
+          $name = 'Ktav-Setup-2.3.4-x64.exe'
+          $installer = Join-Path $env:RUNNER_TEMP $name
+          $manifest = Join-Path $env:RUNNER_TEMP 'KTAV-SHA256SUMS'
+          Invoke-WebRequest "$base/SHA256SUMS" -OutFile $manifest
+          Invoke-WebRequest "$base/$name" -OutFile $installer
+          $checksum = Select-String -Path $manifest -Pattern "^([0-9a-f]{64})\s+\*?$name$"
+          if (!$checksum -or (Get-FileHash $installer).Hash -ine $checksum.Matches[0].Groups[1].Value) {
+            throw 'Public installer checksum did not match.'
+          }
+          $installDir = Join-Path $env:RUNNER_TEMP 'Ktav Library QA'
+          node -e 'const p=require("./electron/updater.cjs").spawnWindowsInstaller(process.argv[1],process.argv[2]); p.on("exit", c => process.exitCode=c??1);' $installer $installDir
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer failed ($LASTEXITCODE)." }
+          "KTAV_AUDIT_BINARY=$(Join-Path $installDir 'Ktav.exe')" >> $env:GITHUB_ENV
+      - name: Find, search, and quote a sefer in both languages
+        shell: pwsh
+        run: node scripts/check-kitvei-windows.cjs "$env:KTAV_AUDIT_BINARY"
