@@ -6,6 +6,13 @@ const fsp = require('fs/promises');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
+const suiteSmokeTest = process.argv.includes('--suite-smoke-test');
+if (suiteSmokeTest) {
+  const isolated = path.join(app.getPath('temp'), 'Ktav-SuiteSmoke-' + process.pid);
+  app.setPath('userData',isolated);
+  app.setPath('sessionData',path.join(isolated,'session'));
+}
+
 const { startKitveiHost, stopKitveiHost } = require('./kitveiHost.cjs');
 const {
   fetchLatestRelease,
@@ -20,6 +27,7 @@ const MAX_BACKUPS = 40;
 const MAX_PAYLOAD_BYTES = 100 * 1024 * 1024; // 100 MB safety guard
 
 const windows = new Set();
+let lastFocusedEditor = null;
 const closingConfirmed = new WeakSet();
 const closingPending = new WeakSet();
 const preverifiedClose = new WeakSet();
@@ -343,6 +351,7 @@ function createWindow(openFilePath = null) {
   });
 
   windows.add(win);
+  win.on('focus', () => { lastFocusedEditor = win; });
 
   // Capture packaged-renderer failures to a local log so a blank window is
   // diagnosable without opening DevTools or losing the user's documents.
@@ -434,6 +443,7 @@ function createWindow(openFilePath = null) {
 
   win.on('closed', () => {
     windows.delete(win);
+    if (lastFocusedEditor === win) lastFocusedEditor = null;
   });
 
   const devUrl = process.env.KTAV_DEV_URL;
@@ -451,6 +461,25 @@ function createWindow(openFilePath = null) {
     });
   }
 
+  if (suiteSmokeTest) {
+    const timeout=setTimeout(()=>{console.error('Ktav Suite smoke timed out');app.exit(1);},45000);
+    win.webContents.once('did-finish-load',async()=>{
+      try {
+        const result=await win.webContents.executeJavaScript(`(async()=>{
+          const until=Date.now()+30000;
+          while(!document.querySelector('[contenteditable]') || !document.body.innerText.includes('SUITE_HANDOFF_שלום')) {
+            if(Date.now()>until)throw new Error('Ktav did not import the selected UTF8 text document');
+            await new Promise(resolve=>setTimeout(resolve,40));
+          }
+          const switcher=document.querySelector('[data-suite-switcher]');
+          if(!switcher || switcher.getBoundingClientRect().height<20 || switcher.querySelectorAll('[data-suite-app]').length!==2) throw new Error('One-click Suite navigation is not visible');
+          return {editor:true,bridge:Boolean(window.ktavElectron),unicodeFileOpened:true,quickSwitcher:true};
+        })()`);
+        if(!result.bridge)throw new Error('Ktav preload bridge missing');
+        console.log('Ktav standalone Suite handoff smoke passed: '+JSON.stringify(result));clearTimeout(timeout);app.exit(0);
+      } catch(error) {console.error(error);clearTimeout(timeout);app.exit(1);}
+    });
+  }
   return win;
 }
 
@@ -461,7 +490,7 @@ if (!gotLock) {
 } else {
   app.on('second-instance', (_event, argv) => {
     const fileArg = argv.find((a) => /\.(docx|ktav|html?|txt)$/i.test(a) && fs.existsSync(a));
-    const targetWin = Array.from(windows)[0];
+    const targetWin = lastFocusedEditor && windows.has(lastFocusedEditor) && !lastFocusedEditor.isDestroyed() ? lastFocusedEditor : Array.from(windows)[0];
     if (targetWin) {
       if (targetWin.isMinimized()) targetWin.restore();
       targetWin.focus();
@@ -520,34 +549,11 @@ if (!gotLock) {
       resourcesPath: process.resourcesPath,
     });
     createWindow(initialArg || null);
-    void startOtzariaBridge().catch((error) => {
+    if (!suiteSmokeTest) void startOtzariaBridge().catch((error) => {
       console.error('Ktav Otzaria bridge could not start:', error);
     });
-    scheduleUpdateChecks();
+    // Update checks are initiated explicitly through the existing Updates dialog.
   });
-}
-
-function scheduleUpdateChecks() {
-  if (!app.isPackaged || process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_FILE) return;
-  const check = async () => {
-    try {
-      const info = await fetchLatestRelease(app);
-      if (!info.available) return;
-      windows.forEach((win) => {
-        if (!win.isDestroyed()) win.webContents.send('ktav:updateAvailable', {
-          latestVersion: info.latestVersion,
-          currentVersion: info.currentVersion,
-        });
-      });
-    } catch (error) {
-      // Update checks are best-effort; offline use must never be interrupted.
-      console.info('Ktav update check skipped:', error.message);
-    }
-  };
-  const initial = setTimeout(check, 12000);
-  initial.unref?.();
-  const recurring = setInterval(check, 6 * 60 * 60 * 1000);
-  recurring.unref?.();
 }
 
 app.on('window-all-closed', () => {
@@ -839,6 +845,22 @@ ipcMain.handle('ktav:openOtzariaReference', async (_event, reference) => {
   } catch {
     return false;
   }
+});
+
+function assertSuiteSender(event) {
+  const owner = Array.from(windows).find(win => !win.isDestroyed() && win.webContents === event.sender);
+  if (!owner || event.senderFrame !== owner.webContents.mainFrame) throw new Error('Suite commands are available only in the editor.');
+}
+ipcMain.handle('ktav:openSuiteHome', async event => {
+  assertSuiteSender(event);
+  await shell.openExternal('sefer-suite://home');
+  return true;
+});
+ipcMain.handle('ktav:openSuiteApp', async (event, appId) => {
+  assertSuiteSender(event);
+  if (!['shiur-player', 'otzar-seforim'].includes(appId)) throw new Error('Unknown Suite application.');
+  await shell.openExternal('sefer-suite://launch?app=' + appId);
+  return true;
 });
 
 ipcMain.handle('ktav:getSystemTheme', () =>

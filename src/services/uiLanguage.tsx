@@ -9,6 +9,7 @@ export function normalizeUiLanguage(value: unknown): UiLanguage {
 }
 
 const HEBREW: Readonly<Record<string, string>> = {
+  'Sefer Suite applications': 'יישומי חבילת הספרים',
   file: 'קובץ',
   edit: 'עריכה',
   insert: 'הוספה',
@@ -24,6 +25,10 @@ const HEBREW: Readonly<Record<string, string>> = {
   'Document direction is set separately in each document.': 'את כיוון הכתיבה קובעים בנפרד בכל מסמך.',
   'New Document': 'מסמך חדש',
   'New from Template…': 'מסמך חדש מתבנית…',
+  'Switch to ShiurPlayer': 'מעבר לנגן השיעורים',
+  'Switch to Otzar Seforim': 'מעבר לאוצר הספרים',
+  'Install Sefer Suite Home to switch applications.': 'יש להתקין את חבילת הספרים כדי לעבור בין היישומים.',
+  'Open Sefer Suite Home': 'פתיחת מסך הבית של החבילה',
   'Open File (.docx, .ktav, .html, .txt)…': 'פתיחת קובץ (DOCX, KTAV, HTML, TXT)…',
   'Save Workspace': 'שמירת סביבת העבודה',
   'Create Backup Snapshot': 'יצירת גיבוי',

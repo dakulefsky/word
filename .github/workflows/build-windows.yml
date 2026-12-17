@@ -2,25 +2,40 @@ name: Build Windows Installer (Ktav)
 
 on:
   push:
+    paths-ignore:
+      - 'suite/**'
+      - '.github/workflows/suite-*.yml'
     branches:
       - main
+      - suite-foundation
       - 'release/v*'
     tags:
       - 'v*'
   pull_request:
+    paths-ignore:
+      - 'suite/**'
+      - '.github/workflows/suite-*.yml'
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
 
 permissions:
   contents: write
 
 jobs:
   build-hspell-dictionary:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Ktav
         uses: actions/checkout@v4
+        with:
+          repository: dakulefsky/word
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Checkout Hspell 1.4 source
         uses: actions/checkout@v4
@@ -58,6 +73,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          repository: dakulefsky/word
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Download generated Hspell dictionary and source
         uses: actions/download-artifact@v4
@@ -248,6 +266,9 @@ jobs:
 
       - name: Package Windows installer and portable executable
         run: npx electron-builder --config electron-builder.yml --win --publish never
+
+      - name: Test actual standalone Ktav document handoff
+        run: node scripts/smoke-ktav-suite.cjs
 
       - name: Verify both Windows executables exist
         shell: pwsh

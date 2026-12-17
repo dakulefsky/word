@@ -2028,6 +2028,19 @@ export default function App() {
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
         }}
+        onOpenSuiteApp={(appId) => {
+          if (!window.ktavElectron?.openSuiteApp) { showToast('Install Sefer Suite Home to switch applications.'); return; }
+          void window.ktavElectron.openSuiteApp(appId).catch(() => showToast('Could not open Sefer Suite Home. Make sure it is installed.'));
+        }}
+        onOpenSuiteHome={() => {
+          if (!window.ktavElectron?.openSuiteHome) {
+            showToast('Sefer Suite Home is available in the installed Suite version.');
+            return;
+          }
+          void window.ktavElectron.openSuiteHome().catch(() => {
+            showToast('Could not open Sefer Suite Home. Make sure it is installed.');
+          });
+        }}
         onOpenFile={() => void handleOpenFile()}
         onSaveWorkspace={() =>
           void persistNow().then((saved) =>

@@ -289,6 +289,8 @@ declare global {
       printToPdf: (options: { pageSize: PageSize }) => Promise<Uint8Array>;
       openKitveiHakodesh: () => Promise<string>;
       getSystemTheme: () => Promise<'light' | 'dark'>;
+      openSuiteHome: () => Promise<boolean>;
+      openSuiteApp: (appId: 'shiur-player' | 'otzar-seforim') => Promise<boolean>;
       openOtzariaReference: (reference: string) => Promise<boolean>;
       getOtzariaBridgeInfo: () => Promise<OtzariaBridgeInfo>;
       resetOtzariaBridge: () => Promise<OtzariaBridgeInfo>;

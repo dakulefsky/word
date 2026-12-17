@@ -93,6 +93,8 @@ export interface TopBarProps {
   onRedo: () => void;
   onNewDoc: () => void;
   onOpenFile: () => void;
+  onOpenSuiteHome: () => void;
+  onOpenSuiteApp: (appId: 'shiur-player' | 'otzar-seforim') => void;
   onSaveWorkspace: () => void;
   onExport: (format: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog?: boolean) => void;
   onCreateBackup: () => void;
@@ -244,6 +246,10 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
     file: [
       { label: 'New Document', shortcut: 'Ctrl+N', onClick: props.onNewDoc },
       { label: 'New from Template…', onClick: () => props.onOpenDialog('templates') },
+      { divider: true, label: '' },
+      { label: 'Open Sefer Suite Home', onClick: props.onOpenSuiteHome },
+      { label: 'Switch to ShiurPlayer', onClick: () => props.onOpenSuiteApp('shiur-player') },
+      { label: 'Switch to Otzar Seforim', onClick: () => props.onOpenSuiteApp('otzar-seforim') },
       { divider: true, label: '' },
       { label: 'Open File (.docx, .ktav, .html, .txt)…', shortcut: 'Ctrl+O', onClick: props.onOpenFile },
       { label: 'Save Workspace', shortcut: 'Ctrl+S', onClick: props.onSaveWorkspace },
@@ -438,6 +444,15 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 
   return (
     <div ref={barRef} className="ktav-no-print select-none shrink-0 z-30">
+      {window.ktavElectron?.openSuiteApp && (
+        <nav aria-label={t('Sefer Suite applications')} data-suite-switcher className="h-8 flex items-center gap-1 px-3 border-b border-line bg-surface-subtle text-[11px] overflow-x-auto">
+          <button type="button" onMouseDown={event => event.preventDefault()} onClick={props.onOpenSuiteHome} title={t('Open Sefer Suite Home')} className="shrink-0 rounded px-2 py-1 text-accent hover:bg-accent-soft">Sefer Suite</button>
+          <span aria-hidden="true" className="text-muted">·</span>
+          <button type="button" data-suite-app="shiur-player" onMouseDown={event => event.preventDefault()} onClick={() => props.onOpenSuiteApp('shiur-player')} title={t('Switch to ShiurPlayer')} className="shrink-0 rounded px-2 py-1 text-muted hover:text-accent hover:bg-accent-soft">ShiurPlayer</button>
+          <span aria-current="page" className="shrink-0 rounded px-2 py-1 font-semibold bg-accent-soft text-accent">כתב · Ktav</span>
+          <button type="button" data-suite-app="otzar-seforim" onMouseDown={event => event.preventDefault()} onClick={() => props.onOpenSuiteApp('otzar-seforim')} title={t('Switch to Otzar Seforim')} className="shrink-0 rounded px-2 py-1 text-muted hover:text-accent hover:bg-accent-soft">אוצר הספרים · Otzar</button>
+        </nav>
+      )}
       {/* Primary minimal distraction-free top bar */}
       <header className="h-11 bg-surface border-b border-line px-3 flex items-center justify-between gap-3">
         {/* Left: Brand + 6 Menus */}

@@ -1,0 +1,48 @@
+'use strict';
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const {promisify}=require('node:util');
+const execFile=promisify(require('node:child_process').execFile);
+const {parseComponents,verifyManifest,installComponents,atomicJson,validateRecordPath}=require('./engine.cjs');
+const {APP_DEFINITIONS,isExecutableFile}=require('./registry.cjs');
+const {registryCandidates,registryVersion,REGISTRY_QUERY}=require('./discovery.cjs');
+async function powershell(script) {
+ const prefix="[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; ";
+ const {stdout}=await execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',prefix+script],{encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:256*1024});
+ return JSON.parse(stdout.replace(/^\uFEFF/,''));
+}
+async function detect() {
+ const rows=await powershell(REGISTRY_QUERY);
+ const candidates=registryCandidates(rows);const result={};
+ for(const app of APP_DEFINITIONS) {
+  const executablePath=[...(candidates[app.id]||[]),...app.candidates(process.env)].find(p=>isExecutableFile(p));
+  if(!executablePath)continue;
+  let version;
+  if(app.id==='shiur-player') {try{version=JSON.parse(await fsp.readFile(path.join(path.dirname(executablePath),'active.json'),'utf8')).version;}catch{}}
+  else {version=registryVersion(rows,app.id,executablePath);}
+  if(typeof version!=='string' || !/^\d+\.\d+\.\d+$/.test(version))version=null;
+  result[app.id]={id:app.id,version,executablePath};
+ }
+ return result;
+}
+async function main() {
+ if(process.platform!=='win32')throw new Error('The component installer requires Windows.');
+ if(process.argv.length!==4 || !process.argv[2].startsWith('--components=') || !process.argv[3].startsWith('--record='))throw new Error('Invalid installer arguments.');
+ const selected=parseComponents(process.argv[2].slice('--components='.length));
+ const recordFile=process.argv[3].slice('--record='.length);
+ await validateRecordPath(recordFile,path.resolve(__dirname,'../..'));
+ const payloadRoot=path.resolve(__dirname,'../suite-payloads');
+ const envelope=JSON.parse(await fsp.readFile(path.join(payloadRoot,'manifest.json'),'utf8'));
+ const publicKey=require('./trust.cjs');
+ const manifest=verifyManifest(envelope,publicKey);
+ const runningNow=()=>powershell("$r=@(Get-Process -Name 'Ktav','Otzar Seforim','Shiur Player' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName);ConvertTo-Json -InputObject @($r) -Compress");
+ const processNames={ktav:'Ktav','otzar-seforim':'Otzar Seforim','shiur-player':'Shiur Player'};
+ const childEnv={...process.env};delete childEnv.ELECTRON_RUN_AS_NODE;
+ await installComponents({manifest,selected,payloadRoot,recordFile,detect,isRunning:async id=>(await runningNow()).includes(processNames[id]),run:async(file,args)=>{await execFile(file,args,{windowsHide:true,timeout:15*60*1000,maxBuffer:1024*1024,env:childEnv});}});
+}
+if(require.main===module)main().catch(async error=>{
+ const location=path.join(process.env.LOCALAPPDATA || require('node:os').tmpdir(),'SeferSuite','last-install-error.json');
+ await atomicJson(location,{at:new Date().toISOString(),message:error.message}).catch(()=>{});console.error(error.message);process.exitCode=1;
+});
+module.exports={detect};

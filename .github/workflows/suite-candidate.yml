@@ -1,0 +1,118 @@
+name: Build and test combined Sefer Suite Windows candidate
+on:
+  push:
+    branches: [suite-foundation]
+    paths: ['suite/installer/cohort.json', '.github/workflows/suite-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: sefer-suite-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ktav:
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source_ref: ${{ github.sha }}
+    secrets: inherit
+  pdf:
+    uses: dakulefsky/PDF/.github/workflows/build-windows.yml@3cd2ad1d15ab8a1061d7bbc89dee9c0f2f731423
+    with:
+      source_ref: 3cd2ad1d15ab8a1061d7bbc89dee9c0f2f731423
+    secrets: inherit
+  player:
+    uses: dakulefsky/ShiurPlayer/.github/workflows/validate-standalone.yml@a2e8d067436ba782822da972fa619d5c211f6c9d
+    with:
+      source_ref: a2e8d067436ba782822da972fa619d5c211f6c9d
+    secrets: inherit
+  combined:
+    needs: [ktav, pdf, player]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ktav-windows-*
+          path: candidate-artifacts/ktav
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: Otzar-Seforim-Windows-Installer
+          path: candidate-artifacts/pdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-candidate
+          path: candidate-artifacts/player
+      - name: Validate installer safety and actual Windows offline activation
+        env:
+          SEFER_TEST_DEVICE_BINDING: '1'
+        run: node --test suite/installer/test/*.test.cjs suite/licensing/test/*.test.cjs
+      - name: Stage exact verified component builds and corresponding sources
+        run: node suite/installer/stage.cjs candidate-artifacts suite/installer/cohort.json
+      - name: Install Suite Home build dependencies
+        working-directory: suite/home
+        run: npm ci --no-audit --no-fund
+      - name: Generate shared Windows icon
+        working-directory: suite/home
+        run: ./scripts/create-icon.ps1
+      - name: Build the full offline installer
+        working-directory: suite/home
+        run: npx electron-builder --config ../installer/combined.config.cjs --win nsis --x64 --publish never
+      - name: Install, select components, repair, preserve data and test independent apps
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem suite/home/release-complete/Sefer-Suite-Complete-*-candidate.exe | Select-Object -First 1
+          if (!$setup) { throw 'Combined installer was not created.' }
+          ./suite/installer/smoke-windows.ps1 -Installer $setup.FullName
+      - name: Preserve installer diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $errorFile=Join-Path $env:LOCALAPPDATA 'SeferSuite/last-install-error.json'
+          $target=Join-Path $env:RUNNER_TEMP 'SeferSuite-Integration'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          if(Test-Path $errorFile){Copy-Item $errorFile $target -Force;Get-Content $errorFile -Raw|Write-Host}
+          $record=Join-Path $env:LOCALAPPDATA 'Programs/Sefer Suite/suite-installation.json'
+          if(Test-Path $record){Copy-Item $record $target -Force;Get-Content $record -Raw|Write-Host}
+          Get-ChildItem (Join-Path $env:TEMP 'SeferSuite-Smoke-Startup-*.log') -ErrorAction SilentlyContinue | ForEach-Object {Copy-Item $_.FullName $target -Force;Get-Content $_.FullName | Write-Host}
+      - name: Inventory actual installer output
+        shell: pwsh
+        run: |
+          Get-ChildItem suite/home/release-complete/*.exe | ForEach-Object {
+            $hash=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)" | Add-Content suite/home/release-complete/SHA256SUMS -Encoding ascii
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sefer-suite-installer-diagnostics
+          path: |
+            suite/installer/staged/candidate-inventory.json
+            suite/home/release-complete/builder-debug.yml
+            ${{ runner.temp }}/SeferSuite-Integration/*.json
+            ${{ runner.temp }}/SeferSuite-Integration/*.log
+            ${{ runner.temp }}/SeferSuite-Integration/*.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: sefer-suite-complete-review-candidate
+          path: |
+            suite/home/release-complete/*.exe
+            suite/home/release-complete/SHA256SUMS
+            suite/installer/staged/candidate-inventory.json
+            suite/home/release-complete/builder-debug.yml
+            ${{ runner.temp }}/SeferSuite-Integration/*.json
+            ${{ runner.temp }}/SeferSuite-Integration/*.log
+            ${{ runner.temp }}/SeferSuite-Integration/*.png
+          if-no-files-found: warn
+          retention-days: 30

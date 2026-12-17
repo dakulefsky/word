@@ -1,0 +1,79 @@
+name: Suite Home tests and Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - suite-foundation
+    paths:
+      - 'suite/home/**'
+      - 'suite/licensing/**'
+      - 'src/**'
+      - 'electron/**'
+      - 'package.json'
+      - '.github/workflows/suite-home-tests.yml'
+  pull_request:
+    paths:
+      - 'suite/home/**'
+      - 'suite/licensing/**'
+      - '.github/workflows/suite-home-tests.yml'
+
+jobs:
+  registry-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate offline activation design
+        run: node --test suite/licensing/test/*.test.cjs
+      - name: Run launcher registry tests
+        working-directory: suite/home
+        run: npm test
+
+  ktav-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Ktav dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check Ktav
+        run: npm run lint
+      - name: Build Ktav web assets
+        run: npm run build
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Windows device binding and offline activation
+        env:
+          SEFER_TEST_DEVICE_BINDING: '1'
+        run: node --test suite/licensing/test/*.test.cjs
+      - name: Install launcher dependencies
+        working-directory: suite/home
+        run: npm install --no-audit --no-fund
+      - name: Generate Suite Home application icon
+        working-directory: suite/home
+        shell: pwsh
+        run: ./scripts/create-icon.ps1
+      - name: Build Windows installer
+        working-directory: suite/home
+        run: npm run dist:win
+      - name: Smoke-test packaged Windows application
+        working-directory: suite/home
+        run: npm run smoke:packaged
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: sefer-suite-home-windows-x64
+          path: suite/home/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
