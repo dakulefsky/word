@@ -1,0 +1,46 @@
+name: Prepare verified Sefer Suite for a personal Windows PC
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Read the pinned verification run and its activation policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/dakulefsky/word/actions/runs/49293402129 > source-run.json
+          gh api 'repos/dakulefsky/word/contents/suite/home/license-policy.json?ref=572f22d6b8562045f0427d240752bb73b10f6e53' > source-policy.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: sefer-suite-complete-review-candidate
+          run-id: 49293402129
+          repository: dakulefsky/word
+          github-token: ${{ github.token }}
+          path: verified-candidate
+      - name: Verify the actual installer and prepare the desktop download
+        run: python suite/personal/prepare.py verified-candidate personal-pc source-run.json source-policy.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sefer-Suite-Personal-Windows-PC
+          path: personal-pc/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sefer-Suite-Personal-PC-Verification
+          path: |
+            personal-pc/verification.json
+            personal-pc/START-HERE.txt
+            personal-pc/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

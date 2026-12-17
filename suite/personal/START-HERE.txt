@@ -1,0 +1,41 @@
+SEFER SUITE — PERSONAL WINDOWS SETUP
+
+This package is for trying Sefer Suite on your own Windows desktop.
+It includes ShiurPlayer, Ktav (כתב), and Otzar Seforim (אוצר הספרים).
+Activation is disabled for this review build. No account or activation key is needed.
+
+INSTALL
+1. Use a 64-bit Windows PC. Close any running copies of the three apps.
+2. Extract the entire downloaded ZIP to a folder on your PC.
+3. Double-click Sefer-Suite-Personal-Setup.exe.
+4. Continue through Setup. Leave all three applications selected for the full suite.
+5. Open Sefer Suite from your desktop shortcut or Windows Start menu.
+
+Setup installs for your current Windows account. Existing documents, PDFs,
+recordings, and app settings are kept. Installation and normal use work offline.
+The installer includes the required component notices and corresponding sources.
+
+FIRST TRY
+- Open each app from Home. Each app also has buttons for Home and the other apps.
+- Leave an app open, switch away, and click its button to return to the same window.
+- In Ktav, open a document. In Otzar Seforim, open a PDF.
+- In ShiurPlayer, choose your audio folder and try a recording.
+- In Home, try English/Hebrew and light/dark appearance.
+- Close and reopen the apps to check that your work and settings are retained.
+
+This exact installer passed automated Windows installation, switching, repair,
+and data-preservation checks. The first hands-on check on YOUR PC is still to do.
+If something fails, keep the exact error message and say which step failed.
+
+ABOUT THIS BUILD
+This is a personal review build, not a commercial release. Production activation
+and commercial code signing have not been enabled. It is unsigned, so Windows
+may identify the publisher as unknown. If Windows or your administrator blocks
+installation, keep the message and report it rather than changing security policy.
+
+You can remove Sefer Suite Home later without removing the three independent apps
+or their data. Each app keeps its own update channel; updates are user initiated.
+
+FILE CHECK
+SHA256SUMS.txt lists the expected SHA-256 of the installer. The package was checked
+against the exact previously tested installer before it was prepared.
