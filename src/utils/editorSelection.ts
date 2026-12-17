@@ -113,3 +113,42 @@ export function setSelectedTextStyle(
   if (slices.length) restoreEditorSelection(root, bookmark);
   return slices.length > 0;
 }
+
+const paragraphTags = 'p, h1, h2, h3, h4, h5, h6, blockquote';
+
+export function setParagraphStyle(root: HTMLElement, tag: string): boolean {
+  const range = getEditorSelectionRange(root);
+  const selection = root.ownerDocument.getSelection();
+  if (!range || !selection?.anchorNode || !selection.focusNode) return false;
+  const paragraphAt = (node: Node) =>
+    (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(paragraphTags);
+  const start = paragraphAt(range.startContainer);
+  const end = paragraphAt(range.endContainer);
+  if (!start || !end || !root.contains(start) || !root.contains(end)) return false;
+
+  if (start.parentElement !== end.parentElement) return false;
+  const paragraphs: HTMLElement[] = [];
+  for (let paragraph: Element | null = start; paragraph; paragraph = paragraph.nextElementSibling) {
+    // Leave lists and nested quotations to Chromium's structural formatting.
+    if (!(paragraph instanceof HTMLElement) || !paragraph.matches(paragraphTags) || paragraph.querySelector(paragraphTags)) {
+      return false;
+    }
+    paragraphs.push(paragraph);
+    if (paragraph === end) break;
+  }
+  if (paragraphs.at(-1) !== end) return false;
+
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+  const replacements = new Map<Node, Node>();
+  for (const paragraph of paragraphs) {
+    if (paragraph.localName === tag) continue;
+    const replacement = root.ownerDocument.createElement(tag);
+    for (const { name, value } of paragraph.attributes) replacement.setAttribute(name, value);
+    replacement.append(...paragraph.childNodes);
+    paragraph.replaceWith(replacement);
+    replacements.set(paragraph, replacement);
+  }
+  selection.setBaseAndExtent(replacements.get(anchorNode) ?? anchorNode, anchorOffset,
+    replacements.get(focusNode) ?? focusNode, focusOffset);
+  return true;
+}

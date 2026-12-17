@@ -406,7 +406,7 @@ test('Ctrl+S exports the active document in its existing format instead of only 
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
   const shortcut = appSrc.match(/if \(k === 's'\) \{[\s\S]*?\} else if \(k === 'o'\)/)?.[0] || '';
 
-  assert.match(shortcut, /handleExport\(format, !activeDoc\.filePath\)/);
+  assert.match(shortcut, /handleExport\(format, !activeDoc\.filePath, 'save'\)/);
   assert.match(shortcut, /extension === 'ktav'/);
   assert.match(shortcut, /extension === 'txt'/);
   assert.match(shortcut, /extension === 'htm'/);
@@ -447,9 +447,15 @@ test('Electron renderer cannot navigate to arbitrary file URLs', () => {
   assert.doesNotMatch(mainSrc, /!url\.startsWith\('file:\/\/'\)/);
 });
 
+test('A new blank paragraph inherits the document writing direction', async () => {
+  const { createNewDocument } = await loadTsModule('src/services/defaults.ts');
+  assert.equal(createNewDocument({ direction: 'ltr' }).contentHtml, '<p dir="ltr"><br></p>');
+  assert.equal(createNewDocument({ direction: 'rtl' }).contentHtml, '<p dir="rtl"><br></p>');
+});
+
 test('Save-before-close preserves the tab on cancel and exports the selected target document', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
-  const start = appSrc.indexOf('onExportAndClose={async () => {');
+  const start = appSrc.indexOf('onSaveAndClose={async () => {');
   const end = appSrc.indexOf('\n          }}', start);
   assert.ok(start >= 0 && end > start);
   const handler = appSrc.slice(start, end);
@@ -634,7 +640,7 @@ test('Otzaria selections are inserted with their book and reference attribution'
   assert.match(appSrc, /selection\.text/);
   assert.match(appSrc, /selection\.bookTitle/);
   assert.match(appSrc, /selection\.reference/);
-  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
+  assert.match(appSrc, /exportToStandaloneHtml\([^)]*activeDoc\.headerHtml[^)]*activeDoc\.columns/);
   assert.match(appSrc, /Inserted passage from Otzaria/);
 });
 
@@ -771,7 +777,7 @@ test('Page header is a separate persisted editable field and top-margin double-c
   assert.match(appSrc, /onDoubleClick=\{\(e\) => \{/);
   assert.match(appSrc, /unscaledY <= marginPadPx/);
   assert.match(appSrc, /headerRef\.current\?\.innerHTML \|\| ''/);
-  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
+  assert.match(appSrc, /exportToStandaloneHtml\([^)]*activeDoc\.headerHtml[^)]*activeDoc\.columns/);
 });
 
 
@@ -785,7 +791,7 @@ test('Ktav documents preserve sanitized page headers and export them as Word hea
   assert.match(docxSrc, /word\/header1\.xml/);
   assert.match(docxSrc, /w:headerReference w:type="default" r:id="rIdHeader"/);
   assert.match(appSrc, /headerHtml: activeDoc\.headerHtml \|\| ''/);
-  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
+  assert.match(appSrc, /exportToStandaloneHtml\([^)]*activeDoc\.headerHtml[^)]*activeDoc\.columns/);
 });
 
 
@@ -867,7 +873,7 @@ test('Native Torah formatting commands are wired to the editor and use persisten
   assert.match(docx, /data-ktav-columns/);
   assert.match(docx, /column-count: \${columns}/);
   assert.ok(appSrc.includes('...normalizeDocumentLayout(imported)'));
-  assert.match(appSrc, /activeDoc.*headerHtml.*columns/);
+  assert.match(appSrc, /exportToStandaloneHtml\([^)]*activeDoc\.headerHtml[^)]*activeDoc\.columns/);
 });
 
 test('Native PDF export uses Electron printing and never depends on Microsoft Word', () => {
@@ -912,7 +918,7 @@ test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host
   const mainSrc = fs.readFileSync(path.join(ROOT, 'electron/main.cjs'), 'utf-8');
   const hostSrc = fs.readFileSync(path.join(ROOT, 'electron/kitveiHost.cjs'), 'utf-8');
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
-  const dialogSrc = fs.readFileSync(path.join(ROOT, 'src/components/KitveiHakodeshDialog.tsx'), 'utf-8');
+  const dialogSrc = fs.readFileSync(path.join(ROOT, 'src/components/KitveiHakodeshPanel.tsx'), 'utf-8');
   const topBar = fs.readFileSync(path.join(ROOT, 'src/components/TopBar.tsx'), 'utf-8');
   const builder = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf-8');
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
@@ -927,7 +933,7 @@ test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host
   assert.match(hostSrc, /khs-endpoint/);
   assert.match(hostSrc, /khs-file/);
   assert.match(hostSrc, /X-KHS-Token/);
-  assert.match(appSrc, /activeDialog === 'kitvei'/);
+  assert.match(appSrc, /kitveiOpen && !isReadMode/);
   assert.match(dialogSrc, /sandbox="allow-scripts allow-same-origin/);
   assert.match(topBar, /Kitvei Hakodesh — Sefer Library/);
   assert.match(builder, /from: build\/kitvei-service/);
@@ -940,7 +946,7 @@ test('Kitvei Hakodesh is embedded through a loopback-only sandboxed service host
 test('Right-click selection can be searched directly in Kitvei Hakodesh', () => {
   const contextMenu = fs.readFileSync(path.join(ROOT, 'src/components/ContextMenu.tsx'), 'utf-8');
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf-8');
-  const dialog = fs.readFileSync(path.join(ROOT, 'src/components/KitveiHakodeshDialog.tsx'), 'utf-8');
+  const dialog = fs.readFileSync(path.join(ROOT, 'src/components/KitveiHakodeshPanel.tsx'), 'utf-8');
   const bridgePatch = fs.readFileSync(path.join(ROOT, 'scripts/patch-klei-kodesh.mjs'), 'utf-8');
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-windows.yml'), 'utf-8');
 

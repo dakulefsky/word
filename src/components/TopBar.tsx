@@ -103,6 +103,7 @@ export interface TopBarProps {
   onSaveToArchive: () => void;
   onPrint: () => void;
   onOpenFind: (withReplace?: boolean) => void;
+  kitveiOpen: boolean;
   onOpenDialog: (
     kind:
       | 'templates'
@@ -188,6 +189,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
     canUndo,
     canRedo,
   } = props;
+  const fontSizes = [...new Set([...FONT_SIZES_PT, Number(format.fontSizePt)])].sort((a, b) => a - b);
 
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -475,9 +477,9 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
   return (
     <div ref={barRef} className="ktav-no-print select-none shrink-0 z-30">
       {/* Primary minimal distraction-free top bar */}
-      <header className="h-11 bg-surface border-b border-line px-3 flex items-center justify-between gap-3">
+      <header className="min-h-11 bg-surface border-b border-line px-3 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         {/* Left: Brand + 6 Menus */}
-        <div className="flex items-center gap-1 min-w-0 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={() => props.onOpenDialog('about')}
@@ -583,182 +585,6 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           ))}
         </div>
 
-        {/* Center: Essential minimal formatting strip */}
-        {!isReadMode && (
-          <div className="hidden lg:flex items-center gap-0.5 px-2 border-x border-line min-w-0 overflow-x-auto">
-            <button
-              type="button"
-              onClick={props.onUndo}
-              disabled={!canUndo}
-              className={iconBtn(false, !canUndo)}
-              title={t("Undo (Ctrl+Z)")}
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={props.onRedo}
-              disabled={!canRedo}
-              className={iconBtn(false, !canRedo)}
-              title={t("Redo (Ctrl+Y)")}
-            >
-              <Redo2 className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-            <select
-              aria-label={t("Paragraph style")}
-              value={format.blockTag}
-              onChange={(e) => props.onSetBlock(e.target.value)}
-              className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
-            >
-              <option value="p">{t('Normal')}</option>
-              <option value="h1">{t('Heading 1')}</option>
-              <option value="h2">{t('Heading 2')}</option>
-              <option value="h3">{t('Heading 3')}</option>
-              <option value="blockquote">{t('Quote')}</option>
-            </select>
-
-            <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
-
-            <select
-              aria-label={t("Font size")}
-              value={format.fontSizePt}
-              onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
-              className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
-            >
-              {FONT_SIZES_PT.map((sz) => (
-                <option key={sz} value={String(sz)}>
-                  {sz}
-                </option>
-              ))}
-            </select>
-
-            <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('bold')}
-              className={iconBtn(format.bold)}
-              title={t("Bold (Ctrl+B)")}
-            >
-              <Bold className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('italic')}
-              className={iconBtn(format.italic)}
-              title={t("Italic (Ctrl+I)")}
-            >
-              <Italic className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('underline')}
-              className={iconBtn(format.underline)}
-              title={t("Underline (Ctrl+U)")}
-            >
-              <Underline className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onSetParagraphDir('rtl')}
-              className={iconBtn(format.direction === 'rtl')}
-              title={t("Right-to-Left Hebrew Paragraph (Ctrl+Shift+R)")}
-            >
-              <PilcrowLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onSetParagraphDir('ltr')}
-              className={iconBtn(format.direction === 'ltr')}
-              title={t("Left-to-Right English Paragraph (Ctrl+Shift+L)")}
-            >
-              <PilcrowRight className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('justifyRight')}
-              className={iconBtn(format.align === 'right')}
-              title={t("Align Right")}
-            >
-              <AlignRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('justifyCenter')}
-              className={iconBtn(format.align === 'center')}
-              title={t("Align Center")}
-            >
-              <AlignCenter className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('justifyLeft')}
-              className={iconBtn(format.align === 'left')}
-              title={t("Align Left")}
-            >
-              <AlignLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('justifyFull')}
-              className={iconBtn(format.align === 'justify')}
-              title={t("Justify")}
-            >
-              <AlignJustify className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('insertUnorderedList')}
-              className={iconBtn(format.unorderedList)}
-              title={t("Bulleted List")}
-            >
-              <List className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => props.onExec('insertOrderedList')}
-              className={iconBtn(format.orderedList)}
-              title={t("Numbered List")}
-            >
-              <ListOrdered className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-            <button
-              type="button"
-              onClick={props.onToggleExtendedBar}
-              className={iconBtn(settings.showExtendedBar)}
-              title={t("Toggle Extended Formatting Strip")}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* Right: Quiet Workspace Drawers + Theme + Export */}
         <div className="flex items-center gap-0.5 shrink-0">
           {doc.protected &&
@@ -808,8 +634,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               aria-label={t("Document Outline")}
             >
               <ListTree className="w-3.5 h-3.5" />
-            </button>,
-            { wideOnly: true }
+            </button>
           )}
           {renderTip(
             'Sticky Notes',
@@ -888,6 +713,21 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           )}
 
           {renderTip(
+            'Kitvei Hakodesh Library',
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => props.onOpenDialog('kitvei')}
+              className={iconBtn(props.kitveiOpen)}
+              aria-label={t('Kitvei Hakodesh Library')}
+              aria-expanded={props.kitveiOpen}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+            </button>,
+            { align: 'end' }
+          )}
+
+          {renderTip(
             'User Guide',
             <button
               type="button"
@@ -917,83 +757,184 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
         </div>
       </header>
 
-      {/* Compact formatting strip for narrower windows (< 1024px) */}
       {!isReadMode && (
-        <div className="flex lg:hidden h-9 bg-surface border-b border-line px-2.5 items-center gap-0.5 overflow-x-auto">
-          <select
-            aria-label={t("Paragraph style")}
-            value={format.blockTag}
-            onChange={(e) => props.onSetBlock(e.target.value)}
-            className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
-          >
-            <option value="p">{t('Normal')}</option>
-            <option value="h1">{t('Heading 1')}</option>
-            <option value="h2">{t('Heading 2')}</option>
-            <option value="h3">{t('Heading 3')}</option>
-            <option value="blockquote">{t('Quote')}</option>
-          </select>
+        <div role="group" aria-label={t("Formatting toolbar")}
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1 bg-surface border-b border-line">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={props.onUndo}
+              disabled={!canUndo}
+              className={iconBtn(false, !canUndo)}
+              title={t("Undo (Ctrl+Z)")}
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={props.onRedo}
+              disabled={!canRedo}
+              className={iconBtn(false, !canRedo)}
+              title={t("Redo (Ctrl+Y)")}
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <select
+              aria-label={t("Paragraph style")}
+              value={format.blockTag}
+              onChange={(e) => props.onSetBlock(e.target.value)}
+              className="h-7 px-1.5 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer shrink-0"
+            >
+              <option value="p">{t('Normal')}</option>
+              <option value="h1">{t('Heading 1')}</option>
+              <option value="h2">{t('Heading 2')}</option>
+              <option value="h3">{t('Heading 3')}</option>
+              <option value="blockquote">{t('Quote')}</option>
+            </select>
 
-          <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
+            <FontPicker value={format.fontName} onChange={props.onSetFont} compact />
 
-          <select
-            aria-label={t("Font size")}
-            value={format.fontSizePt}
-            onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
-            className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
-          >
-            {FONT_SIZES_PT.map((sz) => (
-              <option key={sz} value={String(sz)}>
-                {sz}
-              </option>
-            ))}
-          </select>
-
-          <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => props.onExec('bold')}
-            className={iconBtn(format.bold)}
-            title={t("Bold (Ctrl+B)")}
-          >
-            <Bold className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => props.onExec('italic')}
-            className={iconBtn(format.italic)}
-            title={t("Italic (Ctrl+I)")}
-          >
-            <Italic className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => props.onExec('underline')}
-            className={iconBtn(format.underline)}
-            title={t("Underline (Ctrl+U)")}
-          >
-            <Underline className="w-3.5 h-3.5" />
-          </button>
-
-          <span className="w-px h-4 bg-line mx-1 shrink-0" />
-
-          <button
-            type="button"
-            onClick={props.onToggleExtendedBar}
-            className={iconBtn(settings.showExtendedBar)}
-            title={t("Toggle Extended Formatting Strip")}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-          </button>
+            <select
+              aria-label={t("Font size")}
+              value={format.fontSizePt}
+              onChange={(e) => props.onSetFontSizePt(Number(e.target.value))}
+              className="h-7 w-13 px-1 text-[12px] bg-transparent hover:bg-surface-subtle rounded text-ink border border-transparent focus:border-line cursor-pointer tabular-nums shrink-0"
+            >
+              {fontSizes.map((sz) => (
+                <option key={sz} value={String(sz)}>
+                  {sz}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('bold')}
+              className={iconBtn(format.bold)}
+              title={t("Bold (Ctrl+B)")}
+            >
+              <Bold className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('italic')}
+              className={iconBtn(format.italic)}
+              title={t("Italic (Ctrl+I)")}
+            >
+              <Italic className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('underline')}
+              className={iconBtn(format.underline)}
+              title={t("Underline (Ctrl+U)")}
+            >
+              <Underline className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onSetParagraphDir('rtl')}
+              className={iconBtn(format.direction === 'rtl')}
+              title={t("Right-to-Left Hebrew Paragraph (Ctrl+Shift+R)")}
+            >
+              <PilcrowLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onSetParagraphDir('ltr')}
+              className={iconBtn(format.direction === 'ltr')}
+              title={t("Left-to-Right English Paragraph (Ctrl+Shift+L)")}
+            >
+              <PilcrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyRight')}
+              className={iconBtn(format.align === 'right')}
+              title={t("Align Right")}
+            >
+              <AlignRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyCenter')}
+              className={iconBtn(format.align === 'center')}
+              title={t("Align Center")}
+            >
+              <AlignCenter className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyLeft')}
+              className={iconBtn(format.align === 'left')}
+              title={t("Align Left")}
+            >
+              <AlignLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('justifyFull')}
+              className={iconBtn(format.align === 'justify')}
+              title={t("Justify")}
+            >
+              <AlignJustify className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('insertUnorderedList')}
+              className={iconBtn(format.unorderedList)}
+              title={t("Bulleted List")}
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.onExec('insertOrderedList')}
+              className={iconBtn(format.orderedList)}
+              title={t("Numbered List")}
+            >
+              <ListOrdered className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={props.onToggleExtendedBar}
+              aria-expanded={settings.showExtendedBar}
+              aria-controls="ktav-extended-formatting"
+              className={`${iconBtn(settings.showExtendedBar)} gap-1 !w-auto px-1.5 whitespace-nowrap`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              {t("More formatting")}
+            </button>
+          </div>
         </div>
       )}
 
       {/* Collapsible Extended Formatting Strip */}
       {settings.showExtendedBar && !isReadMode && (
-        <div className="h-9 bg-surface-subtle border-b border-line px-3 flex items-center gap-1 text-xs overflow-x-auto">
+        <div id="ktav-extended-formatting" role="group" aria-label={t("More formatting")}
+          className="bg-surface-subtle border-b border-line px-3 py-1 flex flex-wrap items-center gap-1 text-xs">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -1098,7 +1039,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
                       }}
                       className="w-5 h-5 rounded border border-line hover:scale-110 transition-transform flex items-center justify-center text-[10px] text-muted"
                       style={{ backgroundColor: c === 'transparent' ? '#ffffff' : c }}
-                      title={c === 'transparent' ? 'No Highlight' : c}
+                      title={c === 'transparent' ? t('No Highlight') : c}
                     >
                       {c === 'transparent' ? '×' : ''}
                     </button>
@@ -1216,7 +1157,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             onClick={props.onInsertPageBreak}
             className="px-2 h-7 rounded text-[11.5px] text-muted hover:text-ink hover:bg-surface whitespace-nowrap shrink-0"
           >
-            Page Break
+            {t("Page Break")}
           </button>
 
           <span className="w-px h-4 bg-line mx-1 shrink-0" />

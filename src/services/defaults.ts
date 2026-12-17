@@ -231,7 +231,7 @@ export function createNewDocument(partial?: Partial<KtavDocument>): KtavDocument
     id: `doc_${now}_${Math.random().toString(36).slice(2, 7)}`,
     title: 'Untitled Document',
     filePath: null,
-    contentHtml: '<p dir="rtl"><br></p>',
+    contentHtml: `<p dir="${partial?.direction === 'ltr' ? 'ltr' : 'rtl'}"><br></p>`,
     direction: 'rtl',
     pageSize: 'A4',
     margins: 'normal',

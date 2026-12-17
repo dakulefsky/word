@@ -19,6 +19,8 @@ export const GUIDE_TOPICS: ReadonlyArray<{
     instructions: [
       'Create a blank tab from File → New Document, or open a Word or Ktav file from File → Open File.',
       'Use File → Save Workspace to keep your open tabs on this computer. Ctrl+S on Windows or Command+S on Mac saves the current document. Export a .ktav file for a separate editable copy you can move or back up.',
+      'With focus on a document tab, use the arrow keys to switch tabs or F2 to rename the tab. Press Tab to reach the current tab’s close button.',
+      'PDF, HTML, and plain text exports create separate files. After exporting a copy, use Ctrl+S on Windows or Command+S on Mac to continue saving the document you are editing.',
     ],
   },
   {
@@ -27,6 +29,14 @@ export const GUIDE_TOPICS: ReadonlyArray<{
     instructions: [
       'File → Settings controls the interface language and layout direction separately. Format → Direction and Columns controls writing direction for the document or the current paragraph.',
       'Use Page Setup & Defaults in the File menu for paper size and margins. Zoom only changes the view.',
+    ],
+  },
+  {
+    section: 'editing',
+    title: 'Headings and Formatting',
+    instructions: [
+      'Place the cursor in a paragraph and choose Heading 1 for a chapter or Heading 2 or 3 for subsections from Paragraph Style. Choose Normal to return to body text.',
+      'Open Document Outline to jump to a heading or insert a table of contents. Use More formatting for controls such as color, spacing, and the format brush.',
     ],
   },
   {
@@ -93,7 +103,7 @@ export const GUIDE_TOPICS: ReadonlyArray<{
     section: 'sefer',
     title: 'Kitvei Hakodesh',
     instructions: [
-      'Open Kitvei Hakodesh from Tools in the installed Windows app. Select a passage in a book and choose Review quotation in Ktav. Check the quotation and its source, then choose Insert Quotation.',
+      'Open the book icon in the toolbar to browse Kitvei Hakodesh alongside your document. Select a passage and choose Review quotation in Ktav. Check the source, then choose Insert Quotation. The library stays open for the next source.',
       'On first use the library may need time to start or download data. You can close the library and keep editing your manuscript.',
       'The library opens in your Ktav interface language. The catalog keeps its Hebrew labels, and books keep their original text.',
     ],

@@ -1140,42 +1140,61 @@ export const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 /* ── Confirm Close Unsaved Tab Modal ── */
 export const ConfirmCloseDialog: React.FC<{
   docTitle: string;
-  onExportAndClose: () => void;
+  format: 'docx' | 'ktav';
+  needsSaveLocation: boolean;
+  onSaveAndClose: () => Promise<void>;
   onDiscardAndClose: () => void;
   onCancel: () => void;
-}> = ({ docTitle, onExportAndClose, onDiscardAndClose, onCancel }) => {
+}> = ({ docTitle, format, needsSaveLocation, onSaveAndClose, onDiscardAndClose, onCancel }) => {
   const t = useUiText();
+  const [saving, setSaving] = useState(false);
+  const cancel = () => {
+    if (!saving) onCancel();
+  };
+
   return (
-  <ModalFrame title="Close Unsaved Document?" onClose={onCancel} widthClass="max-w-sm">
-    <p className="text-[12.5px] text-muted leading-relaxed">
-      <strong dir="auto" className="text-ink">
-        {docTitle}
-      </strong>{' '}
-      {t("has changes that have not been exported to disk yet.")}
-    </p>
-    <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
-      <button
-        type="button"
-        onClick={onCancel}
-        className="px-3 h-8 rounded border border-line text-muted hover:text-ink"
-      >
-        {t("Cancel")}
-      </button>
-      <button
-        type="button"
-        onClick={onDiscardAndClose}
-        className="px-3 h-8 rounded border border-line text-danger hover:bg-danger-soft"
-      >
-        {t("Close Tab")}
-      </button>
-      <button
-        type="button"
-        onClick={onExportAndClose}
-        className="px-3 h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium"
-      >
-        {t("Export DOCX")}
-      </button>
-    </div>
-  </ModalFrame>
+    <ModalFrame title="Save changes before closing?" onClose={cancel} widthClass="max-w-md">
+      <div className="space-y-1 text-[12.5px] text-muted leading-relaxed">
+        <p><bdi className="break-all font-semibold text-ink">{docTitle}</bdi></p>
+        <p>{t('This document has unsaved changes.')}</p>
+        {needsSaveLocation && format === 'ktav' && (
+          <p>{t('Choose where to save an editable Ktav file.')}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-line" aria-busy={saving}>
+        <button
+          type="button"
+          autoFocus
+          disabled={saving}
+          onClick={cancel}
+          className="px-3 min-h-8 rounded border border-line text-muted hover:text-ink disabled:opacity-50"
+        >
+          {t('Keep Editing')}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={onDiscardAndClose}
+          className="px-3 min-h-8 rounded border border-line text-danger hover:bg-danger-soft disabled:opacity-50"
+        >
+          {t('Discard Changes')}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await onSaveAndClose();
+            } finally {
+              setSaving(false);
+            }
+          }}
+          className="px-3 min-h-8 rounded bg-accent hover:bg-accent-hover text-white font-medium disabled:opacity-50"
+        >
+          {t(saving ? 'Saving…' : 'Save and Close')}
+        </button>
+      </div>
+    </ModalFrame>
   );
 };

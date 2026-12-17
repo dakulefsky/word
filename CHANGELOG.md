@@ -1,5 +1,23 @@
 # Changelog — Ktav (כתב)
 
+## v2.3.4 — Editing and library improvements
+
+### English
+
+- Open Kitvei Hakodesh from the book icon. Browse beside the manuscript, review citations before inserting, and keep the library open for the next source.
+- The formatting toolbar wraps in narrow windows. Headings preserve paragraph direction, and the document outline is easier to reach.
+- The font size control shows the selected text’s actual size. Word and HTML exports use the editor’s default font size.
+- PDF, HTML, and plain text exports create separate copies. Saving afterward continues to update the document you are editing.
+- Use the arrow keys to switch document tabs and F2 to rename them. The close dialog offers Keep Editing, Discard Changes, and Save and Close.
+
+### עברית
+
+- פתחו את כתבי הקודש באמצעות סמל הספר. אפשר לעיין בספרייה לצד המסמך, לבדוק את המקור לפני ההוספה ולהמשיך למקור הבא.
+- סרגל העיצוב עובר לשורה נוספת בחלון צר. החלת סגנון כותרת שומרת על כיוון הפסקה, וכפתור מבנה המסמך נגיש גם בחלון צר.
+- בורר גודל הגופן מציג את הגודל בפועל של הטקסט המסומן. ייצוא ל־Word ול־HTML שומר על גודל הגופן המוגדר בעורך.
+- ייצוא ל־PDF, ל־HTML או לטקסט פשוט יוצר עותק נפרד. פעולת השמירה הבאה ממשיכה לעדכן את המסמך שאתם עורכים.
+- עברו בין לשוניות המסמכים באמצעות החצים ושנו את שמן עם F2. לפני סגירת מסמך עם שינויים, אפשר להמשיך לערוך, לבטל את השינויים או לשמור ולסגור.
+
 ## v2.3.3 — Bilingual editing and sefer production
 
 ### English

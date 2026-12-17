@@ -84,6 +84,27 @@
   align-items: safe center;
 }
 
+@media screen {
+  .ktav-research-layout .ktav-print-area {
+    padding-inline: 1rem;
+  }
+
+  .ktav-research-layout .ktav-paper-canvas,
+  .ktav-research-layout .ktav-editor {
+    max-width: 100%;
+  }
+
+  .ktav-research-layout .ktav-editor {
+    padding-inline: min(7%, 44px) !important;
+  }
+
+  .ktav-research-layout .ktav-page-header {
+    left: min(7%, 44px) !important;
+    right: min(7%, 44px);
+    width: auto !important;
+  }
+}
+
 html,
 body,
 #root {

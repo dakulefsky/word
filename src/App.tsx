@@ -44,7 +44,7 @@ import {
 } from './services/spellService';
 import { DEFAULT_FONT_STACK, findFontByCss } from './services/fonts';
 import { applyPaintedStyle, capturePaintedStyle, type PaintedStyle } from './services/formatPainter';
-import { getEditorSelectionRange, setSelectedTextStyle } from './utils/editorSelection';
+import { getEditorSelectionRange, selectedTextSlices, setParagraphStyle, setSelectedTextStyle } from './utils/editorSelection';
 import { applyTorahFormatting } from './services/torahFormatting';
 import { expandReplacement, type FindMatch } from './services/findReplace';
 import FindReplaceWorker from './services/findReplace.worker.ts?worker&inline';
@@ -90,7 +90,7 @@ import {
   OtzariaConnectDialog,
 } from './components/Dialogs';
 import { UpdateDialog } from './components/UpdateDialog';
-import { KitveiHakodeshDialog } from './components/KitveiHakodeshDialog';
+import { KitveiHakodeshPanel } from './components/KitveiHakodeshPanel';
 
 type ActiveDialog =
   | null
@@ -102,7 +102,6 @@ type ActiveDialog =
   | 'macros'
   | 'clips'
   | 'book'
-  | 'kitvei'
   | 'about'
   | 'guide'
   | 'otzaria'
@@ -170,6 +169,7 @@ export default function App() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [showUpdateGuide, setShowUpdateGuide] = useState(false);
+  const [kitveiOpen, setKitveiOpen] = useState(false);
   const [kitveiSearchQuery, setKitveiSearchQuery] = useState('');
   const kitveiInsertTarget = useRef<{ docId: string; range: Range | null } | null>(null);
   const [closingDocId, setClosingDocId] = useState<string | null>(null);
@@ -188,7 +188,7 @@ export default function App() {
   // Save & recovery status
   const [saveStatus, setSaveStatus] = useState<'Saved' | 'Saving…' | 'Unsaved'>('Saved');
   const [recoveryBanner, setRecoveryBanner] = useState<RecoveryJournal | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; detail?: string } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -278,8 +278,8 @@ export default function App() {
     };
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((message: string, detail?: string) => {
+    setToast({ message, detail });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
@@ -690,7 +690,12 @@ export default function App() {
         ? (sel.anchorNode as HTMLElement)
         : sel.anchorNode?.parentElement;
     const cs = anchorEl ? window.getComputedStyle(anchorEl) : null;
-    const ptSize = cs ? String(Math.round(parseFloat(cs.fontSize) * 0.75)) : '13';
+    const range = sel.getRangeAt(0);
+    const firstSelectedText = selectedTextSlices(editor, range)[0]?.node.parentElement;
+    const sizeStyle = firstSelectedText ? window.getComputedStyle(firstSelectedText) : cs;
+    const ptSize = sizeStyle
+      ? String(Number((parseFloat(sizeStyle.fontSize) * 0.75).toFixed(2)))
+      : String(settings.defaultFontSizePt);
     const detectedFont = findFontByCss(cs?.fontFamily)?.cssStack || settings.defaultFont;
 
     setFormat({
@@ -711,7 +716,7 @@ export default function App() {
       unorderedList: document.queryCommandState('insertUnorderedList'),
       inTable,
     });
-  }, [activeDoc.direction, settings.defaultFont]);
+  }, [activeDoc.direction, settings.defaultFont, settings.defaultFontSizePt]);
 
   useEffect(() => {
     const onSel = () => refreshFormatState();
@@ -733,7 +738,7 @@ export default function App() {
       .map((h, index) => ({
         id: `h_${index}`,
         level: Number(h.tagName.slice(1)),
-        text: (h.textContent || '').trim() || '(Empty heading)',
+        text: (h.textContent || '').trim(),
         index,
       }))
       .filter((h) => h.text.length > 0);
@@ -850,14 +855,23 @@ export default function App() {
 
   const handleSetFontSizePt = useCallback(
     (pt: number) => {
-      if (activeDoc.protected || !editorRef.current) return;
-      editorRef.current.focus();
       const editor = editorRef.current;
+      if (activeDoc.protected || !editor || !Number.isFinite(pt) || pt <= 0) return;
+      const savedRange = getEditorSelectionRange(editor)?.cloneRange();
+      editor.focus();
+      const selection = editor.ownerDocument.getSelection();
+      const focusedRange = getEditorSelectionRange(editor);
+      if (savedRange && selection && (!focusedRange || (!savedRange.collapsed && focusedRange.collapsed))) {
+        selection.removeAllRanges();
+        selection.addRange(savedRange);
+      }
       const range = getEditorSelectionRange(editor);
       if (range && !range.collapsed) {
         if (setSelectedTextStyle(editor, range, 'fontSize', `${pt}pt`)) commitEditorChange(true);
       } else {
         setSettings((s) => ({ ...s, defaultFontSizePt: pt }));
+        setFormat((prev) => ({ ...prev, fontSizePt: String(pt) }));
+        return;
       }
       refreshFormatState();
     },
@@ -866,9 +880,10 @@ export default function App() {
 
   const handleSetBlock = useCallback(
     (tag: string) => {
-      if (activeDoc.protected) return;
-      editorRef.current?.focus();
-      document.execCommand('formatBlock', false, `<${tag}>`);
+      const editor = editorRef.current;
+      if (activeDoc.protected || !editor) return;
+      editor.focus();
+      if (!setParagraphStyle(editor, tag)) document.execCommand('formatBlock', false, `<${tag}>`);
       if (isRecordingMacro) {
         recordedActionsRef.current.push({ type: 'heading', value: tag });
       }
@@ -1012,7 +1027,7 @@ export default function App() {
     [activeDoc.protected, commitEditorChange]
   );
 
-  const captureKitveiInsertTarget = () => {
+  const captureKitveiInsertTarget = useCallback(() => {
     const editor = editorRef.current;
     const selection = window.getSelection();
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
@@ -1020,7 +1035,20 @@ export default function App() {
       docId: activeDoc.id,
       range: editor && range && editor.contains(range.commonAncestorContainer) ? range.cloneRange() : null,
     };
-  };
+  }, [activeDoc.id]);
+
+  useEffect(() => {
+    if (!kitveiOpen) return;
+    const rememberCursor = () => {
+      const editor = editorRef.current;
+      if (editor && document.activeElement === editor && kitveiInsertTarget.current?.docId === activeDoc.id &&
+          getEditorSelectionRange(editor)) {
+        captureKitveiInsertTarget();
+      }
+    };
+    document.addEventListener('selectionchange', rememberCursor);
+    return () => document.removeEventListener('selectionchange', rememberCursor);
+  }, [kitveiOpen, activeDoc.id, captureKitveiInsertTarget]);
 
   const insertKitveiQuotation = (passage: string, source: string): boolean => {
     const editor = editorRef.current;
@@ -1039,7 +1067,7 @@ export default function App() {
     const separator = target.range && !target.range.collapsed ? ' ' : '';
     if (!handleInsertText(separator + passage, source)) return false;
     showToast('Quotation inserted.');
-    setActiveDialog(null);
+    captureKitveiInsertTarget();
     return true;
   };
 
@@ -1296,12 +1324,12 @@ export default function App() {
           });
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
-          showToast(`Opened ${res.fileName}`);
+          showToast('Opened {detail}', res.fileName);
         } else if (ext === 'ktav' && res.text) {
           const doc = parseKtavDocument(res.text, baseTitle, res.filePath || null);
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
-          showToast(`Opened ${res.fileName}`);
+          showToast('Opened {detail}', res.fileName);
         } else if ((ext === 'html' || ext === 'htm') && res.text) {
           const parsed = new DOMParser().parseFromString(res.text, 'text/html');
           const exportedHeader = parsed.body.querySelector('.ktav-page-header-export');
@@ -1321,7 +1349,7 @@ export default function App() {
           });
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
-          showToast(`Opened ${res.fileName}`);
+          showToast('Opened {detail}', res.fileName);
         } else if (res.text !== undefined) {
           const paras = res.text
             .split(/\r?\n\r?\n+/)
@@ -1342,10 +1370,10 @@ export default function App() {
           });
           setDocuments((prev) => [...prev, doc]);
           setActiveDocId(doc.id);
-          showToast(`Opened ${res.fileName}`);
+          showToast('Opened {detail}', res.fileName);
         }
       } catch (err) {
-        showToast(`Could not open file: ${(err as Error).message}`);
+        showToast('Could not open file. {detail}', (err as Error).message);
       }
     },
     [showToast]
@@ -1359,7 +1387,7 @@ export default function App() {
         const res = await window.ktavElectron!.readFileByPath(filePath);
         await handleLoadedFile(res);
       } catch (error) {
-        showToast(`Could not open file: ${error instanceof Error ? error.message : 'Unknown file error'}`);
+        showToast('Could not open file. {detail}', error instanceof Error ? error.message : undefined);
       }
     });
   }, [handleLoadedFile, showToast]);
@@ -1369,13 +1397,14 @@ export default function App() {
       const res = await KtavHost.openFile();
       await handleLoadedFile(res);
     } catch (error) {
-      showToast(`Could not open file: ${error instanceof Error ? error.message : 'Unknown file error'}`);
+      showToast('Could not open file. {detail}', error instanceof Error ? error.message : undefined);
     }
   }, [handleLoadedFile, showToast]);
 
   const handleExport = useCallback(
-    async (formatKind: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog = false) => {
+    async (formatKind: 'docx' | 'ktav' | 'html' | 'txt' | 'pdf', forceDialog = false, intent: 'export' | 'save' = 'export') => {
       if (!activeDoc) return;
+      const exportCopy = formatKind === 'pdf' || (intent === 'export' && (formatKind === 'html' || formatKind === 'txt'));
       const html = editorRef.current ? getCleanEditorHtml(editorRef.current) : activeDoc.contentHtml;
       try {
         let bytes: Uint8Array;
@@ -1413,11 +1442,19 @@ export default function App() {
             columns: activeDoc.columns ?? 1,
             pageBorder: activeDoc.pageBorder,
             defaultFont: settings.defaultFont,
+            defaultFontSizePt: settings.defaultFontSizePt,
           });
         } else if (formatKind === 'ktav') {
           bytes = serializeKtavDocument(activeDoc, html);
         } else if (formatKind === 'html') {
-          bytes = exportToStandaloneHtml(activeDoc.title, html, activeDoc.direction, activeDoc.headerHtml || '', activeDoc.columns ?? 1);
+          bytes = exportToStandaloneHtml(
+            activeDoc.title,
+            html,
+            activeDoc.direction,
+            activeDoc.headerHtml || '',
+            activeDoc.columns ?? 1,
+            settings.defaultFontSizePt,
+          );
         } else {
           bytes = exportToPlainText(html);
         }
@@ -1426,13 +1463,14 @@ export default function App() {
           defaultName: activeDoc.title,
           format: formatKind,
           data: bytes,
-          existingPath: formatKind === 'pdf' ? null : activeDoc.filePath,
-          forceDialog: formatKind === 'pdf' || forceDialog,
+          existingPath: exportCopy ? null : activeDoc.filePath,
+          forceDialog: exportCopy || forceDialog,
         });
 
         if (!result.canceled) {
-          if (formatKind === 'pdf') {
-            showToast(`Exported PDF ${result.fileName || activeDoc.title + '.pdf'}`);
+          const fileName = result.fileName || `${activeDoc.title}.${formatKind}`;
+          if (exportCopy) {
+            showToast('Exported {detail}', fileName);
             return;
           }
           setDocuments((prev) =>
@@ -1447,13 +1485,13 @@ export default function App() {
             )
           );
           scheduleAutosave();
-          showToast(`Saved ${result.fileName || `${activeDoc.title}.${formatKind}`}`);
+          showToast('Saved {detail}', fileName);
         }
       } catch (err) {
-        showToast(`Export failed: ${(err as Error).message}`);
+        showToast('Could not save the file. {detail}', (err as Error).message);
       }
     },
-    [activeDoc, scheduleAutosave, settings.defaultFont, showToast]
+    [activeDoc, scheduleAutosave, settings.defaultFont, settings.defaultFontSizePt, showToast]
   );
 
   // Switch active document tab safely
@@ -1478,7 +1516,7 @@ export default function App() {
     (id: string) => {
       setDocuments((prev) => {
         if (prev.length <= 1) {
-          const fresh = createNewDocument();
+          const fresh = createNewDocument({ direction: settings.defaultDirection });
           loadedDocIdRef.current = null;
           setActiveDocId(fresh.id);
           return [fresh];
@@ -1495,7 +1533,7 @@ export default function App() {
       undoStacksRef.current.delete(id);
       setClosingDocId(null);
     },
-    [activeDocId]
+    [activeDocId, settings.defaultDirection]
   );
 
   const requestCloseTab = useCallback(
@@ -1932,6 +1970,7 @@ export default function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (closingDocId) return;
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === 'F1' && !mod && !e.altKey && !e.shiftKey) {
         e.preventDefault();
@@ -1968,7 +2007,7 @@ export default function App() {
                 : extension === 'txt'
                   ? 'txt'
                   : 'docx';
-          void handleExport(format, !activeDoc.filePath);
+          void handleExport(format, !activeDoc.filePath, 'save');
         }
       } else if (k === 'o') {
         e.preventDefault();
@@ -2013,6 +2052,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    closingDocId,
     handleExport,
     handleInsertFootnote,
     handleOpenFile,
@@ -2041,6 +2081,8 @@ export default function App() {
     activeDoc.margins === 'narrow' ? 48 : activeDoc.margins === 'wide' ? 112 : 76;
 
   const closingDoc = closingDocId ? documents.find((d) => d.id === closingDocId) : null;
+  const closingFormat = closingDoc?.filePath?.toLowerCase().endsWith('.docx') ? 'docx' : 'ktav';
+  const closingPath = closingDoc?.filePath?.toLowerCase().endsWith('.' + closingFormat) ? closingDoc.filePath : null;
 
   if (startupError) {
     return (
@@ -2063,6 +2105,8 @@ export default function App() {
       </div>
     );
   }
+
+  const [toastPrefix, toastSuffix] = toast ? t(toast.message).split('{detail}') : [];
 
   return (
     <UiLanguageContext.Provider value={uiLanguage}>
@@ -2116,7 +2160,7 @@ export default function App() {
             const res = await KtavHost.readDroppedFile(file);
             await handleLoadedFile(res);
           } catch (error) {
-            showToast(`Could not open dropped file: ${error instanceof Error ? error.message : 'Unsupported file'}`);
+            showToast('Could not open dropped file. {detail}', error instanceof Error ? error.message : undefined);
           }
         }
       }}
@@ -2217,14 +2261,21 @@ export default function App() {
           setFindOpen(true);
           setFindShowReplace(Boolean(withReplace));
         }}
+        kitveiOpen={kitveiOpen && !isReadMode}
         onOpenDialog={(kind) => {
           if (kind === 'kitvei') {
-            captureKitveiInsertTarget();
-            setKitveiSearchQuery('');
+            if (!kitveiOpen) {
+              captureKitveiInsertTarget();
+              setKitveiSearchQuery('');
+              setActiveDrawer(null);
+            }
+            setKitveiOpen(!kitveiOpen);
+            return;
           }
           setActiveDialog(kind);
         }}
         onToggleDrawer={(drawer) => {
+          setKitveiOpen(false);
           setActiveDrawer((prev) => {
             const next = prev === drawer ? null : drawer;
             if (next === 'spellcheck') {
@@ -2284,7 +2335,10 @@ export default function App() {
             showToast('Recording macro…');
           }
         }}
-        onAddComment={() => setActiveDrawer('comments')}
+        onAddComment={() => {
+            setKitveiOpen(false);
+            setActiveDrawer('comments');
+          }}
         onAcceptAllChanges={() => {
           const el = editorRef.current;
           if (!el || activeDoc.protected) return;
@@ -2374,8 +2428,8 @@ export default function App() {
       )}
 
       {/* Main Workspace Area */}
-      <div className="ktav-workspace-main flex-1 flex min-h-0 overflow-hidden relative">
-        {activeDrawer && !isReadMode && (
+      <div className={`ktav-workspace-main flex-1 flex min-h-0 overflow-hidden relative ${kitveiOpen && !isReadMode ? 'ktav-research-layout max-[680px]:flex-col' : ''}`}>
+        {activeDrawer && !isReadMode && !kitveiOpen && (
           <SideDrawer
             kind={activeDrawer}
             activeDoc={activeDoc}
@@ -2777,6 +2831,19 @@ export default function App() {
           </div>
         </main>
 
+        {kitveiOpen && !isReadMode && (
+          <KitveiHakodeshPanel
+            onClose={() => {
+              setKitveiOpen(false);
+              editorRef.current?.focus();
+            }}
+            searchQuery={kitveiSearchQuery}
+            uiLanguage={uiLanguage}
+            uiDirection={uiDirection}
+            onInsertQuotation={insertKitveiQuotation}
+          />
+        )}
+
         {/* Drag & Drop File Overlay */}
         {isDragOver && (
           <div className="ktav-no-print absolute inset-0 z-40 bg-accent/10 border-2 border-dashed border-accent flex items-center justify-center pointer-events-none">
@@ -2801,6 +2868,7 @@ export default function App() {
         pageSize={activeDoc.pageSize}
         zoom={settings.zoom}
         onToggleSpellDrawer={() => {
+          setKitveiOpen(false);
           setActiveDrawer((prev) => {
             const next = prev === 'spellcheck' ? null : 'spellcheck';
             if (next === 'spellcheck') setTimeout(() => runSpellCheck(false, true), 30);
@@ -2838,12 +2906,16 @@ export default function App() {
             }
           }}
           onSetParagraphDir={handleSetParagraphDir}
-          onAddComment={() => setActiveDrawer('comments')}
+          onAddComment={() => {
+            setKitveiOpen(false);
+            setActiveDrawer('comments');
+          }}
           onTableAction={handleTableAction}
           onSearchKitvei={(query) => {
             captureKitveiInsertTarget();
             setKitveiSearchQuery(query.trim());
-            setActiveDialog('kitvei');
+            setActiveDrawer(null);
+            setKitveiOpen(true);
           }}
         />
       )}
@@ -3028,14 +3100,6 @@ export default function App() {
         />
       )}
 
-      {activeDialog === 'kitvei' && (
-        <KitveiHakodeshDialog
-          onClose={() => setActiveDialog(null)}
-          searchQuery={kitveiSearchQuery}
-          onInsertQuotation={insertKitveiQuotation}
-        />
-      )}
-
       {activeDialog === 'guide' && <UserGuideDialog onClose={() => setActiveDialog(null)} />}
 
       {activeDialog === 'about' && <AboutDialog onClose={() => setActiveDialog(null)} />}
@@ -3103,32 +3167,36 @@ export default function App() {
       {closingDoc && (
         <ConfirmCloseDialog
           docTitle={closingDoc.title}
+          format={closingFormat}
+          needsSaveLocation={!closingPath}
           onCancel={() => setClosingDocId(null)}
           onDiscardAndClose={() => finalizeCloseTab(closingDoc.id)}
-          onExportAndClose={async () => {
+          onSaveAndClose={async () => {
             const target = closingDoc;
             const html =
               target.id === activeDoc.id && editorRef.current
                 ? getCleanEditorHtml(editorRef.current)
                 : target.contentHtml;
             try {
-              const bytes = await exportToDocxBytes({
-                title: target.title,
-                html,
-                headerHtml: target.headerHtml || '',
-                direction: target.direction,
-                pageSize: target.pageSize,
-                margins: target.margins,
-                columns: target.columns ?? 1,
-                pageBorder: target.pageBorder,
-                defaultFont: settings.defaultFont,
-              });
+              const bytes = closingFormat === 'ktav'
+                ? serializeKtavDocument(target, html)
+                : await exportToDocxBytes({
+                    title: target.title,
+                    html,
+                    headerHtml: target.headerHtml || '',
+                    direction: target.direction,
+                    pageSize: target.pageSize,
+                    margins: target.margins,
+                    columns: target.columns ?? 1,
+                    pageBorder: target.pageBorder,
+                    defaultFont: settings.defaultFont,
+                    defaultFontSizePt: settings.defaultFontSizePt,
+                  });
               const result = await KtavHost.saveFile({
                 defaultName: target.title,
-                format: 'docx',
+                format: closingFormat,
                 data: bytes,
-                existingPath: target.filePath,
-                forceDialog: true,
+                existingPath: closingPath,
               });
               // A cancelled dialog is not a save. Keep the tab and its edits open.
               if (result.canceled) return;
@@ -3140,8 +3208,9 @@ export default function App() {
                 return;
               }
               finalizeCloseTab(target.id);
+              showToast('Saved {detail}', result.fileName || `${target.title}.${closingFormat}`);
             } catch (err) {
-              showToast(`Could not save before closing: ${(err as Error).message}`);
+              showToast('Could not save the file. {detail}', (err as Error).message);
             }
           }}
         />
@@ -3151,9 +3220,9 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="ktav-no-print fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-md bg-ink text-surface text-[12px] shadow-md pointer-events-none"
+          className="ktav-no-print fixed bottom-10 left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100%-2rem)] px-3.5 py-1.5 rounded-md bg-ink text-surface text-[12px] wrap-anywhere shadow-md pointer-events-none"
         >
-          {t(toast)}
+          {toastPrefix}{toast.detail && <bdi>{toast.detail}</bdi>}{toastSuffix}
         </div>
       )}
     </div>

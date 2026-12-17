@@ -13,6 +13,7 @@ export interface DocxExportOptions {
   columns?: 1 | 2;
   pageBorder?: boolean;
   defaultFont?: string;
+  defaultFontSizePt?: number;
 }
 
 const NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -761,6 +762,7 @@ export async function exportToDocxBytes(opts: DocxExportOptions): Promise<Uint8A
     : '';
 
   const defaultPair = resolveWordFontPair(opts.defaultFont);
+  const defaultSize = parseFontSizeHalfPt(`${opts.defaultFontSizePt ?? 13}pt`) ?? 26;
   const defaultAscii = escXml(defaultPair.ascii);
   const defaultCs = escXml(defaultPair.cs);
   const isRtlDoc = opts.direction === 'rtl';
@@ -822,7 +824,7 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
     <w:rPrDefault>
       <w:rPr>
         <w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/>
-        <w:sz w:val="26"/><w:szCs w:val="26"/>
+        <w:sz w:val="${defaultSize}"/><w:szCs w:val="${defaultSize}"/>
         <w:lang w:val="en-US" w:bidi="he-IL"/>
       </w:rPr>
     </w:rPrDefault>
@@ -830,7 +832,7 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:pPr>${isRtlDoc ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>'}</w:pPr>
-    <w:rPr><w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="${defaultAscii}" w:hAnsi="${defaultAscii}" w:cs="${defaultCs}"/><w:sz w:val="${defaultSize}"/><w:szCs w:val="${defaultSize}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
@@ -1440,15 +1442,17 @@ export function exportToStandaloneHtml(
   html: string,
   direction: DocDirection,
   headerHtml = '',
-  columns: 1 | 2 = 1
+  columns: 1 | 2 = 1,
+  defaultFontSizePt = 13,
 ): Uint8Array {
+  const bodySize = Number.isFinite(defaultFontSizePt) && defaultFontSizePt > 0 ? defaultFontSizePt : 13;
   const doc = `<!doctype html>
 <html lang="${direction === 'rtl' ? 'he' : 'en'}" dir="${direction}">
 <head>
   <meta charset="UTF-8" />
   <title>${escXml(title)}</title>
   <style>
-    body { font-family: "Frank Ruhl Libre", "David", Georgia, serif; max-width: 780px; margin: 40px auto; padding: 0 24px; line-height: 1.65; color: #181a1f; font-size: 13pt; }
+    body { font-family: "Frank Ruhl Libre", "David", Georgia, serif; max-width: 780px; margin: 40px auto; padding: 0 24px; line-height: 1.65; color: #181a1f; font-size: ${bodySize}pt; }
     .ktav-page-header-export { margin-bottom: 1.5em; min-height: 1.4em; font-size: 10pt; }
     .ktav-document-body { column-count: ${columns}; column-gap: 28px; column-fill: balance; }
     @media print {

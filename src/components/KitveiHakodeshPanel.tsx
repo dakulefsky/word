@@ -1,15 +1,18 @@
 import { useUiText } from '../services/uiLanguage';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Loader2, RefreshCw, X } from 'lucide-react';
 import { KtavHost } from '../services/hostAdapter';
+import type { DocDirection, UiLanguage } from '../types/ktav';
 
-export const KitveiHakodeshDialog: React.FC<{
+export const KitveiHakodeshPanel: React.FC<{
   onClose: () => void;
   searchQuery?: string;
+  uiLanguage: UiLanguage;
+  uiDirection: DocDirection;
   onInsertQuotation: (text: string, source: string) => boolean;
-}> = ({ onClose, searchQuery = '', onInsertQuotation }) => {
+}> = ({ onClose, searchQuery = '', uiLanguage, uiDirection, onInsertQuotation }) => {
   const t = useUiText();
-  const [url, setUrl] = useState<string | null>(null);
+  const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [quotation, setQuotation] = useState<{ text: string; source: string } | null>(null);
@@ -21,15 +24,11 @@ export const KitveiHakodeshDialog: React.FC<{
     setLoading(true);
     setError('');
     try {
-      const nextUrl = await KtavHost.openKitveiHakodesh();
-      const embeddedUrl = new URL(nextUrl);
-      embeddedUrl.searchParams.set('ktavOrigin', window.location.protocol === 'file:' ? 'null' : window.location.origin);
-      embeddedUrl.searchParams.set('ktavLanguage', document.documentElement.lang);
-      embeddedUrl.searchParams.set('ktavDirection', document.documentElement.dir);
-      setUrl(embeddedUrl.href);
+      const serviceUrl = await KtavHost.openKitveiHakodesh();
+      setBaseUrl(new URL(serviceUrl).href);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kitvei Hakodesh could not be started.');
-      setUrl(null);
+      setBaseUrl(null);
     } finally {
       setLoading(false);
     }
@@ -39,15 +38,14 @@ export const KitveiHakodeshDialog: React.FC<{
     void connect();
   }, [connect]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (quotation) setQuotation(null);
-      else onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose, quotation]);
+  const url = useMemo(() => {
+    if (!baseUrl) return null;
+    const embeddedUrl = new URL(baseUrl);
+    embeddedUrl.searchParams.set('ktavOrigin', window.location.protocol === 'file:' ? 'null' : window.location.origin);
+    embeddedUrl.searchParams.set('ktavLanguage', uiLanguage);
+    embeddedUrl.searchParams.set('ktavDirection', uiDirection);
+    return embeddedUrl.href;
+  }, [baseUrl, uiLanguage, uiDirection]);
 
   const sendSearch = useCallback(() => {
     const query = searchQuery.trim();
@@ -75,8 +73,17 @@ export const KitveiHakodeshDialog: React.FC<{
   }, [url]);
 
   return (
-    <div className="ktav-no-print fixed inset-0 z-[90] bg-surface flex flex-col">
-      <div className="h-12 shrink-0 border-b border-line bg-surface flex items-center px-4 gap-3">
+    <aside
+      aria-label={t('Kitvei Hakodesh Library')}
+      className="ktav-no-print flex w-[46%] min-w-80 max-w-2xl shrink-0 flex-col overflow-hidden border-s border-line bg-surface max-[680px]:h-[52%] max-[680px]:w-full max-[680px]:min-w-0 max-[680px]:max-w-none max-[680px]:border-s-0 max-[680px]:border-t"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.stopPropagation();
+        if (quotation) setQuotation(null);
+        else onClose();
+      }}
+    >
+      <div className="h-12 shrink-0 border-b border-line bg-surface flex items-center px-3 gap-2">
         <BookOpen className="w-4 h-4 text-accent" />
         <div className="text-[13px] font-semibold text-ink">{t("Kitvei Hakodesh")}</div>
         <div className="flex-1" />
@@ -115,7 +122,7 @@ export const KitveiHakodeshDialog: React.FC<{
           <BookOpen className="w-8 h-8 text-muted" />
           <div className="text-sm font-semibold text-ink">{t("Kitvei Hakodesh is unavailable")}</div>
           <div className="max-w-xl text-xs text-muted">{t(error)}</div>
-          <div className="text-xs text-muted">{t("The Ktav editor remains available; the library runs as a separate local service.")}</div>
+          <div className="text-xs text-muted">{t("You can keep editing while you retry.")}</div>
         </div>
       )}
 
@@ -129,7 +136,8 @@ export const KitveiHakodeshDialog: React.FC<{
             <button
               type="button"
               onClick={() => {
-                if (!onInsertQuotation(quotation.text, quotation.source)) setInsertError(true);
+                if (onInsertQuotation(quotation.text, quotation.source)) setQuotation(null);
+                else setInsertError(true);
               }}
               className="rounded bg-accent px-3 py-1.5 text-sm text-white"
             >
@@ -155,12 +163,12 @@ export const KitveiHakodeshDialog: React.FC<{
             sendSearch();
           }}
           src={url}
-          className="flex-1 w-full border-0 bg-white"
+          className="min-h-0 flex-1 w-full border-0 bg-white"
           referrerPolicy="no-referrer"
           sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"
           allow="clipboard-read; clipboard-write"
         />
       )}
-    </div>
+    </aside>
   );
 };

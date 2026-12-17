@@ -123,6 +123,58 @@ async function run() {
       assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
       await page.getByRole('button', { name: 'Close dialog' }).click();
 
+      const checkSelectionFontSize = async (label, targetSize) => {
+        await editor.evaluate((element) => {
+          element.innerHTML = '<p><span style="font-size: 15.25pt">שלום English</span><span style="font-size: 9pt"> unchanged</span></p>';
+          element.focus();
+          const text = element.querySelector('span').firstChild;
+          element.ownerDocument.getSelection().setBaseAndExtent(text, text.length, text, 0);
+          element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        });
+        const fontSize = page.getByRole('combobox', { name: label, exact: true });
+        await page.waitForFunction((name) => [...document.querySelectorAll('select')].some(
+          (element) => element.getAttribute('aria-label') === name && element.value === '15.25',
+        ), label);
+        await fontSize.focus();
+        await fontSize.selectOption(targetSize);
+        assert.equal(await fontSize.inputValue(), targetSize);
+        assert.deepEqual(await editor.locator('p > span').evaluateAll((spans) => spans.map((span) => span.style.fontSize)), [`${targetSize}pt`, '9pt']);
+        assert.equal(await editor.locator('p').innerText(), 'שלום English unchanged');
+      };
+      await checkSelectionFontSize('Font size', '20');
+
+      const checkHeadingAndToolbar = async ({ style, toolbar, more, outline, title, direction }) => {
+        await page.setViewportSize({ width: 560, height: 650 });
+        await editor.evaluate((element, fixture) => {
+          element.innerHTML = `<p dir="${fixture.direction}">${fixture.title}</p><p>Body text</p>`;
+          element.focus();
+          element.ownerDocument.getSelection().collapse(element.querySelector('p').firstChild, 3);
+          element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        }, { title, direction });
+        await page.getByRole('combobox', { name: style, exact: true }).selectOption('h2');
+        const heading = editor.getByRole('heading', { name: title, exact: true });
+        assert.equal(await heading.getAttribute('dir'), direction);
+        assert.equal(await heading.evaluate((el) => getComputedStyle(el).direction), direction);
+        assert.equal(await editor.getByText('Body text', { exact: true }).evaluate((el) => el.localName), 'p');
+
+        await page.getByRole('button', { name: outline, exact: true }).click();
+        await page.getByRole('button', { name: title, exact: true }).click();
+        await page.getByRole('button', { name: outline, exact: true }).click();
+
+        const toggle = page.getByRole('button', { name: more, exact: true });
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        for (const name of [toolbar, more]) {
+          assert.equal(await page.getByRole('group', { name, exact: true }).evaluate((el) =>
+            el.scrollWidth <= el.clientWidth), true, name + ' should fit without sideways scrolling');
+        }
+        await toggle.click();
+        await page.setViewportSize({ width: 820, height: 650 });
+      };
+      await checkHeadingAndToolbar({
+        style: 'Paragraph style', toolbar: 'Formatting toolbar', more: 'More formatting',
+        outline: 'Document Outline', title: 'English chapter', direction: 'ltr',
+      });
+
       await page.keyboard.press('F1');
       const englishGuide = page.getByRole('dialog', { name: 'User Guide' });
       await englishGuide.getByRole('searchbox', { name: 'Search the guide' }).fill('מראי מקומות');
@@ -134,6 +186,13 @@ async function run() {
         await page.getByRole('menuitem', { name: /Kitvei Hakodesh — Sefer Library/ }).click();
         await page.frameLocator('iframe[title="Kitvei Hakodesh Library"]')
           .locator('html[lang="en"][dir="rtl"]').waitFor({ state: 'attached', timeout: 20_000 });
+        const library = page.getByRole('complementary', { name: 'Kitvei Hakodesh Library' });
+        assert.equal(await library.isVisible(), true);
+        assert.equal(await editor.isVisible(), true);
+        const libraryBounds = await library.boundingBox();
+        const editorBounds = await editor.boundingBox();
+        assert.ok(editorBounds.x + editorBounds.width <= libraryBounds.x ||
+          libraryBounds.x + libraryBounds.width <= editorBounds.x, 'Library should sit beside the manuscript.');
         await page.getByRole('button', { name: 'Close Kitvei Hakodesh', exact: true }).click();
       }
 
@@ -146,6 +205,11 @@ async function run() {
       assert.equal(await editor.getAttribute('dir'), originalDirection);
       await page.getByRole('combobox', { name: 'כיוון הממשק' }).selectOption('rtl');
       await page.getByRole('button', { name: 'סגירת החלון' }).click();
+      await checkSelectionFontSize('גודל גופן', '28');
+      await checkHeadingAndToolbar({
+        style: 'סגנון פסקה', toolbar: 'סרגל עיצוב', more: 'אפשרויות עיצוב נוספות',
+        outline: 'מבנה המסמך', title: 'פרק בעברית', direction: 'rtl',
+      });
 
       await app.evaluate(({ dialog }, output) => {
         dialog.showSaveDialog = async (_window, options) => ({
@@ -183,17 +247,116 @@ async function run() {
 
       await selectFileItem('ייצוא');
       await page.getByRole('menuitem', { name: 'ייצוא ל־PDF…', exact: true }).click();
-      await page.getByText('Exported PDF manuscript.pdf', { exact: true }).waitFor({ timeout: 30_000 });
+      await page.getByText('יוצא manuscript.pdf', { exact: true }).waitFor({ timeout: 30_000 });
       const pdf = await PDFDocument.load(await fs.readFile(path.join(root, 'manuscript.pdf')));
       assert.equal(pdf.getPageCount(), 3, 'The source index should start after the two body pages.');
 
+      await editor.evaluate((element) => {
+        element.focus();
+        element.ownerDocument.getSelection().collapse(element.querySelector('p').firstChild, 0);
+      });
+      await page.getByRole('combobox', { name: 'גודל גופן', exact: true }).selectOption('18');
       await page.getByRole('button', { name: 'שמירה או ייצוא של מסמך Word (.docx)', exact:false }).click();
-      await page.getByText('Saved manuscript.docx', { exact: true }).waitFor();
+      await page.getByText('נשמר manuscript.docx', { exact: true }).waitFor();
       const docx = await JSZip.loadAsync(await fs.readFile(path.join(root, 'manuscript.docx')));
       const body = await docx.file('word/document.xml').async('string');
       assert.match(body, /PAGEREF ktav_src_1/);
       assert.match(body, /<w:bidi/);
       assert.match(body, /<w:cols w:num="2"/);
+      const styles = await docx.file('word/styles.xml').async('string');
+      assert.match(styles, /<w:docDefaults>[\s\S]*?<w:sz w:val="36"\/><w:szCs w:val="36"\/>/);
+      await selectFileItem('ייצוא');
+      await page.getByRole('menuitem', { name: 'ייצוא לקובץ HTML עצמאי…', exact: true }).click();
+      await page.getByText('יוצא manuscript.html', { exact: true }).waitFor();
+      const exportedHtml = await fs.readFile(path.join(root, 'manuscript.html'), 'utf8');
+      assert.match(exportedHtml, /body \{[^}]*font-size: 18pt/);
+
+      await selectFileItem('ייצוא');
+      await page.getByRole('menuitem', { name: 'ייצוא לטקסט פשוט (.txt)…', exact: true }).click();
+      await page.getByText('יוצא manuscript.txt', { exact: true }).waitFor();
+      const exportedText = await fs.readFile(path.join(root, 'manuscript.txt'), 'utf8');
+      assert.match(exportedText, /Second page/);
+
+      const afterExportMarker = 'New edit after exporting a copy';
+      await editor.evaluate((element, text) => {
+        const paragraph = element.ownerDocument.createElement('p');
+        paragraph.textContent = text;
+        element.querySelector('p').after(paragraph);
+        element.focus();
+        element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      }, afterExportMarker);
+      await page.keyboard.press('Control+s');
+      await page.getByText('נשמר manuscript.docx', { exact: true }).waitFor();
+      const resavedDocx = await JSZip.loadAsync(await fs.readFile(path.join(root, 'manuscript.docx')));
+      assert.match(await resavedDocx.file('word/document.xml').async('string'), /New edit after exporting a copy/);
+      assert.equal(await fs.readFile(path.join(root, 'manuscript.html'), 'utf8'), exportedHtml);
+      assert.equal(await fs.readFile(path.join(root, 'manuscript.txt'), 'utf8'), exportedText);
+      await page.keyboard.press('Control+n');
+      const draftText = 'Draft with unsaved changes טיוטה';
+      await editor.fill(draftText);
+      const tabs = page.getByRole('group', { name: 'לשוניות מסמכים' });
+      const draftTab = tabs.locator('button[aria-pressed="true"]');
+      await draftTab.focus();
+      // In the RTL interface, the previous tab is visually to the right.
+      await page.keyboard.press('ArrowRight');
+      await editor.getByText('Second page', { exact: false }).waitFor();
+      await page.keyboard.press('ArrowLeft');
+      await editor.getByText(draftText, { exact: true }).waitFor();
+      await page.keyboard.press('F2');
+      const renameField = tabs.getByRole('textbox', { name: 'שם המסמך' });
+      await renameField.fill('Canceled rename');
+      await page.keyboard.press('Escape');
+      assert.equal(await tabs.getByRole('button', { name: 'Canceled rename', exact: true }).count(), 0);
+      await draftTab.focus();
+      await page.keyboard.press('F2');
+      await renameField.fill('טיוטת בדיקה');
+      await page.keyboard.press('Enter');
+      const renamedTab = tabs.getByRole('button', { name: 'טיוטת בדיקה', exact: true });
+      await page.waitForFunction(() => document.activeElement?.textContent === 'טיוטת בדיקה');
+      assert.equal(await renamedTab.getAttribute('aria-pressed'), 'true');
+      const closeDraft = tabs.getByRole('button', { name: 'סגירת טיוטת בדיקה', exact: true });
+      await page.keyboard.press('Tab');
+      assert.equal(await closeDraft.evaluate((button) => button === document.activeElement), true);
+      await page.keyboard.press('Enter');
+      const closeDialog = page.getByRole('dialog', { name: 'לשמור שינויים לפני הסגירה?' });
+      const keepEditing = closeDialog.getByRole('button', { name: 'המשך עריכה' });
+      assert.equal(await keepEditing.evaluate((button) => button === document.activeElement), true);
+      await keepEditing.click();
+      assert.equal(await editor.innerText(), draftText);
+
+      await app.evaluate(({ dialog }) => {
+        dialog.showSaveDialog = async () => ({ canceled: true });
+      });
+      await closeDraft.click();
+      const saveAndClose = closeDialog.getByRole('button', { name: 'שמירה וסגירה' });
+      await saveAndClose.click();
+      await saveAndClose.waitFor();
+      assert.equal(await saveAndClose.isEnabled(), true);
+      assert.equal(await editor.innerText(), draftText);
+      await app.evaluate(({ dialog }, output) => {
+        dialog.showSaveDialog = async (_window, options) => ({
+          canceled: false,
+          filePath: output + '/draft.' + options.filters[0].extensions[0],
+        });
+      }, root);
+      await saveAndClose.click();
+      await page.getByText('נשמר draft.ktav', { exact: true }).waitFor();
+      await editor.getByText('Second page', { exact: false }).waitFor();
+      assert.match(await fs.readFile(path.join(root, 'draft.ktav'), 'utf8'), /Draft with unsaved changes טיוטה/);
+
+      await app.evaluate(({ dialog }, filename) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] });
+        dialog.showSaveDialog = async () => { throw new Error('An existing Ktav file should save directly.'); };
+      }, path.join(root, 'draft.ktav'));
+      await page.keyboard.press('Control+o');
+      await page.getByText('נפתח draft.ktav', { exact: true }).waitFor();
+      const editedDraft = 'Edited native Ktav draft טיוטה';
+      await editor.fill(editedDraft);
+      await closeDraft.click();
+      await saveAndClose.click();
+      await page.getByText('נשמר draft.ktav', { exact: true }).waitFor();
+      await editor.getByText('Second page', { exact: false }).waitFor();
+      assert.match(await fs.readFile(path.join(root, 'draft.ktav'), 'utf8'), /Edited native Ktav draft טיוטה/);
       assert.deepEqual(errors, []);
     });
 

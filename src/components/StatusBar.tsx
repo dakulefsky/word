@@ -46,7 +46,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   return (
   <footer className="ktav-no-print h-7 bg-surface border-t border-line px-3 flex items-center justify-between text-[11.5px] text-muted select-none shrink-0">
     <div className="flex items-center gap-2 min-w-0 truncate tabular-nums">
-      <span className={saveStatus === 'Saved' ? 'text-muted' : 'text-accent font-medium'}>
+      <span title={t('Workspace autosave status')} className={saveStatus === 'Saved' ? 'text-muted' : 'text-accent font-medium'}>
         {t(saveStatus)}
       </span>
       <span aria-hidden="true">·</span>
