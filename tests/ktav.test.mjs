@@ -889,7 +889,10 @@ test('Native PDF export uses Electron printing and never depends on Microsoft Wo
   assert.match(mainSrc, /PDF Document \(\*\.pdf\)/);
   assert.match(preloadSrc, /printToPdf: \(options\) => ipcRenderer\.invoke\('ktav:printToPdf'/);
   assert.match(appSrc, /KtavHost\.printToPdf/);
-  assert.match(appSrc, /printStyle\.remove\(\)/);
+  assert.match(appSrc, /@media print \{\s*@page \{ size: \$\{activeDoc\.pageSize/);
+  const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf-8');
+  assert.match(css, /\.ktav-page-header\.has-content \{[^}]*display: table-header-group/);
+  assert.doesNotMatch(css, /\.ktav-editor h1 \{[^}]*border-bottom/);
   assert.match(appSrc, /formatKind === 'pdf'/);
   assert.match(topBar, /Export PDF/);
   assert.match(host, /application\/pdf/);
@@ -1034,4 +1037,54 @@ test('The interface defaults to Hebrew and English can be selected independently
   assert.equal(english.defaultDirection, 'rtl');
   assert.equal(english.uiDirection, 'rtl');
   assert.equal({ ...DEFAULT_SETTINGS, uiDirection: 'ltr' }.uiLanguage, 'he');
+});
+
+test('Continuous edits cannot move the save deadline past ten seconds', async () => {
+  const { autosaveDelay } = await loadTsModule('src/utils/autosave.ts');
+  assert.equal(autosaveDelay(2500, 100, 300), 2500);
+  for (let now = 100; now <= 10100; now += 100) {
+    assert.ok(now + autosaveDelay(2500, 100, now) <= 10100);
+  }
+  assert.equal(autosaveDelay(2500, 100, 10200), 0);
+});
+
+test('Browser tabs cannot overwrite a newer workspace or its journal', async (t) => {
+  const { IDBFactory } = await import('fake-indexeddb');
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = new IDBFactory();
+  globalThis.window ??= {};
+  t.after(() => { globalThis.indexedDB = previous; });
+  const { KtavHost: writer } = await loadTsModule('src/services/hostAdapter.ts');
+  const { KtavHost: stale, WorkspaceConflict } = await loadTsModule('src/services/hostAdapter.ts');
+  await Promise.all([writer.loadWorkspace(), stale.loadWorkspace()]);
+  const snapshot = { activeDocId: 'a', documents: [{ id: 'a', contentHtml: 'שלום' }], savedAt: 42 };
+  const latest = { ...snapshot, documents: [{ id: 'a', contentHtml: 'שלום עולם' }] };
+  await Promise.all([writer.saveWorkspace(snapshot), writer.saveWorkspace(latest)]);
+  await assert.rejects(stale.saveWorkspace(snapshot), WorkspaceConflict);
+  await assert.rejects(stale.clearRecovery(), WorkspaceConflict);
+  assert.deepEqual((await stale.readRecovery()).documents, latest.documents);
+  assert.deepEqual(await stale.loadWorkspace(), latest);
+  await stale.saveWorkspace(snapshot);
+  assert.deepEqual(await writer.loadWorkspace(), snapshot);
+});
+
+test('Web lifecycle flushes pending edits and recovery resets undo history', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(app, /document.addEventListener\('visibilitychange', onVisibility\)/);
+  assert.match(app, /document.visibilityState === 'hidden'\) flush\(\)/);
+  assert.match(app, /undoStacksRef.current.clear\(\);\s+setDocuments\(recoveryBanner.documents\)/);
+});
+
+test('DOCX preserves Hebrew heading size, half points and underline in the header', async () => {
+  const { importDocxBytes } = await loadTsModule('src/services/docxService.ts');
+  const zip = new JSZip();
+  zip.file('word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>');
+  zip.file('word/header1.xml', `<w:hdr><w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>
+    <w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="49"/><w:u w:val="single"/></w:rPr><w:t>כותרת</w:t></w:r>
+    <w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:t>Title</w:t></w:r>
+  </w:p></w:hdr>`);
+  const { headerHtml } = await importDocxBytes(await zip.generateAsync({ type: 'uint8array' }));
+  assert.match(headerHtml, /^<h2 /);
+  assert.match(headerHtml, /font-size:24.5pt"><u>כותרת<\/u>/);
+  assert.match(headerHtml, /font-size:16pt">Title/);
 });

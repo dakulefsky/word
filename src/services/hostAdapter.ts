@@ -62,23 +62,53 @@ async function idbGet<T>(key: string): Promise<T | null> {
   });
 }
 
-async function idbSet<T>(key: string, value: T): Promise<void> {
+export class WorkspaceConflict extends Error {}
+
+// Each tab owns the revision it actually loaded. Read both keys together so
+// another tab cannot commit between reading the documents and their revision.
+let loadedRevision: number | undefined;
+
+async function loadBrowserWorkspace(): Promise<PersistedWorkspace | null> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_KV, 'readwrite');
-    tx.objectStore(STORE_KV).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    const tx = db.transaction(STORE_KV, 'readonly');
+    const store = tx.objectStore(STORE_KV);
+    const workspace = store.get('workspace');
+    const revision = store.get('revision');
+    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => {
+      loadedRevision = revision.result ?? 0;
+      resolve(workspace.result ?? null);
+    };
   });
 }
 
-async function idbDelete(key: string): Promise<void> {
+async function commitBrowserChanges(write: (store: IDBObjectStore) => void): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_KV, 'readwrite');
-    tx.objectStore(STORE_KV).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    const store = tx.objectStore(STORE_KV);
+    const revision = store.get('revision');
+    tx.onabort = () => reject(tx.error);
+    revision.onsuccess = () => {
+      const current = revision.result ?? 0;
+      if (current !== loadedRevision) {
+        reject(new WorkspaceConflict('Another tab saved this workspace.'));
+        tx.abort();
+        return;
+      }
+      try {
+        write(store);
+        store.put(current + 1, 'revision');
+        tx.oncomplete = () => {
+          loadedRevision = current + 1;
+          resolve();
+        };
+      } catch (error) {
+        reject(error);
+        tx.abort();
+      }
+    };
   });
 }
 
@@ -192,7 +222,7 @@ export const KtavHost = {
     if (window.ktavElectron) {
       return window.ktavElectron.loadWorkspace();
     }
-    return idbGet<PersistedWorkspace>('workspace');
+    return loadBrowserWorkspace();
   },
 
   async saveWorkspace(data: PersistedWorkspace): Promise<void> {
@@ -200,7 +230,15 @@ export const KtavHost = {
       await window.ktavElectron.saveWorkspace(data);
       return;
     }
-    await idbSet('workspace', data);
+    await commitBrowserChanges((store) => {
+      store.put(data, 'workspace');
+      store.put({
+        cleanShutdown: false,
+        timestamp: data.savedAt ?? Date.now(),
+        activeDocId: data.activeDocId,
+        documents: data.documents,
+      } satisfies RecoveryJournal, 'recovery');
+    });
   },
 
   async loadBackups(): Promise<BackupSnapshot[]> {
@@ -238,7 +276,7 @@ export const KtavHost = {
       await window.ktavElectron.writeRecovery(journal);
       return;
     }
-    await idbSet('recovery', journal);
+    await commitBrowserChanges((store) => store.put(journal, 'recovery'));
   },
 
   async clearRecovery(): Promise<void> {
@@ -246,7 +284,7 @@ export const KtavHost = {
       await window.ktavElectron.clearRecovery();
       return;
     }
-    await idbDelete('recovery');
+    await commitBrowserChanges((store) => store.delete('recovery'));
   },
 
   async openFile(): Promise<OpenFileResult> {

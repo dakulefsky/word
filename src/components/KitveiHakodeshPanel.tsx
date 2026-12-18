@@ -5,12 +5,13 @@ import { KtavHost } from '../services/hostAdapter';
 import type { DocDirection, UiLanguage } from '../types/ktav';
 
 export const KitveiHakodeshPanel: React.FC<{
+  open: boolean;
   onClose: () => void;
   searchQuery?: string;
   uiLanguage: UiLanguage;
   uiDirection: DocDirection;
   onInsertQuotation: (text: string, source: string) => boolean;
-}> = ({ onClose, searchQuery = '', uiLanguage, uiDirection, onInsertQuotation }) => {
+}> = ({ open, onClose, searchQuery = '', uiLanguage, uiDirection, onInsertQuotation }) => {
   const t = useUiText();
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,25 +19,27 @@ export const KitveiHakodeshPanel: React.FC<{
   const [quotation, setQuotation] = useState<{ text: string; source: string } | null>(null);
   const [insertError, setInsertError] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const frameLoadedRef = useRef(false);
+  const [readyUrl, setReadyUrl] = useState('');
 
   const connect = useCallback(async () => {
-    setLoading(true);
+    if (!baseUrl) setLoading(true);
     setError('');
     try {
       const serviceUrl = await KtavHost.openKitveiHakodesh();
       setBaseUrl(new URL(serviceUrl).href);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kitvei Hakodesh could not be started.');
+      setReadyUrl('');
       setBaseUrl(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [baseUrl]);
 
   useEffect(() => {
-    void connect();
-  }, [connect]);
+    if (open) void connect();
+    else setQuotation(null);
+  }, [open, connect]);
 
   const url = useMemo(() => {
     if (!baseUrl) return null;
@@ -54,8 +57,8 @@ export const KitveiHakodeshPanel: React.FC<{
   }, [searchQuery, url]);
 
   useEffect(() => {
-    if (frameLoadedRef.current) sendSearch();
-  }, [sendSearch]);
+    if (open && url && readyUrl === url) sendSearch();
+  }, [open, url, readyUrl, sendSearch]);
 
   useEffect(() => {
     if (!url) return;
@@ -63,6 +66,11 @@ export const KitveiHakodeshPanel: React.FC<{
     const receiveQuotation = (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
+      if (data?.type === 'ktav:ready') {
+        setReadyUrl(url);
+        return;
+      }
+      if (!open) return;
       if (data?.type !== 'ktav:quotation' || typeof data.text !== 'string' || typeof data.source !== 'string') return;
       if (!data.text.trim() || data.text.length > 20000 || data.source.length > 1000) return;
       setInsertError(false);
@@ -70,10 +78,12 @@ export const KitveiHakodeshPanel: React.FC<{
     };
     window.addEventListener('message', receiveQuotation);
     return () => window.removeEventListener('message', receiveQuotation);
-  }, [url]);
+  }, [url, open]);
 
+  if (!open && !url) return null;
   return (
     <aside
+      style={{ display: open ? undefined : 'none' }}
       aria-label={t('Kitvei Hakodesh Library')}
       className="ktav-no-print flex w-[46%] min-w-80 max-w-2xl shrink-0 flex-col overflow-hidden border-s border-line bg-surface max-[680px]:h-[52%] max-[680px]:w-full max-[680px]:min-w-0 max-[680px]:max-w-none max-[680px]:border-s-0 max-[680px]:border-t"
       onKeyDown={(event) => {
@@ -158,10 +168,7 @@ export const KitveiHakodeshPanel: React.FC<{
         <iframe
           ref={iframeRef}
           title={t("Kitvei Hakodesh Library")}
-          onLoad={() => {
-            frameLoadedRef.current = true;
-            sendSearch();
-          }}
+          key={url}
           src={url}
           className="min-h-0 flex-1 w-full border-0 bg-white"
           referrerPolicy="no-referrer"

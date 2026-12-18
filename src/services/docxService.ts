@@ -836,7 +836,7 @@ ${footnotes.length ? '<Override PartName="/word/footnotes.xml" ContentType="appl
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
-    <w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="CBD2DC"/></w:pBdr>${isRtlDoc ? '<w:bidi/>' : ''}<w:spacing w:before="240" w:after="120"/>${isRtlDoc ? '<w:jc w:val="right"/>' : ''}</w:pPr>
+    <w:pPr>${isRtlDoc ? '<w:bidi/>' : ''}<w:spacing w:before="240" w:after="120"/>${isRtlDoc ? '<w:jc w:val="right"/>' : ''}</w:pPr>
     <w:rPr><w:b/><w:bCs/><w:color w:val="181A1F"/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
@@ -1150,6 +1150,12 @@ function parseRunXmlToHtml(runXml: string): string {
   const spacingValue = /<w:spacing\s+w:val="(-?\d+)"/.exec(rPr)?.[1];
   const scale = readRunWidth(rPr);
   const runStyles: string[] = [];
+  // Word stores sizes in half-points, with a separate complex-script size.
+  const regularSize = /<w:sz\b[^>]*\bw:val="(\d+)"/.exec(rPr)?.[1];
+  const complexSize = /<w:szCs\b[^>]*\bw:val="(\d+)"/.exec(rPr)?.[1];
+  const rtl = /<w:rtl(?:\s|\/|>)/.test(rPr) || /[\u0590-\u08ff]/.test(texts.join(''));
+  const halfPoints = Number(rtl ? complexSize ?? regularSize : regularSize ?? complexSize);
+  if (halfPoints >= 2 && halfPoints <= 3276) runStyles.push(`font-size:${halfPoints / 2}pt`);
   if (spacingValue !== undefined) {
     const cssName = /^\s+$/u.test(texts.join('')) ? 'word-spacing' : 'letter-spacing';
     runStyles.push(`${cssName}:${Number(spacingValue) / 20}pt`);
@@ -1432,7 +1438,8 @@ export async function importDocxBytes(
     const inner = runs.map(parseRunXmlToHtml).join('');
     const dir = meta.dir || detectTextDirection(inner.replace(/<[^>]+>/g, ''), docDirection);
     const style = meta.align ? ` style="text-align:${meta.align}"` : '';
-    return `<p dir="${dir}"${style}>${inner || '<br>'}</p>`;
+    const tag = meta.headingLevel ? `h${meta.headingLevel}` : 'p';
+    return `<${tag} dir="${dir}"${style}>${inner || '<br>'}</${tag}>`;
   }).join('');
   return { html, headerHtml, direction: docDirection, columns, ...readDocxPageOptions(finalSection), warnings };
 }
@@ -1459,7 +1466,7 @@ export function exportToStandaloneHtml(
       .ktav-page-header-export { position: fixed; top: 0; left: 24px; right: 24px; margin: 0; }
       body { padding-top: 42px; }
     }
-    h1 { font-size: 1.85em; border-bottom: 1px solid #cbd2dc; padding-bottom: 4px; }
+    h1 { font-size: 1.85em; }
     h2 { font-size: 1.4em; color: #1f4b7a; }
     h3 { font-size: 1.15em; color: #2f4863; }
     table { border-collapse: collapse; width: 100%; margin: 1em 0; }

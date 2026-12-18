@@ -218,21 +218,27 @@ function proxyRequest(req, res, servicePort, targetPath, token) {
       if (upstream.headers[name]) responseHeaders[name] = upstream.headers[name];
     }
     res.writeHead(upstream.statusCode || 502, responseHeaders);
+    upstream.on('error', () => res.destroy());
     upstream.pipe(res);
   });
+  // Cancel superseded searches and PDF reads when Chromium abandons them.
+  res.once('close', () => {
+    if (!res.writableFinished) proxy.destroy();
+  });
   proxy.on('error', () => {
-    if (!res.headersSent) res.writeHead(502);
+    if (res.destroyed) return;
+    if (res.headersSent) return res.destroy();
+    res.writeHead(502);
     res.end('Kitvei Hakodesh service is unavailable.');
   });
   req.pipe(proxy);
 }
 
-function createHttpHost(uiDir, servicePort, serviceToken) {
+function createHttpHost(uiDir, state) {
   const server = http.createServer((req, res) => {
     const hostHeader = String(req.headers.host || '');
     const origin = String(req.headers.origin || '');
-    const expectedHostPrefix = '127.0.0.1:';
-    if (!hostHeader.startsWith(expectedHostPrefix)) {
+    if (hostHeader !== '127.0.0.1:' + req.socket.localPort) {
       res.writeHead(403); res.end('Forbidden'); return;
     }
     const originBase = 'http://' + hostHeader;
@@ -250,6 +256,20 @@ function createHttpHost(uiDir, servicePort, serviceToken) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+
+    const imageRequest = pathname === '/website-icon' || pathname.startsWith('/fast-doc-view-picture/');
+    const serviceRequest = imageRequest || pathname.startsWith('/khs-file/') ||
+      ['/khs-endpoint', '/rpc', '/rpc-stream'].includes(pathname);
+    if (serviceRequest && !state.endpoint) {
+      res.writeHead(503, { 'Cache-Control': 'no-store', 'Retry-After': '1' });
+      res.end('Kitvei Hakodesh is restarting.');
+      return;
+    }
+    const { port: servicePort, token: serviceToken } = state.endpoint || {};
+    if (req.method === 'GET' && imageRequest) {
+      proxyRequest(req, res, servicePort, requestUrl.pathname + requestUrl.search, null);
+      return;
+    }
 
     if (req.method === 'GET' && pathname === '/khs-endpoint') {
       res.writeHead(200, {
@@ -299,14 +319,50 @@ function createHttpHost(uiDir, servicePort, serviceToken) {
       'Cache-Control': path.basename(target) === 'index.html' ? 'no-store' : 'public, max-age=3600',
     });
     if (req.method === 'HEAD') { res.end(); return; }
-    fs.createReadStream(target).pipe(res);
+    const stream = fs.createReadStream(target);
+    stream.on('error', () => res.destroy());
+    res.once('close', () => stream.destroy());
+    stream.pipe(res);
   });
   return server;
 }
 
+// Browser storage (including setup completion) belongs to the exact origin.
+// Never silently switch profiles if the saved port is temporarily occupied.
+async function bindLibrary(server, dataDir) {
+  const file = path.join(dataDir, 'ui-port');
+  let port = 0;
+  try {
+    port = Number(await fs.promises.readFile(file, 'utf8'));
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 3000) {
+      throw new Error('The saved Kitvei Hakodesh port is invalid.');
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+    const address = server.address();
+    if (!port) await fs.promises.writeFile(file, String(address.port), { flag: 'wx' });
+    return 'http://127.0.0.1:' + address.port + '/';
+  } catch (error) {
+    if (server.listening) server.close();
+    if (error.code === 'EADDRINUSE') {
+      throw new Error('The saved Kitvei Hakodesh port is in use. Close any other copy of Ktav and retry.');
+    }
+    throw error;
+  }
+}
+
 async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
-  if (activeHost?.url && activeHost.child?.exitCode === null) return activeHost.url;
   if (activeHost?.starting) return activeHost.starting;
+  if (activeHost?.url && activeHost.endpoint) return activeHost.url;
 
   const resourceRoot = isPackaged ? resourcesPath : path.resolve(mainDir, '..', 'build');
   const serviceDir = path.join(resourceRoot, 'kitvei-service');
@@ -323,9 +379,11 @@ async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
   fs.mkdirSync(dataDir, { recursive: true });
   const pipeName = 'KitveiHakodesh.' + process.pid;
   const pipePath = '\\\\.\\pipe\\' + pipeName;
-  const state = { starting: null, child: null, server: null, url: null, pipePath };
+  const state = { starting: null, child: null, server: null, url: null, pipePath, endpoint: null };
   activeHost = state;
-  state.starting = (async () => {
+  let exits = [];
+
+  async function launch() {
     let stderr = '';
     const child = spawn(serviceExe, [], {
       cwd: serviceDir,
@@ -349,36 +407,56 @@ async function startKitveiHost({ app, isPackaged, resourcesPath, mainDir }) {
       stderr = (stderr + '\n' + error.message).slice(-4000);
       spawnErrorReject(error);
     });
-    child.once('exit', () => {
-      if (activeHost === state) {
-        activeHost = null;
-        if (state.server) state.server.close();
-      }
-    });
-
     await Promise.race([waitForPipe(pipePath, child, () => stderr), spawnError]);
     const endpoint = await getServiceEndpoint(pipePath);
-    const server = createHttpHost(uiDir, endpoint.port, endpoint.token);
-    state.server = server;
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
+    if (activeHost !== state || child.exitCode !== null || child.signalCode) {
+      throw new Error('Kitvei Hakodesh stopped during startup.');
+    }
+    state.endpoint = endpoint;
+    // Selecting or downloading a database intentionally exits the service.
+    // Keep the UI origin alive while the replacement acquires a new token.
+    child.once('exit', () => {
+      if (activeHost !== state || state.child !== child) return;
+      state.endpoint = null;
+      const now = Date.now();
+      exits = exits.filter(time => now - time < 60000);
+      exits.push(now);
+      if (exits.length > 3) {
+        fail(new Error('Kitvei Hakodesh stopped repeatedly.'));
+        return;
+      }
+      state.starting = delay(250).then(async () => {
+        if (activeHost !== state) throw new Error('Kitvei Hakodesh closed.');
+        await launch();
+        state.starting = null;
+        return state.url;
+      });
+      state.starting.catch(fail);
     });
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('Could not bind Kitvei Hakodesh local host.');
-    state.url = 'http://127.0.0.1:' + address.port + '/';
+  }
+
+  function fail(error) {
+    if (activeHost !== state) return;
+    activeHost = null;
+    state.endpoint = null;
+    state.server?.close();
+    state.child?.kill();
+    console.error('Kitvei Hakodesh could not start:', error.message);
+  }
+
+  state.starting = (async () => {
+    state.server = createHttpHost(uiDir, state);
+    state.url = await bindLibrary(state.server, dataDir);
+    if (activeHost !== state) {
+      state.server.close();
+      throw new Error('Kitvei Hakodesh closed.');
+    }
+    await launch();
     state.starting = null;
     return state.url;
   })();
-
-  try {
-    return await state.starting;
-  } catch (error) {
-    try { state.child?.kill(); } catch {}
-    try { state.server?.close(); } catch {}
-    activeHost = null;
-    throw error;
-  }
+  state.starting.catch(fail);
+  return state.starting;
 }
 
 async function stopKitveiHost() {
@@ -403,4 +481,8 @@ async function stopKitveiHost() {
   }
 }
 
-module.exports = { startKitveiHost, stopKitveiHost };
+function isKitveiUrl(url) {
+  return Boolean(activeHost?.url && url.startsWith(activeHost.url));
+}
+
+module.exports = { startKitveiHost, stopKitveiHost, isKitveiUrl };

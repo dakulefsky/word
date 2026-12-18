@@ -131,17 +131,15 @@ export function printPageStyle(
   header: HTMLElement | null,
 ): HTMLStyleElement {
   const margin = manuscript.margins === 'narrow' ? 13 : manuscript.margins === 'wide' ? 32 : 20;
-  const headerText = header?.querySelector('img,table') ? '' : header?.textContent?.trim().replace(/\s+/g, ' ') || '';
+  const hasHeader = !!header?.innerHTML;
   const style = doc.createElement('style');
   style.textContent = `@media print {
     @page {
       size: ${manuscript.pageSize === 'Letter' ? 'Letter' : 'A4'};
-      margin: ${margin}mm;
+      margin: ${hasHeader ? margin / 2 : margin}mm ${margin}mm ${margin}mm;
       background: white;
-      ${headerText ? `@top-center { content: ${JSON.stringify(headerText)}; direction: ${manuscript.direction === 'ltr' ? 'ltr' : 'rtl'}; font-size: 10pt; }` : ''}
       @bottom-center { content: counter(page); font-size: 9pt; }
     }
-    ${headerText ? '.ktav-page-header.has-content { display: none !important; }' : ''}
   }`;
   doc.head.append(style);
   return style;

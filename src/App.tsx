@@ -1,5 +1,6 @@
 import { measureSeferSourcePages, prepareColumnPrint, prepareSeferIndexPrint } from './utils/printLayout';
 import { collectSeferSources, insertSeferNote, NOTE_SECTIONS, printPageStyle, refreshSourceIndex, SOURCE_INDEX } from './services/seferProduction';
+import { autosaveDelay } from './utils/autosave';
 import { normalizeUiLanguage, translateUi, UiLanguageContext } from './services/uiLanguage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2, RotateCcw, Upload } from 'lucide-react';
@@ -25,7 +26,7 @@ import type {
   StickyNote,
   WorkspaceSettings,
 } from './types/ktav';
-import { KtavHost } from './services/hostAdapter';
+import { KtavHost, WorkspaceConflict } from './services/hostAdapter';
 import {
   exportToDocxBytes,
   exportToPlainText,
@@ -217,8 +218,18 @@ export default function App() {
 
   // Refs
   const editorRef = useRef<HTMLDivElement>(null);
+  const headerRange = useRef<Range | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const pdfExportInProgress = useRef(false);
+
+  const [headerHeight, setHeaderHeight] = useState(0);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!ready || !header) return;
+    const observer = new ResizeObserver(() => setHeaderHeight(header.offsetHeight));
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [ready]);
 
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -226,6 +237,8 @@ export default function App() {
   const autosaveTimerRef = useRef<number | null>(null);
   const spellTimerRef = useRef<number | null>(null);
   const lastBackupTimeRef = useRef<number>(0);
+  const headerHistory = useRef<Map<string, { stack: string[]; idx: number }>>(new Map());
+  const [headerActive, setHeaderActive] = useState(false);
   const undoStacksRef = useRef<Map<string, { stack: string[]; idx: number }>>(new Map());
   const [undoVersion, setUndoVersion] = useState(0);
 
@@ -434,14 +447,15 @@ export default function App() {
   }, [printDirection, printMargins, printPageSize]);
 
   // Push HTML snapshot into custom per-document undo stack
-  const pushUndoSnapshot = useCallback((docId: string, html: string) => {
-    const entry = undoStacksRef.current.get(docId) || { stack: [], idx: -1 };
+  const pushUndoSnapshot = useCallback((docId: string, html: string, header = false) => {
+    const history = header ? headerHistory.current : undoStacksRef.current;
+    const entry = history.get(docId) || { stack: [], idx: -1 };
     if (entry.stack[entry.idx] === html) return;
     entry.stack = entry.stack.slice(0, entry.idx + 1);
     entry.stack.push(html);
     if (entry.stack.length > 80) entry.stack.shift();
     entry.idx = entry.stack.length - 1;
-    undoStacksRef.current.set(docId, entry);
+    history.set(docId, entry);
     setUndoVersion((v) => v + 1);
   }, []);
 
@@ -451,6 +465,9 @@ export default function App() {
     if (loadedDocIdRef.current === activeDoc.id) return;
 
     editorRef.current.innerHTML = activeDoc.contentHtml || '<p dir="rtl"><br></p>';
+    headerRange.current = null;
+    setHeaderActive(false);
+    if (!headerHistory.current.has(activeDoc.id)) pushUndoSnapshot(activeDoc.id, activeDoc.headerHtml || '', true);
     if (headerRef.current) headerRef.current.innerHTML = activeDoc.headerHtml || '';
     setIsHeaderEditing(false);
     loadedDocIdRef.current = activeDoc.id;
@@ -470,21 +487,36 @@ export default function App() {
     });
   }, [ready, activeDoc, pushUndoSnapshot]);
 
+  const dirtySince = useRef<number | null>(null);
+  const editGeneration = useRef(0);
+  const pendingSave = useRef(false);
+  const booted = useRef(false);
+  const [saveConflict, setSaveConflict] = useState(false);
+
   // Persist workspace reliably + crash recovery journal
   const persistNow = useCallback((): Promise<boolean> => queueWorkspaceWrite(async () => {
     const snapshot = workspaceRef.current;
     if (!snapshot) return false;
+    const generation = ++editGeneration.current;
+    pendingSave.current = true;
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = null;
+    dirtySince.current = null;
     setSaveStatus('Saving…');
     try {
       const savedAt = Date.now();
       await KtavHost.saveWorkspace({ ...snapshot, savedAt });
-      await KtavHost.writeRecovery({
+      // Browser storage commits both records in one transaction.
+      if (window.ktavElectron) await KtavHost.writeRecovery({
         cleanShutdown: false,
         timestamp: savedAt,
         activeDocId: snapshot.activeDocId,
         documents: snapshot.documents,
       });
-      if (workspaceRef.current === snapshot) setSaveStatus('Saved');
+      if (generation === editGeneration.current) {
+        pendingSave.current = false;
+        setSaveStatus('Saved');
+      }
 
       // Backup history is secondary: a backup failure must not mark a successfully
       // saved workspace as unsaved or block the user's next edit.
@@ -512,34 +544,51 @@ export default function App() {
         }
       }
       return true;
-    } catch {
-      setSaveStatus('Unsaved');
+    } catch (error) {
+      if (error instanceof WorkspaceConflict) setSaveConflict(true);
+      if (generation === editGeneration.current) setSaveStatus('Unsaved');
       return false;
     }
   }), [queueWorkspaceWrite]);
 
   const scheduleAutosave = useCallback(() => {
+    editGeneration.current++;
+    pendingSave.current = true;
     setSaveStatus('Unsaved');
-    if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
+    const now = performance.now();
+    dirtySince.current ??= now;
+    const remaining = autosaveDelay(settings.autosaveIntervalMs, dirtySince.current, now);
+    if (remaining <= 0) {
+      void persistNow();
+      return;
+    }
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
       void persistNow();
-    }, settings.autosaveIntervalMs);
+    }, remaining);
   }, [persistNow, settings.autosaveIntervalMs]);
 
-  // Mark clean shutdown on graceful close (Electron IPC + beforeunload)
+  useEffect(() => () => {
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+  }, []);
+
+  // Start saving while the page is still alive. Warn if it closes before commit.
   useEffect(() => {
-    const onUnload = () => {
-      if (workspaceRef.current && ready && !startupError) {
-        const savedAt = Date.now();
-        void KtavHost.saveWorkspace({ ...workspaceRef.current, savedAt });
-        void KtavHost.writeRecovery({
-          cleanShutdown: true,
-          timestamp: savedAt,
-          activeDocId: workspaceRef.current.activeDocId,
-          documents: workspaceRef.current.documents,
-        });
+    const flush = () => {
+      if (workspaceRef.current && ready && !startupError && pendingSave.current) {
+        void persistNow();
       }
     };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (!ready || startupError || !pendingSave.current) return;
+      flush();
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    if (!window.ktavElectron) document.addEventListener('visibilitychange', onVisibility);
     if (!window.ktavElectron) window.addEventListener('beforeunload', onUnload);
 
     let unsubClose: (() => void) | undefined;
@@ -619,14 +668,20 @@ export default function App() {
     }
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('beforeunload', onUnload);
       unsubClose?.();
     };
-  }, [startupError, ready, queueWorkspaceWrite]);
+  }, [startupError, ready, persistNow, queueWorkspaceWrite]);
 
   // Auto-save whenever non-editor metadata changes after boot
   useEffect(() => {
     if (!ready || startupError) return;
+    // Merely opening a tab must not invalidate another writer's revision.
+    if (!booted.current) {
+      booted.current = true;
+      return;
+    }
     scheduleAutosave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, startupError, documents, archive, stickyNotes, comments, macros, clips, customDictionary, settings]);
@@ -647,15 +702,15 @@ export default function App() {
             : d
         )
       );
-      scheduleAutosave();
     },
-    [activeDoc, pushUndoSnapshot, scheduleAutosave]
+    [activeDoc, pushUndoSnapshot]
   );
 
   // Sync toolbar state with live selection
   const refreshFormatState = useCallback(() => {
     const sel = window.getSelection();
-    const editor = editorRef.current;
+    const header = headerRef.current;
+    const editor = header && getEditorSelectionRange(header) ? header : editorRef.current;
     if (!sel || !sel.rangeCount || !editor || !editor.contains(sel.anchorNode)) return;
 
     let node: Node | null = sel.anchorNode;
@@ -747,29 +802,42 @@ export default function App() {
   // Undo / Redo availability
   const { canUndo, canRedo } = useMemo(() => {
     void undoVersion;
-    const entry = undoStacksRef.current.get(activeDoc.id);
+    const entry = (headerActive ? headerHistory : undoStacksRef).current.get(activeDoc.id);
     if (!entry) return { canUndo: false, canRedo: false };
     return {
       canUndo: entry.idx > 0,
       canRedo: entry.idx < entry.stack.length - 1,
     };
-  }, [activeDoc.id, undoVersion]);
+  }, [activeDoc.id, headerActive, undoVersion]);
 
   const stepEditorHistory = useCallback((delta: -1 | 1) => {
     if (activeDoc.protected || !editorRef.current) return;
-    const entry = undoStacksRef.current.get(activeDoc.id);
+    const entry = (headerActive ? headerHistory : undoStacksRef).current.get(activeDoc.id);
     if (!entry) return;
     const next = entry.idx + delta;
     if (next < 0 || next >= entry.stack.length) return;
     entry.idx = next;
     const html = entry.stack[next];
-    editorRef.current.innerHTML = html;
+    const target = headerActive ? headerRef.current : editorRef.current;
+    if (!target) return;
+    target.innerHTML = html;
+    if (headerActive) {
+      headerRange.current = null;
+      setIsHeaderEditing(true);
+      target.focus();
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      range.collapse(false);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    }
     setDocuments((prev) =>
-      prev.map((doc) => (doc.id === activeDoc.id ? { ...doc, contentHtml: html, dirty: true } : doc))
+      prev.map((doc) => (doc.id === activeDoc.id ? {
+        ...doc, [headerActive ? 'headerHtml' : 'contentHtml']: html, dirty: true, updatedAt: Date.now(),
+      } : doc))
     );
     setUndoVersion((version) => version + 1);
-    scheduleAutosave();
-  }, [activeDoc.id, activeDoc.protected, scheduleAutosave]);
+  }, [activeDoc.id, activeDoc.protected, headerActive]);
 
   const handleUndo = useCallback(() => stepEditorHistory(-1), [stepEditorHistory]);
   const handleRedo = useCallback(() => stepEditorHistory(1), [stepEditorHistory]);
@@ -784,18 +852,76 @@ export default function App() {
       else handleRedo();
     };
     editor.addEventListener('beforeinput', onHistory);
-    return () => editor.removeEventListener('beforeinput', onHistory);
+    const header = headerRef.current;
+    header?.addEventListener('beforeinput', onHistory);
+    return () => {
+      editor.removeEventListener('beforeinput', onHistory);
+      header?.removeEventListener('beforeinput', onHistory);
+    };
   }, [ready, handleUndo, handleRedo]);
 
   // Core execCommand helper with macro recording
+  const commitHeaderChange = useCallback(() => {
+    const headerHtml = headerRef.current?.innerHTML || '';
+    pushUndoSnapshot(activeDoc.id, headerHtml, true);
+    setDocuments((prev) => prev.map((doc) => doc.id === activeDoc.id && doc.headerHtml !== headerHtml
+      ? { ...doc, headerHtml, dirty: true, updatedAt: Date.now() }
+      : doc));
+  }, [activeDoc.id, pushUndoSnapshot]);
+
+  // Native selects take focus before their change event. Restore the header
+  // range only while it still belongs to the current document.
+  const focusFormattingTarget = useCallback(() => {
+    const header = headerRef.current;
+    const saved = headerRange.current;
+    if (header && (document.activeElement === header || (saved && header.contains(saved.commonAncestorContainer)))) {
+      if (document.activeElement !== header && saved) {
+        header.focus();
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(saved);
+      }
+      return header;
+    }
+    editorRef.current?.focus();
+    return editorRef.current;
+  }, []);
+
+  // formatBlock copies inline paragraph sizes onto the new heading, which
+  // overrides the heading style. Keep explicit sizes on selected spans.
+  const applyingHeading = useRef(false);
+  const executeFormat = (editor: HTMLElement, cmd: string, value?: string) => {
+    applyingHeading.current = cmd === 'formatBlock' && /^<h[123]>$/i.test(value || '');
+    try {
+      if (cmd !== 'formatBlock' || !value || !setParagraphStyle(editor, value.replace(/[<>]/g, ''))) {
+        document.execCommand(cmd, false, value);
+      }
+      if (!applyingHeading.current) return;
+      const range = getEditorSelectionRange(editor);
+      if (!range) return;
+      editor.querySelectorAll<HTMLElement>('h1,h2,h3').forEach(heading => {
+        if (range.intersectsNode(heading)) heading.style.removeProperty('font-size');
+      });
+    } finally {
+      applyingHeading.current = false;
+    }
+  };
+
   const handleExec = useCallback(
     (cmd: string, value?: string) => {
       if (activeDoc.protected && !['copy', 'selectAll'].includes(cmd)) {
         showToast('Document is locked (Read-Only).');
         return;
       }
-      editorRef.current?.focus();
-      const editor = editorRef.current;
+      const editor = focusFormattingTarget();
+      if (!editor) return;
+      if (editor === headerRef.current) {
+        if (cmd.startsWith('ktav:torah:')) return;
+        executeFormat(editor, cmd, value);
+        commitHeaderChange();
+        refreshFormatState();
+        return;
+      }
       if (editor && cmd.startsWith('ktav:torah:')) {
         const count = applyTorahFormatting(editor, cmd);
         if (count === 0) {
@@ -808,14 +934,15 @@ export default function App() {
         showToast(`Torah formatting applied to ${count} paragraph${count === 1 ? '' : 's'}.`);
         return;
       }
-      document.execCommand(cmd, false, value);
+      executeFormat(editor, cmd, value);
       if (isRecordingMacro) {
-        recordedActionsRef.current.push({ type: 'exec', command: cmd, value });
+        if (cmd === 'formatBlock' && value) recordedActionsRef.current.push({ type: 'heading', value: value.replace(/[<>]/g, '') });
+        else recordedActionsRef.current.push({ type: 'exec', command: cmd, value });
       }
       commitEditorChange(true);
       refreshFormatState();
     },
-    [activeDoc.protected, commitEditorChange, isRecordingMacro, refreshFormatState, showToast]
+    [activeDoc.protected, focusFormattingTarget, commitHeaderChange, commitEditorChange, isRecordingMacro, refreshFormatState, showToast]
   );
 
   const paintSelection = () => {
@@ -839,23 +966,26 @@ export default function App() {
   const handleSetFont = useCallback(
     (font: string) => {
       if (activeDoc.protected || !editorRef.current) return;
-      editorRef.current.focus();
-      const editor = editorRef.current;
+      const editor = focusFormattingTarget();
+      if (!editor) return;
       const range = getEditorSelectionRange(editor);
       if (range && !range.collapsed) {
-        if (setSelectedTextStyle(editor, range, 'fontFamily', font)) commitEditorChange(true);
-      } else {
+        if (setSelectedTextStyle(editor, range, 'fontFamily', font)) {
+          if (editor === headerRef.current) commitHeaderChange();
+          else commitEditorChange(true);
+        }
+      } else if (editor !== headerRef.current) {
         setSettings((s) => ({ ...s, defaultFont: font }));
       }
       setFormat((prev) => ({ ...prev, fontName: font }));
       refreshFormatState();
     },
-    [activeDoc.protected, commitEditorChange, refreshFormatState]
+    [activeDoc.protected, focusFormattingTarget, commitHeaderChange, commitEditorChange, refreshFormatState]
   );
 
   const handleSetFontSizePt = useCallback(
     (pt: number) => {
-      const editor = editorRef.current;
+      const editor = focusFormattingTarget();
       if (activeDoc.protected || !editor || !Number.isFinite(pt) || pt <= 0) return;
       const savedRange = getEditorSelectionRange(editor)?.cloneRange();
       editor.focus();
@@ -867,36 +997,32 @@ export default function App() {
       }
       const range = getEditorSelectionRange(editor);
       if (range && !range.collapsed) {
-        if (setSelectedTextStyle(editor, range, 'fontSize', `${pt}pt`)) commitEditorChange(true);
-      } else {
+        if (setSelectedTextStyle(editor, range, 'fontSize', `${pt}pt`)) {
+          if (editor === headerRef.current) commitHeaderChange();
+          else commitEditorChange(true);
+        }
+      } else if (editor !== headerRef.current) {
         setSettings((s) => ({ ...s, defaultFontSizePt: pt }));
         setFormat((prev) => ({ ...prev, fontSizePt: String(pt) }));
         return;
       }
       refreshFormatState();
     },
-    [activeDoc.protected, commitEditorChange, refreshFormatState]
+    [activeDoc.protected, focusFormattingTarget, commitHeaderChange, commitEditorChange, refreshFormatState]
   );
 
   const handleSetBlock = useCallback(
-    (tag: string) => {
-      const editor = editorRef.current;
-      if (activeDoc.protected || !editor) return;
-      editor.focus();
-      if (!setParagraphStyle(editor, tag)) document.execCommand('formatBlock', false, `<${tag}>`);
-      if (isRecordingMacro) {
-        recordedActionsRef.current.push({ type: 'heading', value: tag });
-      }
-      commitEditorChange(true);
-      refreshFormatState();
-    },
-    [activeDoc.protected, commitEditorChange, isRecordingMacro, refreshFormatState]
+    (tag: string) => handleExec('formatBlock', `<${tag}>`),
+    [handleExec]
   );
 
-  const getSelectedBlocks = (): HTMLElement[] => {
-    const editor = editorRef.current;
+  const getSelectedBlocks = (editor: HTMLElement | null): HTMLElement[] => {
     const sel = window.getSelection();
     if (!editor || !sel || !sel.rangeCount) return [];
+    if (!getEditorSelectionRange(editor)) return [];
+    if (editor === headerRef.current && !editor.querySelector('p, h1, h2, h3, h4, li, blockquote, div')) {
+      document.execCommand('formatBlock', false, '<p>');
+    }
     const range = sel.getRangeAt(0);
     const candidates = Array.from(
       editor.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div')
@@ -922,7 +1048,9 @@ export default function App() {
   const handleSetParagraphDir = useCallback(
     (dir: DocDirection, fromMacro = false) => {
       if (activeDoc.protected) return;
-      const blocks = getSelectedBlocks();
+      const target = focusFormattingTarget();
+      const blocks = getSelectedBlocks(target);
+      if (target === headerRef.current && !blocks.length) return;
       if (blocks.length === 0 && editorRef.current) {
         editorRef.current.setAttribute('dir', dir);
       } else {
@@ -938,40 +1066,44 @@ export default function App() {
       if (isRecordingMacro) {
         recordedActionsRef.current.push({ type: 'direction', value: dir });
       }
-      commitEditorChange(true);
+      target === headerRef.current ? commitHeaderChange() : commitEditorChange(true);
       refreshFormatState();
     },
-    [activeDoc.protected, commitEditorChange, isRecordingMacro, refreshFormatState]
+    [activeDoc.protected, focusFormattingTarget, commitHeaderChange, commitEditorChange, isRecordingMacro, refreshFormatState]
   );
 
   const handleSetLineHeight = useCallback(
     (lh: number) => {
       if (activeDoc.protected) return;
-      const blocks = getSelectedBlocks();
+      const target = focusFormattingTarget();
+      const blocks = getSelectedBlocks(target);
+      if (target === headerRef.current && !blocks.length) return;
       if (blocks.length > 0) {
         blocks.forEach((b) => {
           b.style.lineHeight = String(lh);
         });
-        commitEditorChange(true);
+        target === headerRef.current ? commitHeaderChange() : commitEditorChange(true);
       } else {
         setSettings((s) => ({ ...s, defaultLineHeight: lh }));
       }
     },
-    [activeDoc.protected, commitEditorChange]
+    [activeDoc.protected, focusFormattingTarget, commitHeaderChange, commitEditorChange]
   );
 
   const handleIndent = useCallback(
     (delta: 'in' | 'out') => {
       if (activeDoc.protected) return;
-      const blocks = getSelectedBlocks();
+      const target = focusFormattingTarget();
+      const blocks = getSelectedBlocks(target);
+      if (target === headerRef.current && !blocks.length) return;
       blocks.forEach((b) => {
         const cur = parseInt(b.style.marginInlineStart || '0', 10) || 0;
         const next = Math.max(0, Math.min(240, cur + (delta === 'in' ? 28 : -28)));
         b.style.marginInlineStart = next ? `${next}px` : '';
       });
-      commitEditorChange(true);
+      target === headerRef.current ? commitHeaderChange() : commitEditorChange(true);
     },
-    [activeDoc.protected, commitEditorChange]
+    [activeDoc.protected, focusFormattingTarget, commitHeaderChange, commitEditorChange]
   );
 
   const handleInsertText = useCallback(
@@ -1530,6 +1662,7 @@ export default function App() {
         }
         return next;
       });
+      headerHistory.current.delete(id);
       undoStacksRef.current.delete(id);
       setClosingDocId(null);
     },
@@ -2036,8 +2169,8 @@ export default function App() {
       } else if (k === 'z' || k === 'y' || e.code === 'KeyZ' || e.code === 'KeyY') {
         const target = e.target instanceof HTMLElement ? e.target : null;
         const editable = target?.closest('[contenteditable]');
-        // Text fields and the page header own their native editing history.
-        if (target?.closest('input, textarea') || (editable && editable !== editorRef.current)) return;
+        // Other text fields own their native editing history.
+        if (target?.closest('input, textarea') || (editable && editable !== editorRef.current && editable !== headerRef.current)) return;
         e.preventDefault();
         if (k === 'y' || e.code === 'KeyY' || e.shiftKey) handleRedo();
         else handleUndo();
@@ -2080,6 +2213,8 @@ export default function App() {
   const marginPadPx =
     activeDoc.margins === 'narrow' ? 48 : activeDoc.margins === 'wide' ? 112 : 76;
 
+  const headerTop = Math.round(marginPadPx / 2);
+  const bodyTop = activeDoc.headerHtml ? Math.max(marginPadPx, headerTop + headerHeight + 10) : marginPadPx;
   const closingDoc = closingDocId ? documents.find((d) => d.id === closingDocId) : null;
   const closingFormat = closingDoc?.filePath?.toLowerCase().endsWith('.docx') ? 'docx' : 'ktav';
   const closingPath = closingDoc?.filePath?.toLowerCase().endsWith('.' + closingFormat) ? closingDoc.filePath : null;
@@ -2110,6 +2245,10 @@ export default function App() {
 
   return (
     <UiLanguageContext.Provider value={uiLanguage}>
+      <style>{`@media print {
+        @page { size: ${activeDoc.pageSize === 'Letter' ? 'Letter' : 'A4'}; margin: ${activeDoc.headerHtml ? headerTop : marginPadPx}px ${marginPadPx}px ${marginPadPx}px; }
+        .ktav-page-header.has-content { height: ${bodyTop - headerTop}px; }
+      }`}</style>
     <div
       className={`ktav-workspace h-full w-full flex flex-col bg-desk text-ink ${
         settings.darkPaper ? 'ktav-dark-paper' : ''
@@ -2195,7 +2334,6 @@ export default function App() {
           setDocuments((prev) =>
             prev.map((d) => (d.id === activeDoc.id ? { ...d, columns, dirty: true, updatedAt: Date.now() } : d))
           );
-          scheduleAutosave();
           showToast(columns === 2 ? 'Two-column layout enabled.' : 'One-column layout enabled.');
         }}
         onSetLineHeight={handleSetLineHeight}
@@ -2390,6 +2528,11 @@ export default function App() {
       )}
 
       {/* Crash Recovery Banner */}
+      {saveConflict && (
+        <div role="alert" className="ktav-no-print bg-amber-100 text-amber-950 px-4 py-2">
+          Another tab saved this workspace. Your changes here are unsaved. Export your edited documents before reloading.
+        </div>
+      )}
       {recoveryBanner && (
         <div className="ktav-no-print px-4 py-2 bg-accent-soft border-b border-line flex items-center justify-between gap-3 text-[12px]">
           <span className="text-ink">
@@ -2400,6 +2543,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                headerHistory.current.clear();
+                undoStacksRef.current.clear();
                 setDocuments(recoveryBanner.documents);
                 loadedDocIdRef.current = null;
                 setActiveDocId(
@@ -2417,7 +2562,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setRecoveryBanner(null);
-                void KtavHost.clearRecovery();
+                void KtavHost.clearRecovery().catch(() => showToast('Could not dismiss the stored recovery copy.'));
               }}
               className="px-2.5 h-7 rounded border border-line text-muted hover:text-ink"
             >
@@ -2649,6 +2794,7 @@ export default function App() {
               width: `${Math.round((pageWidthPx * settings.zoom) / 100)}px`,
               minHeight: `${Math.round((1123 * settings.zoom) / 100)}px`,
             }}
+            dir="ltr"
             className="ktav-paper-canvas shrink-0 relative"
           >
             <div
@@ -2662,26 +2808,27 @@ export default function App() {
               data-placeholder={t("Double-click to edit page header")}
               className={`ktav-page-header ${isHeaderEditing ? 'is-editing' : ''} ${activeDoc.headerHtml ? 'has-content' : ''}`}
               style={{
-                top: `${Math.max(12, Math.round(marginPadPx * 0.22)) * settings.zoom / 100}px`,
-                left: `${marginPadPx * settings.zoom / 100}px`,
-                width: `${(pageWidthPx - marginPadPx * 2) * settings.zoom / 100}px`,
+                top: `${headerTop * settings.zoom / 100}px`,
+                left: `${(marginPadPx + 1) * settings.zoom / 100}px`,
+                width: `${pageWidthPx - 2 * (marginPadPx + 1)}px`,
+                transform: `scale(${settings.zoom / 100})`,
+                transformOrigin: 'top left',
                 fontFamily: settings.defaultFont,
-                fontSize: `${10 * settings.zoom / 100}pt`,
+                fontSize: '10pt',
                 display: isHeaderEditing || Boolean(activeDoc.headerHtml) ? 'block' : 'none',
               }}
               onDoubleClick={() => setIsHeaderEditing(true)}
-              onFocus={() => setIsHeaderEditing(true)}
-              onBlur={() => setIsHeaderEditing(false)}
-              onInput={() => {
-                const headerHtml = headerRef.current?.innerHTML || '';
-                setDocuments((prev) => prev.map((doc) => doc.id === activeDoc.id
-                  ? { ...doc, headerHtml, dirty: true, updatedAt: Date.now() }
-                  : doc));
-                scheduleAutosave();
+              onFocus={() => { setHeaderActive(true); setIsHeaderEditing(true); }}
+              onBlur={() => {
+                const header = headerRef.current;
+                headerRange.current = header ? getEditorSelectionRange(header)?.cloneRange() ?? null : null;
+                setIsHeaderEditing(false);
               }}
+              onInput={() => { if (!applyingHeading.current) commitHeaderChange(); }}
             />
             <div
               ref={editorRef}
+              onFocus={() => { headerRange.current = null; setHeaderActive(false); }}
               contentEditable={!activeDoc.protected}
               suppressContentEditableWarning
               spellCheck={false}
@@ -2694,7 +2841,7 @@ export default function App() {
               style={{
                 width: `${pageWidthPx}px`,
                 minHeight: '1123px',
-                padding: `${marginPadPx}px`,
+                padding: `${bodyTop}px ${marginPadPx}px ${marginPadPx}px`,
                 fontFamily: settings.defaultFont,
                 fontSize: `${settings.defaultFontSizePt}pt`,
                 lineHeight: settings.defaultLineHeight,
@@ -2705,7 +2852,7 @@ export default function App() {
                 transformOrigin: 'top left',
               }}
               onInput={() => {
-                if (!paintingRef.current) commitEditorChange(true);
+                if (!paintingRef.current && !applyingHeading.current) commitEditorChange(true);
               }}
               onDoubleClick={(e) => {
                 if (activeDoc.protected) return;
@@ -2831,8 +2978,8 @@ export default function App() {
           </div>
         </main>
 
-        {kitveiOpen && !isReadMode && (
-          <KitveiHakodeshPanel
+        <KitveiHakodeshPanel
+            open={kitveiOpen && !isReadMode}
             onClose={() => {
               setKitveiOpen(false);
               editorRef.current?.focus();
@@ -2842,7 +2989,6 @@ export default function App() {
             uiDirection={uiDirection}
             onInsertQuotation={insertKitveiQuotation}
           />
-        )}
 
         {/* Drag & Drop File Overlay */}
         {isDragOver && (

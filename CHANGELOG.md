@@ -1,5 +1,23 @@
 # Changelog — Ktav (כתב)
 
+## v2.3.5 — Headers, saving and Kitvei Hakodesh
+
+### English
+
+- Format page headers independently, undo header edits, and keep large headers clear of the body when printing. Heading 1 no longer adds a horizontal line.
+- Preserve Hebrew heading sizes and underlining when reopening Word documents.
+- Save during continuous typing and warn when a newer browser tab has saved the workspace.
+- Reuse the Kitvei Hakodesh library session, keep setup preferences across restarts and reconnect after database changes. You may need to complete setup once after updating.
+- Improve HebrewBooks search and PDF downloads, document images and website links.
+
+### עברית
+
+- אפשר לעצב את הכותרת העליונה ולבטל שינויים בה בנפרד מגוף המסמך. כותרות גדולות מקבלות מקום בהדפסה, וסגנון ״כותרת 1״ אינו מוסיף עוד קו אופקי.
+- גודל הגופן והקו התחתון בכותרות בעברית נשמרים בפתיחה חוזרת של מסמכי Word.
+- שמירה אוטומטית גם בזמן הקלדה רצופה והתראה אם לשונית אחרת שמרה גרסה חדשה יותר.
+- כתבי הקודש שומר את ההגדרות ומתחבר מחדש לאחר שינוי במאגר הספרים. ייתכן שיהיה צורך להשלים את ההגדרה פעם אחת לאחר העדכון.
+- שיפורים בחיפוש ובהורדת קובצי PDF מהיברו־בוקס, בהצגת תמונות ובפתיחת אתרים.
+
 ## v2.3.4 — Editing and library improvements
 
 ### English

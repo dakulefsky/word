@@ -6,7 +6,7 @@ const root = path.resolve(process.argv[2] || 'klei-kodesh-src');
 function patchFile(relativePath, transform, label) {
   const filePath = path.join(root, relativePath);
   if (!fs.existsSync(filePath)) throw new Error(`Klei Kodesh source file missing: ${relativePath}`);
-  const before = fs.readFileSync(filePath, 'utf8');
+  const before = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
   const after = transform(before);
   if (after === before) {
     console.log(`Already patched: ${label}`);
@@ -16,33 +16,48 @@ function patchFile(relativePath, transform, label) {
   console.log(`Patched: ${label}`);
 }
 
+// The global search composable has multiple consumers and none may be
+// mounted while reading a book. Route requests through the persistent bar.
 patchFile(
-  'KitveiHakodesh/vue-frontend/src/features/global-search/useGlobalSearch.ts',
+  'KitveiHakodesh/vue-frontend/src/layout/AppTitleBar.vue',
   (source) => {
     if (source.includes('onKtavSearchMessage')) return source;
-    const vueImport = /^import \{ ([^\n]+) \} from 'vue'$/m;
-    if (!vueImport.test(source)) throw new Error('Could not find Kitvei global-search Vue import.');
-    source = source.replace(vueImport, (_, bindings) =>
-      `import { onMounted, onUnmounted, ${bindings} } from 'vue'`);
-    const anchor = '  const settingsStore = useSettingsStore()';
-    if (!source.includes(anchor)) throw new Error('Could not find Kitvei global-search setup anchor.');
-    const eol = source.includes('\r\n') ? '\r\n' : '\n';
-    const bridge = [
-      '',
-      '  // Ktav can send a selected passage from its editor directly into the library search.',
-      '  // Only accept messages from the embedding parent window; ordinary browser use is unchanged.',
-      '  const onKtavSearchMessage = (event: MessageEvent) => {',
-      "    if (event.source !== window.parent || event.data?.type !== 'ktav:search') return",
-      "    const query = typeof event.data.query === 'string' ? event.data.query.trim() : ''",
-      '    if (query.length < MIN_QUERY_LENGTH) return',
-      '    searchQuery.value = query',
-      '  }',
-      "  onMounted(() => window.addEventListener('message', onKtavSearchMessage))",
-      "  onUnmounted(() => window.removeEventListener('message', onKtavSearchMessage))",
-    ].join(eol);
-    return source.replace(anchor, anchor + bridge);
+    const anchor = 'const searchMode = ref(false)';
+    const bar = /<AddressBar\s+v-if="searchMode"/;
+    if (!source.includes(anchor) || !bar.test(source)) throw new Error('Kitvei title bar changed.');
+    return source.replace(anchor, anchor + `
+import { onMounted, onUnmounted } from 'vue'
+const ktavRequest = ref({ id: 0, query: '' })
+function onKtavSearchMessage(event: MessageEvent) {
+  if (event.source !== window.parent || event.data?.type !== 'ktav:search') return
+  const query = typeof event.data.query === 'string' ? event.data.query.trim() : ''
+  if (query.length < 2) return
+  ktavRequest.value = { id: ktavRequest.value.id + 1, query }
+  enterSearchMode()
+}
+onMounted(() => {
+  window.addEventListener('message', onKtavSearchMessage)
+  window.parent.postMessage({ type: 'ktav:ready' }, '*')
+})
+onUnmounted(() => window.removeEventListener('message', onKtavSearchMessage))
+watch(searchMode, open => { if (!open) ktavRequest.value.query = '' })
+`).replace(bar, '$&\n      :key="ktavRequest.id"\n      :ktav-query="ktavRequest.query"');
   },
-  'parent-window selected-text search bridge',
+  'open the Kitvei search field when the editor sends a selection',
+);
+
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/layout/AddressBar.vue',
+  (source) => {
+    if (source.includes('ktavQuery')) return source;
+    const anchor = 'const searchQuery = ref(initialPathRef.value)';
+    const focus = '  inputRef.value?.focus()';
+    if (!source.includes(anchor) || !source.includes(focus)) throw new Error('Kitvei address field changed.');
+    return source.replace(anchor, `const ktavProps = defineProps<{ ktavQuery?: string }>()
+${anchor}`).replace(focus, `  if (ktavProps.ktavQuery) searchQuery.value = ktavProps.ktavQuery
+${focus}`);
+  },
+  'seed the visible search input after its watchers are installed',
 );
 
 patchFile(
@@ -151,4 +166,123 @@ document.documentElement.dir = embeddedDirection === 'ltr' || embeddedDirection 
   : uiLanguage === 'en' ? 'ltr' : 'rtl'`);
   },
   'independent interface direction inside Ktav',
+);
+
+// Kitvei is embedded under a local-only connect policy. A blocked cross-site
+// probe says nothing about whether a site will load in a frame.
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/features/websites/websiteReachability.ts',
+  (source) => {
+    const anchor = '    if (!online.value) return true';
+    if (source.includes('window.parent !== window')) return source;
+    if (!source.includes(anchor)) throw new Error('Kitvei website status check changed.');
+    return source.replace(anchor, anchor + '\n    if (window.parent !== window) return false');
+  },
+  'avoid false offline badges and repeated website probes',
+);
+
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/features/websites/WebViewPage.vue',
+  (source) => {
+    if (source.includes('ktav-open-site')) return source;
+    const anchor = '<template v-else-if="listLoaded">';
+    if (!source.includes(anchor)) throw new Error('Kitvei website view changed.');
+    return source.replace(anchor, anchor + `
+      <a v-if="allowed" class="ktav-open-site" :href="webUrl" target="_blank"
+         rel="noopener noreferrer" style="padding: 6px 12px; text-decoration: underline">
+        {{ externalLabel }} ↗
+      </a>`).replace('const webUrl = computed', `const externalLabel = document.documentElement.lang === 'en' ? 'Open in browser' : 'פתיחה בדפדפן'
+const webUrl = computed`);
+  },
+  'give sites that reject embedded views an external browser option',
+);
+
+// A browser popup sends a private loopback URL to the system browser in
+// Electron. Download the granted PDF in the originating frame instead.
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/webview-host/bridge.ts',
+  (source) => {
+    if (source.includes('ktavPdfDownload')) return source;
+    const start = source.indexOf('    // Dev: no native Save As dialog.', source.indexOf('export async function triggerHbSaveAs('));
+    const end = source.indexOf("\n  }\n  return action('triggerHbSaveAs'", start);
+    if (start < 0 || end < 0) throw new Error('HebrewBooks Save As changed.');
+    return source.slice(0, start) + `    const result = await fetchHbPdfUrl(bookId, '', navigator.onLine)
+    if (result.cancelled || result.notFound) return result
+    if (!result.url) return { error: result.error || 'PDF unavailable' }
+    const ktavPdfDownload = document.createElement('a')
+    ktavPdfDownload.href = result.url
+    ktavPdfDownload.download = (bookTitle || bookId).replace(/[\\\\/:*?"<>|]/g, '_') + '.pdf'
+    ktavPdfDownload.click()
+    return { ok: true }` + source.slice(end);
+  },
+  'save the selected HebrewBooks PDF inside Ktav and report failures',
+);
+
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/features/hebrewbooks/useHebrewBooks.ts',
+  (source) => {
+    if (source.includes('catalogGeneration')) return source;
+    const start = source.indexOf('  async function load()');
+    const end = source.indexOf('  async function trackAccess', start);
+    if (start < 0 || end < 0) throw new Error('HebrewBooks query flow changed.');
+    // Keep errors local to the HebrewBooks page. Global search still shows
+    // its other sources if the HebrewBooks catalog is unavailable.
+    return (source.slice(0, start) + `  let catalogGeneration = 0
+  async function queryBooks(term: string, generation: number) {
+    if (generation !== catalogGeneration) return
+    try {
+      if (term.trim()) {
+        const result = await hbSearch(term, settings.hebrewBooksLocalFolder || undefined)
+        if (generation !== catalogGeneration) return
+        if (result.error || !result.books) throw new Error(result.error)
+        books.value = result.books as HebrewBook[]
+        applyLocalFileIdsFromSearchResults(books.value)
+      } else {
+        const recent = await history.getHistory()
+        if (generation !== catalogGeneration) return
+        books.value = recent
+        await refreshLocalFileIdsFromHistory(recent, generation)
+      }
+    } catch {
+      if (generation === catalogGeneration) error.value = t('hebrewBooks.error.loadFailed')
+    } finally {
+      if (generation === catalogGeneration) isLoading.value = false
+    }
+  }
+
+  const runSearch = useDebounceFn(queryBooks, 200)
+  function search(term: string) {
+    searchTerm.value = term
+    error.value = null
+    isLoading.value = true
+    books.value = []
+    runSearch(term, ++catalogGeneration)
+  }
+
+  function load() {
+    error.value = null
+    isLoading.value = true
+    return queryBooks('', ++catalogGeneration)
+  }
+
+` + source.slice(end))
+      .replace('import { searchHbCatalog, getHbPdfUrl', 'import { getHbPdfUrl')
+      .replace('import { triggerHbDownload,', 'import { hbSearch, triggerHbDownload,')
+      .replace('refreshLocalFileIdsFromHistory(bookList: HebrewBook[])', 'refreshLocalFileIdsFromHistory(bookList: HebrewBook[], generation = catalogGeneration)')
+      .replace('    localFileBookIds.value = new Set(result.existingIds', '    if (generation !== catalogGeneration) return\n    localFileBookIds.value = new Set(result.existingIds');
+  },
+  'keep older searches from replacing newer results and distinguish errors from no matches',
+);
+
+// Vue can supply a reactive categoryPath. IndexedDB rejects a Proxy even
+// when the enclosing entry is plain, losing the whole recent-books list.
+patchFile(
+  'KitveiHakodesh/vue-frontend/src/stores/tabStore.ts',
+  (source) => {
+    if (source.includes('categoryPath: [...categoryPath]')) return source;
+    const anchor = '{ ...loc, categoryPath, ...(loc.title';
+    if (!source.includes(anchor)) throw new Error('Kitvei recent book metadata changed.');
+    return source.replace(anchor, '{ ...loc, categoryPath: [...categoryPath], ...(loc.title');
+  },
+  'persist catalog paths as plain arrays in recent books',
 );
